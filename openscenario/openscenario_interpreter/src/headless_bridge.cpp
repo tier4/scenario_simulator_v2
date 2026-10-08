@@ -101,6 +101,12 @@ auto setEgoTurnIndicator(
   Bridge::getEgoEntityRef(ego_ref).setTurnIndicators(command);
 }
 
+auto setEgoControlCommand(
+  const std::string & ego_ref, double acceleration, double steering_angle) -> void
+{
+  Bridge::getEgoEntityRef(ego_ref).setControlCommand(acceleration, steering_angle);
+}
+
 auto conventionalTrafficLightComposedState(std::int64_t lanelet_id) -> std::string
 {
   return Bridge::getConventionalTrafficLightsComposedState(static_cast<lanelet::Id>(lanelet_id));

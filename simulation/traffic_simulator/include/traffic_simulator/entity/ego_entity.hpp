@@ -19,6 +19,7 @@
 #ifdef SSV2_HEADLESS_EGO
 #include <autoware_vehicle_msgs/msg/turn_indicators_command.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <simple_vehicle_models/sim_model_delay_steer_acc_geared_for_diffusion_planner.hpp>
 #include <simple_vehicle_models/sim_model_perfect_trajectory_tracker.hpp>
 #else
 #include <concealer/field_operator_application.hpp>
@@ -56,6 +57,19 @@ class EgoEntity : public VehicleEntity, private rclcpp::Node
 
   // Diffusion-Planner-driven vehicle model and injected commands.
   std::unique_ptr<SimModelPerfectTrajectoryTracker> vehicle_model_;
+
+  // Driven by control commands instead of a trajectory when the global parameter
+  // vehicle_model_type is DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER. Built on the first update,
+  // because the model sizes its delay queues from the step time it is constructed with.
+  using DelayModel =
+    autoware::simulator::simple_planning_simulator::SimModelDelaySteerAccGearedForDiffusionPlanner;
+  bool is_driven_by_control_command_{false};
+  std::unique_ptr<DelayModel> delay_model_;
+  double delay_model_step_time_{0.0};
+  double commanded_acceleration_{0.0};
+  double commanded_steering_angle_{0.0};
+  auto makeDelayModel(double step_time) const -> std::unique_ptr<DelayModel>;
+  auto updateByControlCommand(double step_time) -> void;
   autoware_vehicle_msgs::msg::TurnIndicatorsCommand turn_indicators_command_;
   bool initialized_{false};
 
@@ -226,6 +240,9 @@ public:
   // Inject the planned trajectory that the vehicle model tracks each step (see onUpdate).
   auto setDiffusionTrajectory(
     const rclcpp::Time & stamp, const autoware_planning_msgs::msg::Trajectory & trajectory) -> void;
+  // Inject the control command the delay vehicle model integrates each step. Only valid when the
+  // ego is driven by control commands; a trajectory is only valid otherwise.
+  auto setControlCommand(double acceleration, double steering_angle) -> void;
   // Inject the turn-indicator command surfaced by getTurnIndicatorsCommandName().
   auto setTurnIndicators(const autoware_vehicle_msgs::msg::TurnIndicatorsCommand & command) -> void;
 #endif

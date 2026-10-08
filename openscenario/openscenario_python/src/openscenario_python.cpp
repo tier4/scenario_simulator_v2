@@ -40,6 +40,7 @@
 #include <memory>
 #include <openscenario_interpreter/headless_bridge.hpp>
 #include <openscenario_interpreter/openscenario_interpreter.hpp>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <string>
 #include <vector>
@@ -173,12 +174,24 @@ class HeadlessRunner
 public:
   explicit HeadlessRunner(
     const std::string & osc_path, const std::string & output_directory,
-    double local_frame_rate, double local_real_time_factor, bool consider_pose_by_road_slope)
+    double local_frame_rate, double local_real_time_factor, bool consider_pose_by_road_slope,
+    const std::vector<std::string> & ros_args)
   {
     // The Interpreter is an rclcpp lifecycle node. rclcpp is initialized once per process, and
-    // stays up for its lifetime: see close().
+    // stays up for its lifetime: see close(). ros_args (e.g. --ros-args --params-file
+    // simulator_model.param.yaml) are global, so they can only be given at that one
+    // initialization; a later runner must pass the same ones.
+    static std::optional<std::vector<std::string>> initialized_with;
     if (not rclcpp::ok()) {
-      rclcpp::init(0, nullptr);
+      std::vector<const char *> argv{"openscenario_python"};
+      for (const auto & arg : ros_args) {
+        argv.push_back(arg.c_str());
+      }
+      rclcpp::init(static_cast<int>(argv.size()), argv.data());
+      initialized_with = ros_args;
+    } else if (initialized_with and *initialized_with != ros_args) {
+      throw std::runtime_error(
+        "ros_args differ from the ones rclcpp was initialized with in this process");
     }
     rclcpp::NodeOptions options;
     options.append_parameter_override("osc_path", osc_path);
@@ -295,6 +308,14 @@ public:
     bridge::setEgoTrajectory(ego_ref, stamp, trajectory);
   }
 
+  // Applied from the next step() on. Needs the global parameter vehicle_model_type
+  // DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER (see ros_args).
+  auto setEgoControlCommand(double acceleration, double steering_angle, const std::string & ego_ref)
+    -> void
+  {
+    bridge::setEgoControlCommand(ego_ref, acceleration, steering_angle);
+  }
+
   // command: 0=NO_COMMAND 1=DISABLE 2=ENABLE_LEFT 3=ENABLE_RIGHT (autoware_vehicle_msgs).
   auto setEgoTurnIndicator(std::uint8_t command, const std::string & ego_ref) -> void
   {
@@ -335,10 +356,13 @@ PYBIND11_MODULE(openscenario_python, m)
 
   py::class_<HeadlessRunner>(m, "HeadlessRunner")
     .def(
-      py::init<const std::string &, const std::string &, double, double, bool>(),
+      py::init<
+        const std::string &, const std::string &, double, double, bool,
+        const std::vector<std::string> &>(),
       py::arg("osc_path"), py::arg("output_directory") = "/tmp/openscenario_python",
       py::arg("local_frame_rate") = 10.0, py::arg("local_real_time_factor") = 1.0,
-      py::arg("consider_pose_by_road_slope") = false)
+      py::arg("consider_pose_by_road_slope") = false,
+      py::arg("ros_args") = std::vector<std::string>{})
     .def("configure", &HeadlessRunner::configure)
     .def("activate", &HeadlessRunner::activate)
     .def("deactivate", &HeadlessRunner::deactivate)
@@ -349,6 +373,9 @@ PYBIND11_MODULE(openscenario_python, m)
     .def(
       "set_ego_trajectory", &HeadlessRunner::setEgoTrajectory, py::arg("points"),
       py::arg("ego_ref") = "ego", py::arg("dt") = 0.1)
+    .def(
+      "set_ego_control_command", &HeadlessRunner::setEgoControlCommand,
+      py::arg("acceleration"), py::arg("steering_angle"), py::arg("ego_ref") = "ego")
     .def(
       "set_ego_turn_indicator", &HeadlessRunner::setEgoTurnIndicator, py::arg("command"),
       py::arg("ego_ref") = "ego")

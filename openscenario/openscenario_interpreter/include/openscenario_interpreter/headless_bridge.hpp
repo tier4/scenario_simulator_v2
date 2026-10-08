@@ -82,6 +82,8 @@ auto setEgoTrajectory(
 auto setEgoTurnIndicator(
   const std::string & ego_ref,
   const autoware_vehicle_msgs::msg::TurnIndicatorsCommand & command) -> void;
+auto setEgoControlCommand(
+  const std::string & ego_ref, double acceleration, double steering_angle) -> void;
 
 auto conventionalTrafficLightComposedState(std::int64_t lanelet_id) -> std::string;
 

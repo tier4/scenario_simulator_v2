@@ -31,10 +31,12 @@
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/quaternion/operator.hpp>
+#include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry_msgs/msg/vector3.hpp>
 #include <iomanip>
 #include <memory>
 #include <optional>
+#include <scenario_simulator_exception/exception.hpp>
 #include <string>
 #include <traffic_simulator/entity/ego_entity.hpp>
 #include <traffic_simulator/utils/pose.hpp>
@@ -78,6 +80,16 @@ EgoEntity::EgoEntity(
   initial_pose_ = status_->getMapPose();
   initial_rotation_matrix_ = math::geometry::getRotationMatrix(initial_pose_.orientation);
   vehicle_model_->setInitialReference(initial_pose_, initial_rotation_matrix_);
+  const auto vehicle_model_type =
+    common::getParameter<std::string>("vehicle_model_type", "PERFECT_TRAJECTORY_TRACKER");
+  if (vehicle_model_type == "DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER") {
+    is_driven_by_control_command_ = true;
+  } else if (vehicle_model_type != "PERFECT_TRAJECTORY_TRACKER") {
+    THROW_SEMANTIC_ERROR(
+      "The headless ego supports vehicle_model_type PERFECT_TRAJECTORY_TRACKER and "
+      "DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER, but ",
+      vehicle_model_type, " was specified");
+  }
   // The ego status is authored in-process from here on; bypass the post-scenario setStatus guard.
   is_controlled_by_simulator_ = true;
   initialized_ = true;
@@ -173,16 +185,23 @@ void EgoEntity::onUpdate(double current_time, double step_time)
 
   // 2. Step the vehicle model with the injected Diffusion-Planner trajectory. With no trajectory
   //    injected update() is a no-op (holds position), so this is safe before a trajectory arrives.
-  vehicle_model_->setStateZInitialFrame(world_relative_position_.z());
-  vehicle_model_->setGear(autoware_vehicle_msgs::msg::GearCommand::DRIVE);
-  vehicle_model_->update(step_time);
-  world_relative_position_.x() = vehicle_model_->getX();
-  world_relative_position_.y() = vehicle_model_->getY();
+  if (is_driven_by_control_command_) {
+    updateByControlCommand(step_time);
+  } else {
+    vehicle_model_->setStateZInitialFrame(world_relative_position_.z());
+    vehicle_model_->setGear(autoware_vehicle_msgs::msg::GearCommand::DRIVE);
+    vehicle_model_->update(step_time);
+  }
+  SimModelInterface & model = is_driven_by_control_command_
+                                ? static_cast<SimModelInterface &>(*delay_model_)
+                                : static_cast<SimModelInterface &>(*vehicle_model_);
+  world_relative_position_.x() = model.getX();
+  world_relative_position_.y() = model.getY();
 
   // 3. Reconstruct the map-frame pose (EgoEntitySimulation::getCurrentPose equivalent).
   const Eigen::Vector3d relative_position = initial_rotation_matrix_ * world_relative_position_;
   geometry_msgs::msg::Vector3 rpy;
-  rpy.z = vehicle_model_->getYaw();
+  rpy.z = model.getYaw();
   geometry_msgs::msg::Pose updated_pose;
   updated_pose.position.x = initial_pose_.position.x + relative_position.x();
   updated_pose.position.y = initial_pose_.position.y + relative_position.y();
@@ -195,9 +214,9 @@ void EgoEntity::onUpdate(double current_time, double step_time)
   updated_status.time = current_time + step_time;
   updated_status.pose = updated_pose;
   updated_status.lanelet_pose_valid = false;
-  updated_status.action_status.twist.linear.x = vehicle_model_->getVx();
-  updated_status.action_status.twist.angular.z = vehicle_model_->getWz();
-  updated_status.action_status.accel.linear.x = vehicle_model_->getAx();
+  updated_status.action_status.twist.linear.x = model.getVx();
+  updated_status.action_status.twist.angular.z = model.getWz();
+  updated_status.action_status.accel.linear.x = model.getAx();
   setStatus(updated_status, status_->getLaneletIds());
 
   EntityBase::onPostUpdate(current_time, step_time);
@@ -353,9 +372,93 @@ auto EgoEntity::setMapPose(const geometry_msgs::msg::Pose & map_pose) -> void
     getDefaultMatchingDistanceForLaneletPoseCalculation());
 }
 
+auto EgoEntity::makeDelayModel(double step_time) const -> std::unique_ptr<DelayModel>
+{
+  // Same parameter names and defaults as simple_sensor_simulator's EgoEntitySimulation, so the
+  // simulator_model.param.yaml a vehicle description releases configures both alike.
+  using common::getParameter;
+  const auto version =
+    getParameter<int>("delay_steer_acc_geared_for_diffusion_planner.version", 1);
+  const auto ns =
+    "delay_steer_acc_geared_for_diffusion_planner.v" + std::to_string(version) + ".";
+  return std::make_unique<DelayModel>(
+    getParameter("vel_lim", vehicle_parameters.performance.max_speed),
+    getParameter("steer_lim", vehicle_parameters.axles.front_axle.max_steering),
+    getParameter("vel_rate_lim", vehicle_parameters.performance.max_acceleration),
+    getParameter("steer_rate_lim", 5.0),
+    getParameter(
+      "wheel_base", vehicle_parameters.axles.front_axle.position_x -
+                      vehicle_parameters.axles.rear_axle.position_x),
+    step_time, getParameter<double>(ns + "acc_time_delay", 0.1),
+    getParameter<double>(ns + "acc_time_constant", 0.1),
+    getParameter<double>(ns + "steer_time_delay", 0.24),
+    getParameter<double>(ns + "steer_time_constant", 0.27),
+    getParameter<double>(ns + "steer_dead_band", 0.0),
+    getParameter<double>(ns + "steer_bias", 0.0),
+    getParameter<double>(ns + "debug_acc_scaling_factor", 1.0),
+    getParameter<double>(ns + "debug_steer_scaling_factor", 1.0),
+    getParameter<double>(ns + "k_us", 0.0), getParameter<double>(ns + "xy_heading_rate_coeff", 0.0),
+    getParameter<bool>(ns + "use_rk4", false));
+}
+
+auto EgoEntity::updateByControlCommand(double step_time) -> void
+{
+  using math::geometry::convertQuaternionToEulerAngle;
+
+  if (not delay_model_) {
+    delay_model_ = makeDelayModel(step_time);
+    delay_model_step_time_ = step_time;
+    // Start from the current pose and speed: [X, Y, YAW, VX, STEER, ACCX, PEDAL_ACCX].
+    const auto relative_orientation = Eigen::Quaterniond(
+      initial_rotation_matrix_.transpose() *
+      math::geometry::getRotationMatrix(status_->getMapPose().orientation));
+    geometry_msgs::msg::Quaternion q;
+    q.x = relative_orientation.x();
+    q.y = relative_orientation.y();
+    q.z = relative_orientation.z();
+    q.w = relative_orientation.w();
+    Eigen::VectorXd state = Eigen::VectorXd::Zero(delay_model_->getDimX());
+    state(0) = world_relative_position_.x();
+    state(1) = world_relative_position_.y();
+    state(2) = convertQuaternionToEulerAngle(q).z;
+    state(3) = status_->getTwist().linear.x;
+    delay_model_->setState(state);
+  } else if (step_time != delay_model_step_time_) {
+    // The delay queues hold step_time-long slots, so any other step would shift the delays.
+    THROW_SIMULATION_ERROR(
+      "The delay vehicle model was built for a step time of ", delay_model_step_time_,
+      " s but is stepped by ", step_time, " s");
+  }
+
+  // Input: [PEDAL_ACCX_DES, GEAR, SLOPE_ACCX, STEER_DES]. The gear is held at DRIVE and the road
+  // slope is not fed, as the trajectory-tracking mode does.
+  SimModelInterface & model = *delay_model_;
+  Eigen::VectorXd input = Eigen::VectorXd::Zero(model.getDimU());
+  input(0) = commanded_acceleration_;
+  input(1) = autoware_vehicle_msgs::msg::GearCommand::DRIVE;
+  input(3) = commanded_steering_angle_;
+  model.setGear(autoware_vehicle_msgs::msg::GearCommand::DRIVE);
+  model.setInput(input);
+  model.update(step_time);
+}
+
+auto EgoEntity::setControlCommand(double acceleration, double steering_angle) -> void
+{
+  if (not is_driven_by_control_command_) {
+    THROW_SEMANTIC_ERROR(
+      "setControlCommand needs vehicle_model_type DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER");
+  }
+  commanded_acceleration_ = acceleration;
+  commanded_steering_angle_ = steering_angle;
+}
+
 auto EgoEntity::setDiffusionTrajectory(
   const rclcpp::Time & stamp, const autoware_planning_msgs::msg::Trajectory & trajectory) -> void
 {
+  if (is_driven_by_control_command_) {
+    THROW_SEMANTIC_ERROR(
+      "setDiffusionTrajectory is not available while the ego is driven by control commands");
+  }
   if (vehicle_model_) {
     vehicle_model_->setTrajectory(stamp, trajectory);
   }
