@@ -66,10 +66,7 @@ const geometry_msgs::msg::Point transformPoint(
   const geometry_msgs::msg::Pose & pose, const geometry_msgs::msg::Point & point)
 {
   auto mat = math::geometry::getRotationMatrix(pose.orientation);
-  Eigen::VectorXd v(3);
-  v(0) = point.x;
-  v(1) = point.y;
-  v(2) = point.z;
+  Eigen::Vector3d v(point.x, point.y, point.z);
   v = mat * v;
   v(0) = v(0) + pose.position.x;
   v(1) = v(1) + pose.position.y;
@@ -87,10 +84,7 @@ const geometry_msgs::msg::Point transformPoint(
 {
   auto mat = math::geometry::getRotationMatrix(
     math::geometry::getRotation(sensor_pose.orientation, pose.orientation));
-  Eigen::VectorXd v(3);
-  v(0) = point.x;
-  v(1) = point.y;
-  v(2) = point.z;
+  Eigen::Vector3d v(point.x, point.y, point.z);
   v = mat * v;
   v(0) = v(0) + pose.position.x - sensor_pose.position.x;
   v(1) = v(1) + pose.position.y - sensor_pose.position.y;
@@ -102,14 +96,33 @@ const geometry_msgs::msg::Point transformPoint(
   return ret;
 }
 
+namespace
+{
+auto transformPointWithMatrix(
+  const Eigen::Matrix3d & rotation, const geometry_msgs::msg::Point & translation,
+  const geometry_msgs::msg::Point & point) -> geometry_msgs::msg::Point
+{
+  const Eigen::Vector3d transformed_vector =
+    rotation * Eigen::Vector3d(point.x, point.y, point.z);
+  geometry_msgs::msg::Point transformed;
+  transformed.x = transformed_vector.x() + translation.x;
+  transformed.y = transformed_vector.y() + translation.y;
+  transformed.z = transformed_vector.z() + translation.z;
+  return transformed;
+}
+}  // namespace
+
 std::vector<geometry_msgs::msg::Point> transformPoints(
   const geometry_msgs::msg::Pose & pose, const std::vector<geometry_msgs::msg::Point> & points)
 {
   std::vector<geometry_msgs::msg::Point> ret;
   ret.reserve(points.size());
+  const auto rotation = math::geometry::getRotationMatrix(pose.orientation);
   std::transform(
     points.begin(), points.end(), std::back_inserter(ret),
-    [pose](const geometry_msgs::msg::Point & point) { return transformPoint(pose, point); });
+    [&rotation, &pose](const geometry_msgs::msg::Point & point) {
+      return transformPointWithMatrix(rotation, pose.position, point);
+    });
   return ret;
 }
 
@@ -119,10 +132,16 @@ std::vector<geometry_msgs::msg::Point> transformPoints(
 {
   std::vector<geometry_msgs::msg::Point> ret;
   ret.reserve(points.size());
+  const auto rotation = math::geometry::getRotationMatrix(
+    math::geometry::getRotation(sensor_pose.orientation, pose.orientation));
+  auto translation = pose.position;
+  translation.x -= sensor_pose.position.x;
+  translation.y -= sensor_pose.position.y;
+  translation.z -= sensor_pose.position.z;
   std::transform(
     points.begin(), points.end(), std::back_inserter(ret),
-    [pose, sensor_pose](const geometry_msgs::msg::Point & point) {
-      return transformPoint(pose, sensor_pose, point);
+    [&rotation, &translation](const geometry_msgs::msg::Point & point) {
+      return transformPointWithMatrix(rotation, translation, point);
     });
   return ret;
 }
