@@ -97,7 +97,7 @@ std::vector<std::string> selector_param_files(
     dir + "/ranker.param.yaml", dir + "/validator_diagnostic.param.yaml", vehicle_info};
 }
 
-autoware_map_msgs::msg::LaneletMapBin make_map_bin()
+autoware_map_msgs::msg::LaneletMapBin make_headless_map_bin()
 {
   autoware_map_msgs::msg::LaneletMapBin bin;
   lanelet::utils::conversion::toBinMsg(

@@ -421,6 +421,10 @@ bool ControlValidation::is_valid_max_distance_deviation() const
 {
   return impl_->status.is_valid_max_distance_deviation;
 }
+const autoware_control_validator::msg::ControlValidatorStatus & ControlValidation::status() const
+{
+  return impl_->status;
+}
 bool ControlValidation::is_rolling_back() const { return impl_->status.is_rolling_back; }
 bool ControlValidation::is_valid_yaw() const { return impl_->status.is_valid_yaw; }
 bool ControlValidation::is_valid_acc() const { return impl_->status.is_valid_acc; }

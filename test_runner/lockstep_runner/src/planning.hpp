@@ -73,8 +73,9 @@ std::vector<std::string> modifier_param_files(
 std::vector<std::string> selector_param_files(
   const std::string & config_dir, const std::string & vehicle_info);
 
-// The node's map: the headless SSv2 map as the LaneletMapBin /map/vector_map carries (frame "map").
-autoware_map_msgs::msg::LaneletMapBin make_map_bin();
+// SSv2's map as a LaneletMapBin (frame "map"). Not psim's /map/vector_map (map.hpp makes that one):
+// only for a build without the replayer.
+autoware_map_msgs::msg::LaneletMapBin make_headless_map_bin();
 
 class TrajectoryModifierStage
 {

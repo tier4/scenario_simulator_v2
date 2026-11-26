@@ -41,6 +41,7 @@
 
 #include <autoware_adapi_v1_msgs/msg/mrm_state.hpp>
 #include <autoware_control_msgs/msg/control.hpp>
+#include <autoware_control_validator/msg/control_validator_status.hpp>
 #include <autoware_planning_msgs/msg/trajectory.hpp>
 #include <autoware_vehicle_cmd_gate/msg/is_filter_activated.hpp>
 #include <diagnostic_msgs/msg/diagnostic_array.hpp>
@@ -223,6 +224,9 @@ public:
   // The node's diagnostic_updater tasks, named as /diagnostics carries them
   // ("control_validator: control_validation_rolling_back", ...), with the levels of set_status().
   DiagnosticArray diagnostics(Nanoseconds now) const;
+
+  // /control/control_validator/validation_status as the node publishes it after a validation.
+  const autoware_control_validator::msg::ControlValidatorStatus & status() const;
 
   // ControlValidatorStatus fields that the diagnostics read.
   bool is_valid_max_distance_deviation() const;
