@@ -22,14 +22,22 @@ if(SSV2_HEADLESS_EGO OR LOCKSTEP_RUNNER_REPLAY_ONLY)
   find_package(rclcpp REQUIRED)
   find_package(rosbag2_cpp REQUIRED)
   find_package(rosbag2_storage REQUIRED)
-  add_library(lockstep_runner_replay STATIC src/recorded_objects.cpp)
+  find_package(autoware_vehicle_msgs REQUIRED)
+  find_package(geometry_msgs REQUIRED)
+  find_package(nav_msgs REQUIRED)
+  find_package(tf2 REQUIRED)
+  add_library(lockstep_runner_replay STATIC src/recorded_objects.cpp src/recorded_ego.cpp)
   target_include_directories(lockstep_runner_replay PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
   ament_target_dependencies(lockstep_runner_replay PUBLIC
-    autoware_perception_msgs rclcpp rosbag2_cpp rosbag2_storage)
+    autoware_perception_msgs autoware_vehicle_msgs geometry_msgs nav_msgs rclcpp rosbag2_cpp
+    rosbag2_storage tf2)
   add_executable(lockstep_runner_replay_dump src/recorded_objects_dump.cpp)
   target_link_libraries(lockstep_runner_replay_dump PRIVATE lockstep_runner_replay)
-  install(TARGETS lockstep_runner_replay_dump DESTINATION lib/${PROJECT_NAME})
+  add_executable(lockstep_runner_recorded_ego_dump src/recorded_ego_dump.cpp)
+  target_link_libraries(lockstep_runner_recorded_ego_dump PRIVATE lockstep_runner_replay)
+  install(TARGETS lockstep_runner_replay_dump lockstep_runner_recorded_ego_dump
+    DESTINATION lib/${PROJECT_NAME})
 endif()
 
 if(SSV2_HEADLESS_EGO)
