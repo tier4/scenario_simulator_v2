@@ -36,11 +36,14 @@ void declare_ego_parameters(const std::vector<std::string> & yaml_paths);
 class EgoAdapter
 {
 public:
-  EgoAdapter(std::string name, double wheel_base);
+  explicit EgoAdapter(std::string name);
 
-  // Places the ego at the start (the xosc's initial speed). A no-op until the headless bridge can
-  // write the ego's state: the ego then starts as the scenario's Init actions left it.
+  // Overwrites the ego's state, its vehicle model included: the start (the xosc's initial speed)
+  // and, step by step, a recording to follow. The next step integrates from this state.
   void initialize(const EgoState & state);
+
+  // The wheel base the ego's vehicle model integrates with.
+  double vehicle_model_wheel_base() const;
 
   // The command the vehicle model integrates over the next step.
   void apply(const ControlCommand & command);
@@ -53,8 +56,6 @@ public:
 
 private:
   std::string name_;
-  double wheel_base_;
-  double last_steering_angle_{0.0};
 };
 }  // namespace lockstep_runner
 

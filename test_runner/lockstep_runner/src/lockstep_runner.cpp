@@ -67,6 +67,7 @@
 #include <rclcpp/serialization.hpp>
 #include <rosbag2_cpp/writer.hpp>
 #include <tf2/LinearMath/Quaternion.h>
+#include <tinyxml2.h>
 #include <traffic_simulator/utils/junit5.hpp>
 
 #include <autoware_adapi_v1_msgs/msg/operation_mode_state.hpp>
@@ -247,6 +248,32 @@ LaneletRoute read_route(const std::string & path, const builtin_interfaces::msg:
     route.segments.push_back(segment);
   }
   return route;
+}
+
+// The speed the xosc's Init gives the ego (an absolute SpeedAction), or nullopt. The headless ego
+// takes no SpeedAction (requestSpeedChange does nothing in control-command mode), so the runner
+// writes it into the vehicle model.
+std::optional<double> initial_speed(const std::string & osc_path, const std::string & entity)
+{
+  tinyxml2::XMLDocument document;
+  if (document.LoadFile(osc_path.c_str()) != tinyxml2::XML_SUCCESS) {
+    throw std::runtime_error("cannot parse " + osc_path);
+  }
+  const auto * storyboard = document.FirstChildElement("OpenSCENARIO");
+  storyboard = storyboard ? storyboard->FirstChildElement("Storyboard") : nullptr;
+  const auto * init = storyboard ? storyboard->FirstChildElement("Init") : nullptr;
+  const auto * actions = init ? init->FirstChildElement("Actions") : nullptr;
+  for (auto * p = actions ? actions->FirstChildElement("Private") : nullptr; p; p = p->NextSiblingElement("Private")) {
+    if (const char * ref = p->Attribute("entityRef"); !ref || entity != ref) continue;
+    for (auto * a = p->FirstChildElement("PrivateAction"); a; a = a->NextSiblingElement("PrivateAction")) {
+      const auto * longitudinal = a->FirstChildElement("LongitudinalAction");
+      const auto * speed = longitudinal ? longitudinal->FirstChildElement("SpeedAction") : nullptr;
+      const auto * target = speed ? speed->FirstChildElement("SpeedActionTarget") : nullptr;
+      const auto * absolute = target ? target->FirstChildElement("AbsoluteTargetSpeed") : nullptr;
+      if (absolute) return absolute->DoubleAttribute("value");
+    }
+  }
+  return std::nullopt;
 }
 
 builtin_interfaces::msg::Time to_stamp(Nanoseconds ros_time_ns)
@@ -551,7 +578,18 @@ int run(const Options & options)
     throw std::runtime_error("the scenario started before the first step");
   }
   const Nanoseconds start_ns = 0;
-  lockstep_runner::EgoAdapter ego(EGO_NAME, vehicle_info.wheel_base_m);
+  lockstep_runner::EgoAdapter ego(EGO_NAME);
+  {
+    // The Init actions placed the ego; the vehicle model starts there, at the Init's speed.
+    auto initial = ego.read();
+    if (const auto speed = initial_speed(osc.string(), EGO_NAME)) {
+      initial.longitudinal_velocity = *speed;
+    }
+    ego.initialize(initial);
+    std::cout << "ego at start: (" << initial.x << ", " << initial.y << ") yaw " << initial.yaw << " v "
+              << initial.longitudinal_velocity << ", vehicle model wheel base " << ego.vehicle_model_wheel_base()
+              << std::endl;
+  }
 
   // --- The planner ---
   autoware::ml_planner::MLPlannerCore core(planner_params, vehicle_info);

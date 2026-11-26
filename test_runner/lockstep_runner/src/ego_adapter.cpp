@@ -41,14 +41,18 @@ void declare_ego_parameters(const std::vector<std::string> & yaml_paths)
   }
 }
 
-EgoAdapter::EgoAdapter(std::string name, double wheel_base)
-: name_(std::move(name)), wheel_base_(wheel_base)
+EgoAdapter::EgoAdapter(std::string name) : name_(std::move(name)) {}
+
+double EgoAdapter::vehicle_model_wheel_base() const
 {
+  return headless::egoVehicleModelWheelBase(name_);
 }
 
-void EgoAdapter::initialize(const EgoState &)
+void EgoAdapter::initialize(const EgoState & state)
 {
-  // TODO(m1-ego): headless::setEgoState once the bridge has it.
+  headless::setEgoState(
+    name_, state.x, state.y, state.z, state.yaw, state.longitudinal_velocity,
+    state.longitudinal_acceleration, state.steering_angle);
 }
 
 void EgoAdapter::apply(const ControlCommand & command)
@@ -76,13 +80,7 @@ EgoState EgoAdapter::read()
   state.lateral_velocity = entity.twist.linear.y;
   state.yaw_rate = entity.twist.angular.z;
   state.longitudinal_acceleration = entity.accel.linear.x;
-  // Stopgap until the bridge exposes the model's steering state: the kinematic steering angle of
-  // the yaw rate, held while the ego is too slow for it to mean anything.
-  constexpr double min_speed = 0.5;
-  if (std::abs(state.longitudinal_velocity) >= min_speed) {
-    last_steering_angle_ = std::atan(wheel_base_ * state.yaw_rate / state.longitudinal_velocity);
-  }
-  state.steering_angle = last_steering_angle_;
+  state.steering_angle = headless::egoSteeringAngle(name_);
   return state;
 }
 }  // namespace lockstep_runner
