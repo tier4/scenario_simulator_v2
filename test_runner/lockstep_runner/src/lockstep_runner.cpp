@@ -554,6 +554,9 @@ int run(const Options & options)
             << "epoch " << timeline.epoch << " ns, max sim " << max_sim_s << " s, objects: " << objects_source
             << std::endl;
 
+  // Where the threads of the process come from (nothing is spun; none should run callbacks).
+  std::cout << "threads before SSv2: " << thread_names() << std::endl;
+
   // --- The headless SSv2 ---
   lockstep_runner::declare_ego_parameters({options.vehicle_info, options.simulator_model});
   rclcpp::NodeOptions interpreter_options;
@@ -591,6 +594,8 @@ int run(const Options & options)
               << std::endl;
   }
 
+  std::cout << "threads after SSv2: " << thread_names() << std::endl;
+
   // --- The planner ---
   autoware::ml_planner::MLPlannerCore core(planner_params, vehicle_info);
   core.update_params(planner_params);
@@ -607,6 +612,7 @@ int run(const Options & options)
   // The node makes a random one; a fixed one keeps the output the same between runs.
   unique_identifier_msgs::msg::UUID generator_uuid{};
 
+  std::cout << "threads after the planner: " << thread_names() << std::endl;
   TrajectoryFollower follower(control_param_files, timeline.ros_time(start_ns));
   // The controller must not see the ego's simulator model parameters (vel_lim is one of them).
   std::cout << "controller: trajectory_reference_mode " << follower.reference_mode()
@@ -621,6 +627,7 @@ int run(const Options & options)
               << std::endl;
   }
 
+  std::cout << "threads after the controller: " << thread_names() << std::endl;
   Output output(out / "scenario", options.trace, timeline);
   auto route = std::make_shared<LaneletRoute>(read_route(options.route, to_stamp(timeline.ros_time(start_ns))));
   {
