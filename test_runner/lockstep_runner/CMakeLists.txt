@@ -134,4 +134,50 @@ if(SSV2_HEADLESS_EGO)
   install(PROGRAMS scripts/compare_traces.py DESTINATION lib/${PROJECT_NAME})
 endif()
 
+# --- Control side: vehicle_cmd_gate filter, control_validator, MRM (include/lockstep_runner/control.hpp)
+# A static library the runner can link (target lockstep_runner_control), and its checks. The copied
+# headers in src/vendor are compiled against the installed libraries (scripts/check_vendor.sh).
+if(SSV2_HEADLESS_EGO)
+  set(lockstep_control_deps
+    autoware_adapi_v1_msgs
+    autoware_control_msgs
+    autoware_control_validator
+    autoware_diagnostic_graph_aggregator
+    autoware_planning_msgs
+    autoware_vehicle_cmd_gate
+    autoware_vehicle_info_utils
+    diagnostic_msgs
+    geometry_msgs
+    nav_msgs
+    rclcpp
+    tier4_system_msgs)
+  foreach(dep IN LISTS lockstep_control_deps)
+    find_package(${dep} REQUIRED)
+  endforeach()
+  add_library(lockstep_runner_control STATIC src/control.cpp src/control_mrm.cpp)
+  set_target_properties(lockstep_runner_control PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  target_include_directories(lockstep_runner_control
+    PUBLIC
+      $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+      $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/vendor/autoware_vehicle_cmd_gate>
+    PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/src/vendor/autoware_diagnostic_graph_aggregator)
+  # Packages that carry messages put ament_target_dependencies in its target mode, which drops their
+  # _INCLUDE_DIRS / _LIBRARIES (the component libraries): pass them explicitly (as the selector does).
+  foreach(dep IN LISTS lockstep_control_deps)
+    target_include_directories(lockstep_runner_control SYSTEM PUBLIC ${${dep}_INCLUDE_DIRS})
+    target_link_libraries(lockstep_runner_control PUBLIC ${${dep}_LIBRARIES})
+  endforeach()
+
+  find_package(autoware_mpc_lateral_controller REQUIRED)
+  find_package(autoware_trajectory_follower_base REQUIRED)
+  find_package(diagnostic_updater REQUIRED)
+  find_package(tf2 REQUIRED)
+  add_executable(lockstep_control_check src/control_check.cpp)
+  target_link_libraries(lockstep_control_check lockstep_runner_control)
+  ament_target_dependencies(lockstep_control_check
+    autoware_mpc_lateral_controller autoware_trajectory_follower_base diagnostic_updater tf2)
+  install(TARGETS lockstep_control_check DESTINATION lib/${PROJECT_NAME})
+endif()
+
 ament_auto_package()
