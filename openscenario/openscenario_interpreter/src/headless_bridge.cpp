@@ -107,6 +107,24 @@ auto setEgoControlCommand(
   Bridge::getEgoEntityRef(ego_ref).setControlCommand(acceleration, steering_angle);
 }
 
+auto setEgoState(
+  const std::string & ego_ref, double x, double y, double z, double yaw,
+  double longitudinal_velocity, double longitudinal_acceleration, double steering_angle) -> void
+{
+  Bridge::getEgoEntityRef(ego_ref).setEgoState(
+    x, y, z, yaw, longitudinal_velocity, longitudinal_acceleration, steering_angle);
+}
+
+auto egoSteeringAngle(const std::string & ego_ref) -> double
+{
+  return Bridge::getEgoEntityRef(ego_ref).getSteeringAngle();
+}
+
+auto egoVehicleModelWheelBase(const std::string & ego_ref) -> double
+{
+  return Bridge::getEgoEntityRef(ego_ref).getVehicleModelWheelBase();
+}
+
 auto conventionalTrafficLightComposedState(std::int64_t lanelet_id) -> std::string
 {
   return Bridge::getConventionalTrafficLightsComposedState(static_cast<lanelet::Id>(lanelet_id));

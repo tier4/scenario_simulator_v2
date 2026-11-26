@@ -84,6 +84,19 @@ auto setEgoTurnIndicator(
   const autoware_vehicle_msgs::msg::TurnIndicatorsCommand & command) -> void;
 auto setEgoControlCommand(
   const std::string & ego_ref, double acceleration, double steering_angle) -> void;
+// Overwrite the ego's kinematic state at the current simulation time, delay vehicle model included:
+// the map pose (x, y, z [m], yaw [rad]), the longitudinal velocity [m/s] and acceleration [m/s^2],
+// and the steering angle [rad] as the vehicle reports it. The next step integrates from this state
+// with the current control command. Sets the scenario's initial speed before the first step, and
+// makes the ego follow a recording when called after every step. Control-command mode only.
+auto setEgoState(
+  const std::string & ego_ref, double x, double y, double z, double yaw,
+  double longitudinal_velocity, double longitudinal_acceleration, double steering_angle) -> void;
+// The ego's steering angle [rad] from the delay vehicle model, as the vehicle reports it.
+auto egoSteeringAngle(const std::string & ego_ref) -> double;
+// The wheel base [m] the ego's delay vehicle model integrates with (global parameter wheel_base).
+// EntityState::wheel_base is the scenario's axle spacing, which can differ.
+auto egoVehicleModelWheelBase(const std::string & ego_ref) -> double;
 
 auto conventionalTrafficLightComposedState(std::int64_t lanelet_id) -> std::string;
 

@@ -49,6 +49,12 @@ if(SSV2_HEADLESS_EGO)
   # TensorRT headers pulled in through autoware_ml_planner warn on narrowing.
   add_compile_options(-Wno-deprecated-declarations -Wno-narrowing)
 
+  # Numerical checks of the headless ego's entry points (setEgoState, the steering angle, the wheel
+  # base). Only the Interpreter: no GPU, no Autoware component.
+  ament_auto_add_executable(lockstep_ego_check src/ego_check.cpp)
+  target_compile_definitions(lockstep_ego_check PRIVATE SSV2_HEADLESS_EGO)
+  ament_target_dependencies(lockstep_ego_check rcl_yaml_param_parser)
+
   # MLPlannerCore holds an optimizer member only when autoware_ml_planner was built with acados,
   # and ament does not export that definition: define it to keep the class layout the library
   # was compiled with, and link the acados libraries, which libacados.so does not record.
