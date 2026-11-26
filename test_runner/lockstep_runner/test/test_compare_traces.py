@@ -70,6 +70,11 @@ class Verdict(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("stage prediction", out)
 
+    def test_fingerprints_are_not_numbers(self):
+        code, out = run(HEAD + ["P 100 0 c2f3836889bf5d20 af77cca1bc2b2437"], HEAD + ["P 100 0 2bd34d5845bc08a7 d68ce5c7ff3db5d8"])
+        self.assertEqual(code, 1)
+        self.assertNotIn("on this line", out)
+
     def test_prefix_is_a_mismatch(self):
         self.assertEqual(run(HEAD + ["C 30 0x1p-2 0x0p+0"], HEAD)[0], 1)
 

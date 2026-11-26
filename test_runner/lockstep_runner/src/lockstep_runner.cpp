@@ -44,6 +44,7 @@
 //     [--max-sim-s S] [--preroll-s S] [--trace <file>] [--test-signals green|unknown]
 //     [--test-disable-mppi 1]  (test only: mppi_optimizer.enabled false in the modifier)
 //     [--test-hold-pause-until S]  (test only: once the gate has paused, keep it paused until scenario time S)
+//     [--test-planner-queue all]  (test only: hand the planner every message since its last cycle, not the newest)
 //     (--test-signals replaces the recorded signals with every light of the map in that color)
 //
 // Preroll: for the frames before replay_ego_duration (section.json, as sim.sh hands SSv2; not the
@@ -210,6 +211,7 @@ struct Options
   // the rest). Default: as psim (enabled).
   bool test_disable_mppi = false;
   std::optional<double> test_hold_pause_until_s;
+  bool test_planner_queue_all = false;
 };
 
 Options parse(int argc, char ** argv)
@@ -243,6 +245,7 @@ Options parse(int argc, char ** argv)
     else if (arg == "--test-signals") o.test_signals = value;
     else if (arg == "--test-disable-mppi") o.test_disable_mppi = value == "1" || value == "true";
     else if (arg == "--test-hold-pause-until") o.test_hold_pause_until_s = std::stod(value);
+    else if (arg == "--test-planner-queue") o.test_planner_queue_all = value == "all";
     else throw std::runtime_error("unknown option " + arg);
   }
   for (const auto & [name, value] :
@@ -1090,6 +1093,19 @@ int run(const Options & options)
     // 3. planner (MLPlanner::on_timer, without its debug outputs)
     if (planner.due(t)) {
       const auto begin = std::chrono::steady_clock::now();
+      if (!options.test_planner_queue_all) {
+        // The node's subscriptions are InterProcessPollingSubscriber<All> with QoS{1} (keep last 1):
+        // a take returns only the newest message since the previous cycle; the traffic signals' QoS{10}
+        // keeps the newest 10.
+        const auto keep_newest = [](auto & queue, size_t depth) {
+          if (queue.size() > depth) queue.erase(queue.begin(), queue.end() - static_cast<std::ptrdiff_t>(depth));
+        };
+        keep_newest(pending_odometry, 1);
+        keep_newest(pending_objects, 1);
+        keep_newest(pending_turn, 1);
+        keep_newest(pending_steering, 1);
+        keep_newest(pending_signals, 10);
+      }
       auto tracked = pending_objects;
       if (remap_unsupported_objects) {
         tracked = autoware::ml_planner::utils::remap_unsupported_objects_to_pedestrian(tracked);

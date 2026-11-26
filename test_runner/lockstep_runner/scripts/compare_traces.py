@@ -105,10 +105,11 @@ def main(argv: list[str]) -> int:
     print(f"  a: {' '.join(x)}")
     print(f"  b: {' '.join(y)}")
     if x[0] == y[0] and x[1] == y[1]:
-        try:
+        # Values in %a (0x...) are numbers; fingerprints (bare hex) and text are not.
+        is_number = lambda v: v.lstrip("-").startswith("0x")  # noqa: E731
+        delta = []
+        if len(x) == len(y) and all(is_number(v) for v in x[2:] + y[2:]):
             delta = [abs(p - q) for p, q in zip(numbers(x), numbers(y))]
-        except ValueError:  # fingerprints and text, not numbers
-            delta = []
         if delta:
             names = FIELDS.get(x[0], [f"v{i}" for i in range(len(delta))])
             print(f"  |a-b| on this line: max {max(delta):.3g} (" + ", ".join(f"{n} {d:.3g}" for n, d in zip(names, delta) if d) + ")")
