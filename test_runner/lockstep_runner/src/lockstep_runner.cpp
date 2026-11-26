@@ -43,6 +43,7 @@
 //     [--planner-offset-ns N] [--control-offset-ns N] [--planner-to-control-delay-ns N]
 //     [--max-sim-s S] [--preroll-s S] [--trace <file>] [--test-signals green|unknown]
 //     [--test-disable-mppi 1]  (test only: mppi_optimizer.enabled false in the modifier)
+//     [--test-hold-pause-until S]  (test only: once the gate has paused, keep it paused until scenario time S)
 //     (--test-signals replaces the recorded signals with every light of the map in that color)
 //
 // Preroll: for the frames before replay_ego_duration (section.json, as sim.sh hands SSv2; not the
@@ -208,6 +209,7 @@ struct Options
   // Test only: run the modifier with mppi_optimizer.enabled false (to tell MPPI's nondeterminism from
   // the rest). Default: as psim (enabled).
   bool test_disable_mppi = false;
+  std::optional<double> test_hold_pause_until_s;
 };
 
 Options parse(int argc, char ** argv)
@@ -240,6 +242,7 @@ Options parse(int argc, char ** argv)
     else if (arg == "--preroll-s") o.preroll_s = std::stod(value);
     else if (arg == "--test-signals") o.test_signals = value;
     else if (arg == "--test-disable-mppi") o.test_disable_mppi = value == "1" || value == "true";
+    else if (arg == "--test-hold-pause-until") o.test_hold_pause_until_s = std::stod(value);
     else throw std::runtime_error("unknown option " + arg);
   }
   for (const auto & [name, value] :
@@ -1270,6 +1273,10 @@ int run(const Options & options)
       in.system_emergency = mrm.is_system_emergency();
       in.emergency_command = emergency_command;
       in.paused = motion.paused();
+      // Test only: hold the pause to a given time (e.g. psim's recorded resume) once it has begun.
+      if (options.test_hold_pause_until_s && paused_gate_outputs > 0 && scenario_s < *options.test_hold_pause_until_s) {
+        in.paused = true;
+      }
       // The gate's clock is the loop's (monotonic, one call per tick), not the input's stamp: psim's two
       // inputs' stamps can go back and forth, which would make the filter's dt negative.
       const auto gated = timings.timed("gate", [&] { return gate.filter(timeline.ros_time(t), in); });
