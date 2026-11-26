@@ -284,4 +284,13 @@ if(SSV2_HEADLESS_EGO)
   install(TARGETS lockstep_planning_replay DESTINATION lib/${PROJECT_NAME})
 endif()
 
+# --- lockstep_planning_post_replay: the runner's modifier and selector (planning.hpp) on a psim
+# recording, compared with psim's. ament_auto for the interpreter (planning.cpp's headless map).
+if(SSV2_HEADLESS_EGO)
+  find_package(diagnostic_msgs REQUIRED)
+  ament_auto_add_executable(lockstep_planning_post_replay src/planning_post_replay.cpp src/param_io.cpp src/planning.cpp)
+  lockstep_runner_target(lockstep_planning_post_replay)
+  ament_target_dependencies(lockstep_planning_post_replay diagnostic_msgs rosbag2_cpp rosbag2_storage)
+endif()
+
 ament_auto_package()
