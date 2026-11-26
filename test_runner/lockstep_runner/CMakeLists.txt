@@ -114,8 +114,8 @@ if(SSV2_HEADLESS_EGO)
   lockstep_runner_target(lockstep_runner_smoke)
   target_link_libraries(lockstep_runner_smoke ${autoware_map_based_prediction_LIBRARIES})
 
-  # Blocks of the other parts (the recorded-objects replayer: target lockstep_runner_replay) go
-  # above this line, so that the runner below sees their targets.
+  # The replayer's block (target lockstep_runner_replay) is at the top of this file, so that the
+  # runner below sees its target.
 
   # --- lockstep_runner (the runner itself) ---
   set(lockstep_runner_sources src/lockstep_runner.cpp src/ego_adapter.cpp src/param_io.cpp)
@@ -124,7 +124,6 @@ if(SSV2_HEADLESS_EGO)
   endif()
   ament_auto_add_executable(lockstep_runner ${lockstep_runner_sources})
   lockstep_runner_target(lockstep_runner)
-  target_link_libraries(lockstep_runner tinyxml2::tinyxml2)
   if(TARGET lockstep_runner_replay)
     target_compile_definitions(lockstep_runner PRIVATE LOCKSTEP_RUNNER_WITH_REPLAYER)
     target_link_libraries(lockstep_runner lockstep_runner_replay)

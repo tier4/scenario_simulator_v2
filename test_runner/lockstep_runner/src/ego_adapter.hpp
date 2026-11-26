@@ -22,6 +22,7 @@
 #include <lockstep_runner/seams.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,9 @@ public:
   // Overwrites the ego's state, its vehicle model included: the start (the xosc's initial speed)
   // and, step by step, a recording to follow. The next step integrates from this state.
   void initialize(const EgoState & state);
+
+  // The speed the xosc's Init gives the ego, which the headless ego does not take by itself.
+  std::optional<double> target_speed() const;
 
   // The wheel base the ego's vehicle model integrates with.
   double vehicle_model_wheel_base() const;

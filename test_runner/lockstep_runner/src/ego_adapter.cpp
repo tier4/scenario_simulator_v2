@@ -43,6 +43,8 @@ void declare_ego_parameters(const std::vector<std::string> & yaml_paths)
 
 EgoAdapter::EgoAdapter(std::string name) : name_(std::move(name)) {}
 
+std::optional<double> EgoAdapter::target_speed() const { return headless::egoTargetSpeed(name_); }
+
 double EgoAdapter::vehicle_model_wheel_base() const
 {
   return headless::egoVehicleModelWheelBase(name_);

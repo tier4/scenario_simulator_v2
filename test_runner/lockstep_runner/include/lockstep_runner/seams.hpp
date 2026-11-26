@@ -36,7 +36,9 @@ using Nanoseconds = std::int64_t;
 // epoch:      the bag time that corresponds to scenario time 0, i.e. the recording's starting time
 //             plus replay_start_time (section.json). This is the axis of the psim time in [r-070].
 // ROS time:   every Node that needs a clock gets epoch + scenario_t through rcl_set_ros_time_override,
-//             so stamps copied from the bag need no rewriting and the written mcap uses the same axis.
+//             and the written mcap uses the same axis. A message from the bag reaches a component
+//             with header.stamp = ros_time(scenario_t of the tick it is handed over), as psim's
+//             reproducer stamps it with its publish time.
 struct Timeline
 {
   Nanoseconds epoch{0};
@@ -100,7 +102,8 @@ public:
   // The epoch of the timeline the recording implies (see Timeline).
   virtual Nanoseconds epoch() const = 0;
   // The latest message whose scenario time is at or before scenario_t, or nullopt before the first
-  // one. Header stamps are the bag's, which are already on the Timeline's ROS-time axis.
+  // one. Header stamps are left as the bag has them; the runner restamps a message with the tick
+  // it hands it over (see Timeline).
   virtual std::optional<autoware_perception_msgs::msg::TrackedObjects> at(
     Nanoseconds scenario_t, const EgoState & ego) = 0;
 };

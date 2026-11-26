@@ -33,7 +33,11 @@
 //     [--planner-param <ml_planner.param.yaml>]  (default: <config>/planning/neural_net_planner/...)
 //     [--frame-period-ns N] [--objects-period-ns N] [--planner-period-ns N] [--control-period-ns N]
 //     [--planner-offset-ns N] [--control-offset-ns N] [--planner-to-control-delay-ns N]
-//     [--max-sim-s S] [--trace <file>]
+//     [--max-sim-s S] [--preroll-s S] [--trace <file>]
+//
+// Preroll: for the frames before replay_ego_duration (section.json, as sim.sh hands SSv2; not the
+// xosc's replayEgoDuration) the ego is written from the recording after each step, as SSv2's
+// EgoBagReplayer does; the first frame after it is the first of the closed loop.
 //
 // Writes <out>/scenario/ (a rosbag2 mcap folder with the topic names psim records, log time =
 // epoch + scenario time), <out>/scenario_test_runner/result.junit.xml, <out>/scenario.xosc and the
@@ -67,7 +71,6 @@
 #include <rclcpp/serialization.hpp>
 #include <rosbag2_cpp/writer.hpp>
 #include <tf2/LinearMath/Quaternion.h>
-#include <tinyxml2.h>
 #include <traffic_simulator/utils/junit5.hpp>
 
 #include <autoware_adapi_v1_msgs/msg/operation_mode_state.hpp>
@@ -159,6 +162,7 @@ struct Options
   Nanoseconds control_offset_ns = 0;
   Nanoseconds planner_to_control_delay_ns = 0;
   std::optional<double> max_sim_s;  // default: replay_ego_duration + horizon_s + 15 s
+  std::optional<double> preroll_s;  // default: replay_ego_duration of section.json
 };
 
 Options parse(int argc, char ** argv)
@@ -188,6 +192,7 @@ Options parse(int argc, char ** argv)
     else if (arg == "--control-offset-ns") o.control_offset_ns = std::stoll(value);
     else if (arg == "--planner-to-control-delay-ns") o.planner_to_control_delay_ns = std::stoll(value);
     else if (arg == "--max-sim-s") o.max_sim_s = std::stod(value);
+    else if (arg == "--preroll-s") o.preroll_s = std::stod(value);
     else throw std::runtime_error("unknown option " + arg);
   }
   for (const auto & [name, value] :
@@ -248,32 +253,6 @@ LaneletRoute read_route(const std::string & path, const builtin_interfaces::msg:
     route.segments.push_back(segment);
   }
   return route;
-}
-
-// The speed the xosc's Init gives the ego (an absolute SpeedAction), or nullopt. The headless ego
-// takes no SpeedAction (requestSpeedChange does nothing in control-command mode), so the runner
-// writes it into the vehicle model.
-std::optional<double> initial_speed(const std::string & osc_path, const std::string & entity)
-{
-  tinyxml2::XMLDocument document;
-  if (document.LoadFile(osc_path.c_str()) != tinyxml2::XML_SUCCESS) {
-    throw std::runtime_error("cannot parse " + osc_path);
-  }
-  const auto * storyboard = document.FirstChildElement("OpenSCENARIO");
-  storyboard = storyboard ? storyboard->FirstChildElement("Storyboard") : nullptr;
-  const auto * init = storyboard ? storyboard->FirstChildElement("Init") : nullptr;
-  const auto * actions = init ? init->FirstChildElement("Actions") : nullptr;
-  for (auto * p = actions ? actions->FirstChildElement("Private") : nullptr; p; p = p->NextSiblingElement("Private")) {
-    if (const char * ref = p->Attribute("entityRef"); !ref || entity != ref) continue;
-    for (auto * a = p->FirstChildElement("PrivateAction"); a; a = a->NextSiblingElement("PrivateAction")) {
-      const auto * longitudinal = a->FirstChildElement("LongitudinalAction");
-      const auto * speed = longitudinal ? longitudinal->FirstChildElement("SpeedAction") : nullptr;
-      const auto * target = speed ? speed->FirstChildElement("SpeedActionTarget") : nullptr;
-      const auto * absolute = target ? target->FirstChildElement("AbsoluteTargetSpeed") : nullptr;
-      if (absolute) return absolute->DoubleAttribute("value");
-    }
-  }
-  return std::nullopt;
 }
 
 builtin_interfaces::msg::Time to_stamp(Nanoseconds ros_time_ns)
@@ -510,9 +489,15 @@ int run(const Options & options)
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
   auto recorded = lockstep_runner::make_replayer(replay);
   const char * objects_source = "replayer";
+  // The recorded ego, for the preroll.
+  auto recorded_ego = lockstep_runner::make_recorded_ego(replay);
+  const bool bag_has_steering = recorded_ego->has_steering();
+  const auto bag_ego = [&](Nanoseconds scenario_t) { return recorded_ego->at(scenario_t); };
 #else
   auto recorded = lockstep_runner::make_null_replayer(replay);
   const char * objects_source = "none (null replayer: empty TrackedObjects)";
+  const bool bag_has_steering = false;
+  const auto bag_ego = [](Nanoseconds) -> std::optional<EgoState> { return std::nullopt; };
 #endif
   const Timeline timeline{recorded->epoch()};
 
@@ -543,6 +528,31 @@ int run(const Options & options)
     options.control_offset_ns};
   const double max_sim_s = options.max_sim_s.value_or(replay.replay_ego_duration + horizon_s + 15.0);
   const Nanoseconds max_sim_ns = static_cast<Nanoseconds>(std::llround(max_sim_s * 1e9));
+  // The replayer reads the bag as far as it is asked: read the whole window now, not in the loop.
+  recorded->at(max_sim_ns, EgoState{});
+  Nanoseconds preroll_ns =
+    static_cast<Nanoseconds>(std::llround(options.preroll_s.value_or(replay.replay_ego_duration) * 1e9));
+#ifndef LOCKSTEP_RUNNER_WITH_REPLAYER
+  if (preroll_ns > 0) {
+    std::cout << "preroll skipped: built without the replayer (no recorded ego)" << std::endl;
+    preroll_ns = 0;
+  }
+#endif
+  if (preroll_ns > 0 && !bag_has_steering) {
+    // SSv2 then derives the steering from the yaw rate (syncYawSteer), which the runner does not.
+    throw std::runtime_error("the bag has no steering status for the preroll");
+  }
+  // The recorded ego at a frame of the preroll: pose, speed and acceleration at t, the steering
+  // angle at the end of the coming step (t + frame), as SSv2 looks them up.
+  const auto preroll_state = [&](Nanoseconds scenario_t, Nanoseconds frame_period) {
+    auto now = bag_ego(scenario_t);
+    const auto ahead = bag_ego(scenario_t + frame_period);
+    if (!now || !ahead) {
+      throw std::runtime_error("the bag has no ego odometry for the preroll");
+    }
+    now->steering_angle = ahead->steering_angle;
+    return *now;
+  };
   for (const auto * s : {&frame, &objects, &planner, &controller}) {
     if (s->period <= 0 || s->offset < 0) throw std::runtime_error("periods must be positive and offsets not negative");
   }
@@ -551,7 +561,8 @@ int run(const Options & options)
             << planner.period << " (offset " << planner.offset << "), control " << controller.period
             << " (offset " << controller.offset << "), base tick (GCD) " << base_tick
             << ", planner->control delay " << options.planner_to_control_delay_ns << "\n"
-            << "epoch " << timeline.epoch << " ns, max sim " << max_sim_s << " s, objects: " << objects_source
+            << "epoch " << timeline.epoch << " ns, preroll " << static_cast<double>(preroll_ns) * 1e-9
+            << " s, max sim " << max_sim_s << " s, objects: " << objects_source
             << std::endl;
 
   // Where the threads of the process come from (nothing is spun; none should run callbacks).
@@ -583,12 +594,21 @@ int run(const Options & options)
   const Nanoseconds start_ns = 0;
   lockstep_runner::EgoAdapter ego(EGO_NAME);
   {
-    // The Init actions placed the ego; the vehicle model starts there, at the Init's speed.
+    // The vehicle model starts from the recording when there is a preroll; otherwise where the
+    // Init actions placed the ego, at the Init's speed.
     auto initial = ego.read();
-    if (const auto speed = initial_speed(osc.string(), EGO_NAME)) {
+    if (preroll_ns > 0) {
+      initial = preroll_state(start_ns, frame.period);
+    } else if (const auto speed = ego.target_speed()) {
       initial.longitudinal_velocity = *speed;
     }
     ego.initialize(initial);
+    // Without vehicle_info's wheel_base the ego falls back to the xosc's axle spacing.
+    if (std::abs(ego.vehicle_model_wheel_base() - vehicle_info.wheel_base_m) > 1e-9) {
+      throw std::runtime_error(
+        "the ego's vehicle model has wheel base " + std::to_string(ego.vehicle_model_wheel_base()) +
+        ", vehicle_info " + std::to_string(vehicle_info.wheel_base_m));
+    }
     std::cout << "ego at start: (" << initial.x << ", " << initial.y << ") yaw " << initial.yaw << " v "
               << initial.longitudinal_velocity << ", vehicle model wheel base " << ego.vehicle_model_wheel_base()
               << std::endl;
@@ -677,6 +697,9 @@ int run(const Options & options)
             "SSv2's time " + std::to_string(sim_ns) + " ns left the runner's " + std::to_string(t) + " ns");
         }
       }
+      if (t > start_ns && t < preroll_ns) {
+        ego.initialize(preroll_state(t, frame.period));
+      }
       state = ego.read();
       const auto odometry = std::make_shared<const Odometry>(to_odometry(state, stamp));
       auto steering = std::make_shared<SteeringReport>();
@@ -711,8 +734,11 @@ int run(const Options & options)
         message->header.stamp = stamp;
         message->header.frame_id = "map";
       }
+      // A new message is told by the bag's stamp; it reaches the planner stamped with this tick,
+      // as psim's reproducer stamps what it publishes.
       if (!last_objects_stamp || message->header.stamp != *last_objects_stamp) {
         last_objects_stamp = message->header.stamp;
+        message->header.stamp = stamp;
         auto shared = std::make_shared<const TrackedObjects>(std::move(*message));
         pending_objects.push_back(shared);
         output.write(*shared, TOPIC_TRACKED_OBJECTS, t);
