@@ -1,0 +1,112 @@
+// Copyright 2026 TIER IV, Inc. All rights reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// The seams between the parts of the lockstep runner. The runner never reads ROS time, never spins
+// an executor and never waits: one thread calls each part in a fixed order on an integer-nanosecond
+// clock it owns. Parts are written against these declarations so they can be built separately.
+
+#ifndef LOCKSTEP_RUNNER__SEAMS_HPP_
+#define LOCKSTEP_RUNNER__SEAMS_HPP_
+
+#include <autoware_perception_msgs/msg/tracked_objects.hpp>
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+
+namespace lockstep_runner
+{
+using Nanoseconds = std::int64_t;
+
+// --- Time ---------------------------------------------------------------------------------------
+//
+// scenario_t: nanoseconds since the scenario's time 0 (the interpreter's simulation time).
+// epoch:      the bag time that corresponds to scenario time 0, i.e. the recording's starting time
+//             plus replay_start_time (section.json). This is the axis of the psim time in [r-070].
+// ROS time:   every Node that needs a clock gets epoch + scenario_t through rcl_set_ros_time_override,
+//             so stamps copied from the bag need no rewriting and the written mcap uses the same axis.
+struct Timeline
+{
+  Nanoseconds epoch{0};
+  Nanoseconds ros_time(Nanoseconds scenario_t) const { return epoch + scenario_t; }
+};
+
+// A part runs on the ticks where (scenario_t - offset) is a multiple of its period. Periods are
+// integer nanoseconds; the base tick is their greatest common divisor (as in mlp_tool).
+struct Schedule
+{
+  Nanoseconds period{0};
+  Nanoseconds offset{0};
+  bool due(Nanoseconds scenario_t) const
+  {
+    return scenario_t >= offset && (scenario_t - offset) % period == 0;
+  }
+};
+
+// --- Ego ----------------------------------------------------------------------------------------
+//
+// The kinematic state of the ego in the map frame. Read from the headless ego after each step and
+// written into it to start (the xosc's initial speed) or to follow the bag during the preroll.
+struct EgoState
+{
+  double x{0.0};
+  double y{0.0};
+  double z{0.0};
+  double yaw{0.0};
+  double longitudinal_velocity{0.0};
+  double lateral_velocity{0.0};
+  double yaw_rate{0.0};
+  double longitudinal_acceleration{0.0};
+  double steering_angle{0.0};
+};
+
+// The command the delay vehicle model integrates (after vehicle_cmd_gate's filter).
+struct ControlCommand
+{
+  double acceleration{0.0};
+  double steering_angle{0.0};
+};
+
+// --- Recorded objects ---------------------------------------------------------------------------
+//
+// What the replayer reads from the bag: the topic and the time mapping of section.json.
+struct ReplayConfig
+{
+  std::string bag_path;  // a file or a rosbag2 folder
+  std::string topic{"/perception/object_recognition/tracking/objects"};
+  double replay_start_time{0.0};    // seconds; bag time of scenario time 0 = start + this
+  double replay_ego_duration{0.0};  // seconds; preroll length during which the ego follows the bag
+};
+
+// Recorded objects, played back by scenario time (the replayer) or, later, by the ego's position
+// (the reproducer). Deterministic: the same calls give the same messages, and nothing runs in the
+// background.
+class RecordedObjects
+{
+public:
+  virtual ~RecordedObjects() = default;
+  // The epoch of the timeline the recording implies (see Timeline).
+  virtual Nanoseconds epoch() const = 0;
+  // The latest message whose scenario time is at or before scenario_t, or nullopt before the first
+  // one. Header stamps are the bag's, which are already on the Timeline's ROS-time axis.
+  virtual std::optional<autoware_perception_msgs::msg::TrackedObjects> at(
+    Nanoseconds scenario_t, const EgoState & ego) = 0;
+};
+
+std::unique_ptr<RecordedObjects> make_replayer(const ReplayConfig & config);
+
+}  // namespace lockstep_runner
+
+#endif  // LOCKSTEP_RUNNER__SEAMS_HPP_

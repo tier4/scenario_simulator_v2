@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>lockstep_runner</name>
+  <version>0.0.0</version>
+  <description>
+    Closed loop of the headless simulator and Autoware's critical-path components called as
+    functions in one process and one thread, without ROS time (/clock, executors, timers).
+    Built only with -DSSV2_HEADLESS_EGO=ON; the Autoware packages it links are looked up in the
+    underlay then, and are not listed here so that a build without Autoware stays unaffected.
+  </description>
+  <maintainer email="kotaro.yoshimoto@tier4.jp">Kotaro Yoshimoto</maintainer>
+  <license>Apache License 2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_auto</buildtool_depend>
+
+  <depend>lifecycle_msgs</depend>
+  <depend>openscenario_interpreter</depend>
+  <depend>rclcpp</depend>
+  <depend>simple_vehicle_models</depend>
+  <depend>traffic_simulator</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
