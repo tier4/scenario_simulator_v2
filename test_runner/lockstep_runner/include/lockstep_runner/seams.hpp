@@ -107,6 +107,27 @@ public:
 
 std::unique_ptr<RecordedObjects> make_replayer(const ReplayConfig & config);
 
+// The recorded ego, for the preroll (scenario time 0 to replay_ego_duration, during which the runner
+// writes it into the headless ego). Follows SSv2's EgoBagReplayer and EgoEntitySimulation's replayed
+// steering: the same time axis as RecordedObjects (log time; samples before scenario time 0 are kept),
+// /localization/kinematic_state (pose, twist), /localization/acceleration (accel.linear.x) and
+// /vehicle/status/steering_status (steering_tire_angle) each interpolated linearly between the
+// samples around scenario_t (orientation by tf2 slerp, yaw from it), clamped to the first and last
+// sample. Note that SSv2 looks the steering up at the scenario time after the step (t + step), the
+// rest at t. Deterministic, nothing in the background.
+class RecordedEgo
+{
+public:
+  virtual ~RecordedEgo() = default;
+  // nullopt only when the bag holds no odometry sample (make_recorded_ego throws on a missing topic).
+  virtual std::optional<EgoState> at(Nanoseconds scenario_t) = 0;
+  // false when the bag has no steering topic: steering_angle is 0 then, and SSv2 derives the steer
+  // from the yaw rate (syncYawSteer) instead.
+  virtual bool has_steering() const = 0;
+};
+
+std::unique_ptr<RecordedEgo> make_recorded_ego(const ReplayConfig & config);
+
 }  // namespace lockstep_runner
 
 #endif  // LOCKSTEP_RUNNER__SEAMS_HPP_
