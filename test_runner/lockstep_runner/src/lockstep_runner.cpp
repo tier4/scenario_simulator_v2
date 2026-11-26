@@ -42,6 +42,7 @@
 //     [--frame-period-ns N] [--objects-period-ns N] [--planner-period-ns N] [--control-period-ns N]
 //     [--planner-offset-ns N] [--control-offset-ns N] [--planner-to-control-delay-ns N]
 //     [--max-sim-s S] [--preroll-s S] [--trace <file>] [--test-signals green|unknown]
+//     [--test-disable-mppi 1]  (test only: mppi_optimizer.enabled false in the modifier)
 //     (--test-signals replaces the recorded signals with every light of the map in that color)
 //
 // Preroll: for the frames before replay_ego_duration (section.json, as sim.sh hands SSv2; not the
@@ -200,6 +201,9 @@ struct Options
   // Test only: hand the planner every traffic light of the map as "green" or "unknown" at each frame,
   // instead of the recorded signals. Empty (default): the recorded signals.
   std::string test_signals;
+  // Test only: run the modifier with mppi_optimizer.enabled false (to tell MPPI's nondeterminism from
+  // the rest). Default: as psim (enabled).
+  bool test_disable_mppi = false;
 };
 
 Options parse(int argc, char ** argv)
@@ -231,6 +235,7 @@ Options parse(int argc, char ** argv)
     else if (arg == "--max-sim-s") o.max_sim_s = std::stod(value);
     else if (arg == "--preroll-s") o.preroll_s = std::stod(value);
     else if (arg == "--test-signals") o.test_signals = value;
+    else if (arg == "--test-disable-mppi") o.test_disable_mppi = value == "1" || value == "true";
     else throw std::runtime_error("unknown option " + arg);
   }
   for (const auto & [name, value] :
@@ -788,7 +793,12 @@ int run(const Options & options)
   // --- The trajectory modifier ---
   lockstep_runner::TrajectoryModifierStage modifier(
     lockstep_runner::modifier_param_files(options.config, options.simulator_model), map_bin,
-    timeline.ros_time(start_ns));
+    timeline.ros_time(start_ns),
+    options.test_disable_mppi ? std::vector<std::string>{"-p", "mppi_optimizer.enabled:=false"} : std::vector<std::string>{});
+  if (options.test_disable_mppi) {
+    std::cout << "TEST: MPPI disabled (mppi_optimizer.enabled "
+              << modifier.node()->get_parameter("mppi_optimizer.enabled").as_bool() << ")" << std::endl;
+  }
   {
     std::cout << "trajectory modifier: plugins";
     for (const auto & name : modifier.plugin_names()) std::cout << ' ' << name;

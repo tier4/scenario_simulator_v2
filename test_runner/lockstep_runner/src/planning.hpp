@@ -82,7 +82,8 @@ class TrajectoryModifierStage
 public:
   TrajectoryModifierStage(
     const std::vector<std::string> & param_files,
-    const autoware_map_msgs::msg::LaneletMapBin & map_bin, std::int64_t now_ns);
+    const autoware_map_msgs::msg::LaneletMapBin & map_bin, std::int64_t now_ns,
+    const std::vector<std::string> & extra_arguments = {});
   ~TrajectoryModifierStage();
 
   struct Result

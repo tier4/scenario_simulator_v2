@@ -125,12 +125,14 @@ struct TrajectoryModifierStage::Impl
 
 TrajectoryModifierStage::TrajectoryModifierStage(
   const std::vector<std::string> & param_files, const autoware_map_msgs::msg::LaneletMapBin & map_bin,
-  std::int64_t now_ns)
+  std::int64_t now_ns, const std::vector<std::string> & extra_arguments)
 : impl_(std::make_unique<Impl>())
 {
   auto & m = *impl_;
+  std::vector<std::string> arguments{"-r", "__ns:=/planning/trajectory_generator"};
+  arguments.insert(arguments.end(), extra_arguments.begin(), extra_arguments.end());
   // The node's name and namespace as the launch gives them (its "~/" topics resolve under it).
-  m.node = make_node("trajectory_modifier", param_files, now_ns, {"-r", "__ns:=/planning/trajectory_generator"});
+  m.node = make_node("trajectory_modifier", param_files, now_ns, arguments);
   m.param_listener = std::make_unique<trajectory_modifier_params::ParamListener>(m.node->get_node_parameters_interface());
   m.params = m.param_listener->get_params();
   m.context = std::make_shared<modifier::TrajectoryModifierContext>(m.node.get());
