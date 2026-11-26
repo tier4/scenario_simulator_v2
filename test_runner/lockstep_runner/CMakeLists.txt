@@ -43,6 +43,62 @@ if(SSV2_HEADLESS_EGO OR LOCKSTEP_RUNNER_REPLAY_ONLY)
     lockstep_runner_recorded_traffic_signals_dump DESTINATION lib/${PROJECT_NAME})
 endif()
 
+# --- map_based_prediction as a function (lockstep_runner::Prediction) -----------------------------
+# Built from the classes autoware_map_based_prediction installs; no headless simulator needed, so it
+# is built in the replay-only configuration too. The check feeds a window's recorded objects to it or
+# to the real node (component factory) and writes the outputs for cmp.
+if(TARGET lockstep_runner_replay)
+  find_package(autoware_map_based_prediction REQUIRED)
+  find_package(autoware_map_msgs REQUIRED)
+  find_package(autoware_object_recognition_utils REQUIRED)
+  find_package(visualization_msgs REQUIRED)
+  find_package(ament_index_cpp REQUIRED)
+  find_package(class_loader REQUIRED)
+  find_package(rclcpp_components REQUIRED)
+  add_library(lockstep_runner_prediction STATIC src/prediction.cpp)
+  target_include_directories(lockstep_runner_prediction PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  ament_target_dependencies(lockstep_runner_prediction PUBLIC
+    autoware_map_based_prediction autoware_map_msgs autoware_object_recognition_utils
+    autoware_perception_msgs rclcpp visualization_msgs)
+  add_executable(lockstep_runner_prediction_check src/prediction_check.cpp)
+  target_link_libraries(lockstep_runner_prediction_check PRIVATE lockstep_runner_prediction lockstep_runner_replay)
+  ament_target_dependencies(lockstep_runner_prediction_check PUBLIC
+    ament_index_cpp class_loader rclcpp_components)
+  install(TARGETS lockstep_runner_prediction_check DESTINATION lib/${PROJECT_NAME})
+endif()
+
+# --- The vector map as psim's map_loader makes it (lockstep_runner/map.hpp) ----------------------
+# No headless simulator needed either. lockstep_runner_map_bin is the fresh process
+# make_map_bin_in_child spawns; lockstep_runner_map_check compares with psim's /map/vector_map (and,
+# in headless builds, with SSv2's map).
+if(TARGET lockstep_runner_replay)
+  find_package(ament_index_cpp REQUIRED)
+  find_package(autoware_geography_utils REQUIRED)
+  find_package(autoware_lanelet2_extension REQUIRED)
+  find_package(autoware_lanelet2_utils REQUIRED)
+  find_package(autoware_map_msgs REQUIRED)
+  find_package(autoware_map_projection_loader REQUIRED)
+  find_package(yaml-cpp REQUIRED)
+  add_library(lockstep_runner_map STATIC src/map.cpp)
+  target_include_directories(lockstep_runner_map PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  ament_target_dependencies(lockstep_runner_map PUBLIC
+    ament_index_cpp autoware_geography_utils autoware_lanelet2_extension autoware_lanelet2_utils
+    autoware_map_msgs autoware_map_projection_loader rclcpp)
+  target_link_libraries(lockstep_runner_map PUBLIC yaml-cpp)
+  add_executable(lockstep_runner_map_bin src/map_bin_main.cpp)
+  target_link_libraries(lockstep_runner_map_bin PRIVATE lockstep_runner_map)
+  add_executable(lockstep_runner_map_check src/map_check.cpp)
+  target_link_libraries(lockstep_runner_map_check PRIVATE lockstep_runner_map lockstep_runner_replay)
+  if(SSV2_HEADLESS_EGO)
+    find_package(traffic_simulator REQUIRED)
+    target_compile_definitions(lockstep_runner_map_check PRIVATE LOCKSTEP_RUNNER_MAP_CHECK_SSV2 SSV2_HEADLESS_EGO)
+    ament_target_dependencies(lockstep_runner_map_check PUBLIC traffic_simulator)
+  endif()
+  install(TARGETS lockstep_runner_map_bin lockstep_runner_map_check DESTINATION lib/${PROJECT_NAME})
+endif()
+
 if(SSV2_HEADLESS_EGO)
   # Define tinyxml2::tinyxml2 before lanelet2 puts mrt_cmake_modules' FindTinyXML2 on the module
   # path: that finder sets TinyXML2_FOUND without TINYXML2_LIBRARY, which tinyxml2_vendor rejects.
@@ -59,6 +115,15 @@ if(SSV2_HEADLESS_EGO)
     autoware_pid_longitudinal_controller
     autoware_trajectory_follower_base
     autoware_trajectory_modifier
+    autoware_trajectory_adapter
+    autoware_trajectory_concatenator
+    autoware_trajectory_ranker
+    autoware_trajectory_validator
+    autoware_route_handler
+    autoware_lanelet2_utils
+    autoware_internal_planning_msgs
+    autoware_utils_uuid
+    diagnostic_msgs
     autoware_utils_debug
     autoware_vehicle_info_utils
     autoware_adapi_v1_msgs
@@ -121,7 +186,7 @@ if(SSV2_HEADLESS_EGO)
   # runner below sees its target.
 
   # --- lockstep_runner (the runner itself) ---
-  set(lockstep_runner_sources src/lockstep_runner.cpp src/ego_adapter.cpp src/param_io.cpp)
+  set(lockstep_runner_sources src/lockstep_runner.cpp src/ego_adapter.cpp src/param_io.cpp src/planning.cpp)
   if(NOT TARGET lockstep_runner_replay)
     list(APPEND lockstep_runner_sources src/null_objects.cpp)
   endif()
@@ -195,6 +260,12 @@ if(SSV2_HEADLESS_EGO)
     autoware_trajectory_follower_base autoware_vehicle_msgs diagnostic_updater rosbag2_cpp rosbag2_storage
     tier4_control_msgs)
   install(TARGETS lockstep_control_replay DESTINATION lib/${PROJECT_NAME})
+
+  # The runner (defined above) uses the control side, and map_based_prediction when there is a replayer.
+  target_link_libraries(lockstep_runner lockstep_runner_control)
+  if(TARGET lockstep_runner_prediction)
+    target_link_libraries(lockstep_runner lockstep_runner_prediction lockstep_runner_map)
+  endif()
 endif()
 
 # --- lockstep_planning_replay: the runner's ml_planner on a psim recording, compared with psim's ---

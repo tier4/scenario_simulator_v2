@@ -21,10 +21,18 @@
 // without stepping through the empty ones. On a tick, in this order:
 //   1. SSv2 frame: Interpreter::step() integrates the ego over the last frame with the command it
 //      holds, evaluates the storyboard, and the ego is read back
-//   2. recorded objects (the latest one, handed to the planner when it is new)
-//   3. ML planner: buffer -> inputs -> inference -> postprocess (acados)
-//   4. MPC / PID on the latest trajectory the planner made available (planner->control delay)
-//   5. the control command goes to the ego, for the next step
+//   2. recorded objects (the latest one, handed to the planner when it is new) and map_based_prediction
+//      on each new one (the PredictedObjects the modifier, the selector and control read)
+//   3. ML planner: buffer -> inputs -> inference -> postprocess (acados); its candidates, when there
+//      are any, go through the trajectory modifier (plugins per candidate) and the trajectory selector
+//      (filters -> ranker -> adapter), whose trajectory is /planning/trajectory; the selector's
+//      fallback timer runs when no candidate came for its period
+//   4. MPC / PID on the latest trajectory the selector made available (planner->control delay); its
+//      predicted trajectory goes to control_validator and to MPPI
+//   5. vehicle_cmd_gate on each command (the controller's; in an emergency also the emergency stop
+//      operator's, on the frame ticks) -> the ego, for the next step; control_validator on its output
+//   6. the system side every 100 ms: diag graph (the selector's and control_validator's diagnostics)
+//      -> mrm_handler -> /api/fail_safe/mrm_state
 //
 //   lockstep_runner --osc <scenario.xosc> --section <section.json> --out <dir>
 //     --config <autoware_launch config dir> --vehicle-info <vehicle_info.param.yaml>
@@ -34,6 +42,7 @@
 //     [--frame-period-ns N] [--objects-period-ns N] [--planner-period-ns N] [--control-period-ns N]
 //     [--planner-offset-ns N] [--control-offset-ns N] [--planner-to-control-delay-ns N]
 //     [--max-sim-s S] [--preroll-s S] [--trace <file>] [--test-signals green|unknown]
+//     [--test-disable-mppi 1]  (test only: mppi_optimizer.enabled false in the modifier)
 //     (--test-signals replaces the recorded signals with every light of the map in that color)
 //
 // Preroll: for the frames before replay_ego_duration (section.json, as sim.sh hands SSv2; not the
@@ -47,6 +56,13 @@
 
 #include "ego_adapter.hpp"
 #include "param_io.hpp"
+#include "planning.hpp"
+#include <lockstep_runner/control.hpp>
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+#include <lockstep_runner/map.hpp>
+#include <lockstep_runner/prediction.hpp>
+#endif
+#include <regex>
 #ifndef LOCKSTEP_RUNNER_WITH_REPLAYER
 #include "null_objects.hpp"
 #endif
@@ -75,8 +91,11 @@
 #include <lanelet2_core/primitives/BasicRegulatoryElements.h>
 #include <traffic_simulator/utils/junit5.hpp>
 
+#include <autoware/lanelet2_utils/conversion.hpp>
+#include <autoware_adapi_v1_msgs/msg/mrm_state.hpp>
 #include <autoware_adapi_v1_msgs/msg/operation_mode_state.hpp>
 #include <autoware_control_msgs/msg/control.hpp>
+#include <autoware_perception_msgs/msg/predicted_objects.hpp>
 #include <autoware_perception_msgs/msg/tracked_objects.hpp>
 #include <autoware_perception_msgs/msg/traffic_light_group_array.hpp>
 #include <autoware_planning_msgs/msg/lanelet_route.hpp>
@@ -99,6 +118,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -119,6 +139,7 @@ namespace control = autoware::motion::control;
 namespace headless = openscenario_interpreter::headless;
 namespace fs = std::filesystem;
 
+using autoware_adapi_v1_msgs::msg::MrmState;
 using autoware_adapi_v1_msgs::msg::OperationModeState;
 using autoware_control_msgs::msg::Control;
 using autoware_perception_msgs::msg::TrackedObjects;
@@ -148,6 +169,21 @@ constexpr const char * TOPIC_RAW_TRAJECTORY =
 constexpr const char * TOPIC_TRAJECTORY = "/planning/trajectory";
 constexpr const char * TOPIC_TURN_INDICATORS_COMMAND = "/planning/turn_indicators_cmd";
 constexpr const char * TOPIC_CONTROL = "/control/command/control_cmd";
+constexpr const char * TOPIC_PREDICTED_OBJECTS = "/perception/object_recognition/objects";
+constexpr const char * TOPIC_PLANNER_CANDIDATES = "/planning/generator/diffusion_planner/candidate_trajectories";
+constexpr const char * TOPIC_MODIFIED_CANDIDATES = "/planning/generator/candidate_trajectories";
+constexpr const char * TOPIC_DIAGNOSTICS = "/diagnostics";
+constexpr const char * TOPIC_MRM_STATE = "/api/fail_safe/mrm_state";
+constexpr const char * TOPIC_SYSTEM_MRM_STATE = "/system/fail_safe/mrm_state";
+constexpr const char * TOPIC_EMERGENCY_CONTROL = "/system/emergency/control_cmd";
+constexpr const char * TOPIC_CONTROLLER_COMMAND = "/control/trajectory_follower/control_cmd";
+constexpr const char * TOPIC_MPC_PREDICTED = "/control/trajectory_follower/lateral/predicted_trajectory";
+// The system side's timers (diag aggregator and mrm_handler, 10 Hz in psim).
+constexpr Nanoseconds SYSTEM_PERIOD_NS = 100'000'000;
+// The emergency stop operator's timer (30 Hz, psim's /system/emergency/control_cmd every 33.3 ms).
+constexpr Nanoseconds EMERGENCY_OPERATOR_PERIOD_NS = 33'333'333;
+// How long before t=0 the controller's node is built (at least 0.1 s, see the follower).
+constexpr Nanoseconds CONTROLLER_LEAD_NS = 1'000'000'000;
 
 constexpr const char * EGO_NAME = "ego";
 // SSv2's simulation time and the runner's clock may differ by the rounding of its double sum.
@@ -169,6 +205,9 @@ struct Options
   // Test only: hand the planner every traffic light of the map as "green" or "unknown" at each frame,
   // instead of the recorded signals. Empty (default): the recorded signals.
   std::string test_signals;
+  // Test only: run the modifier with mppi_optimizer.enabled false (to tell MPPI's nondeterminism from
+  // the rest). Default: as psim (enabled).
+  bool test_disable_mppi = false;
 };
 
 Options parse(int argc, char ** argv)
@@ -200,6 +239,7 @@ Options parse(int argc, char ** argv)
     else if (arg == "--max-sim-s") o.max_sim_s = std::stod(value);
     else if (arg == "--preroll-s") o.preroll_s = std::stod(value);
     else if (arg == "--test-signals") o.test_signals = value;
+    else if (arg == "--test-disable-mppi") o.test_disable_mppi = value == "1" || value == "true";
     else throw std::runtime_error("unknown option " + arg);
   }
   for (const auto & [name, value] :
@@ -288,6 +328,21 @@ TrafficLightGroupArray test_signals(const std::string & kind, const builtin_inte
   return array;
 }
 
+// The lanelet2 map of the scenario: <RoadNetwork><LogicFile filepath="<map folder>"/>, whose
+// lanelet2_map.osm map_loader loads (psim's launch passes the folder as map_path).
+std::string scenario_lanelet2_map(const std::string & osc_path)
+{
+  std::ifstream file(osc_path);
+  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  std::smatch match;
+  if (!std::regex_search(text, match, std::regex(R"re(<LogicFile[^>]*filepath\s*=\s*"([^"]+)")re"))) {
+    throw std::runtime_error("no LogicFile in " + osc_path);
+  }
+  fs::path folder = match[1].str();
+  if (folder.is_relative()) folder = fs::path(osc_path).parent_path() / folder;
+  return (fs::is_directory(folder) ? folder / "lanelet2_map.osm" : folder).string();
+}
+
 builtin_interfaces::msg::Time to_stamp(Nanoseconds ros_time_ns)
 {
   return rclcpp::Time(ros_time_ns, RCL_ROS_TIME);
@@ -319,7 +374,8 @@ class TrajectoryFollower
 {
 public:
   TrajectoryFollower(const std::vector<std::string> & param_files, Nanoseconds now_ns)
-  : node_(lockstep_runner::make_node("controller", param_files, now_ns))
+  // Intra-process, so that PredictedTrajectoryTap gets the MPC's predicted trajectory without DDS.
+  : node_(lockstep_runner::make_component_node("controller", param_files, now_ns, true))
   {
     // Declared by the trajectory follower node before it builds the controllers, which read them.
     node_->declare_parameter<double>("ctrl_period");
@@ -348,6 +404,8 @@ public:
     command.longitudinal = longitudinal.control_cmd;
     return command;
   }
+
+  rclcpp::Node & node() { return *node_; }
 
   std::string reference_mode() const
   {
@@ -400,6 +458,11 @@ public:
       trace_ << text;
     }
     trace_ << '\n';
+  }
+
+  void trace_text(const char * tag, Nanoseconds scenario_t, const std::string & text)
+  {
+    trace_ << tag << ' ' << scenario_t << ' ' << text << '\n';
   }
 
   void trace_hash(const char * tag, Nanoseconds scenario_t, std::initializer_list<std::uint64_t> values)
@@ -496,11 +559,53 @@ double percentile(std::vector<double> values, double q)
   return values[static_cast<size_t>(q * static_cast<double>(values.size() - 1))];
 }
 
+// Wall time per part, for finding what is slow (not part of the result).
+struct Timings
+{
+  std::map<std::string, std::pair<double, size_t>> parts;  // name -> (total ms, calls)
+  std::vector<std::pair<std::string, double>> phases;      // initialization, in order (s)
+  std::chrono::steady_clock::time_point phase_begin = std::chrono::steady_clock::now();
+  void phase(const std::string & name)
+  {
+    const auto now = std::chrono::steady_clock::now();
+    phases.emplace_back(name, std::chrono::duration<double>(now - phase_begin).count());
+    phase_begin = now;
+  }
+  template <typename F>
+  auto timed(const std::string & name, F && f)
+  {
+    const auto begin = std::chrono::steady_clock::now();
+    struct Add
+    {
+      Timings & t;
+      const std::string & name;
+      std::chrono::steady_clock::time_point begin;
+      ~Add()
+      {
+        auto & e = t.parts[name];
+        e.first += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+        ++e.second;
+      }
+    } add{*this, name, begin};
+    return f();
+  }
+  std::string report() const
+  {
+    std::ostringstream text;
+    text << "wall, initialization [s]:";
+    for (const auto & [name, s] : phases) text << ' ' << name << ' ' << s;
+    text << "\nwall, loop [total ms / calls]:";
+    for (const auto & [name, e] : parts) text << ' ' << name << ' ' << e.first << '/' << e.second;
+    return text.str();
+  }
+};
+
 enum Exit { PASS = 0, FAILURE = 1, ERROR = 2, TIMEOUT = 3 };
 
 int run(const Options & options)
 {
   const auto wall_begin = std::chrono::steady_clock::now();
+  Timings timings;
   const fs::path out(options.out);
   fs::create_directories(out);
   const fs::path junit_dir = out / "scenario_test_runner";
@@ -651,6 +756,7 @@ int run(const Options & options)
               << std::endl;
   }
 
+  timings.phase("ssv2");
   std::cout << "threads after SSv2: " << thread_names() << std::endl;
 
   // --- The planner ---
@@ -665,12 +771,49 @@ int run(const Options & options)
     // The line psim's launch.log has, which the leaderboard reads the model's identity from.
     std::cout << "Loaded model_path=" << model_path << " (sha256=" << sha256 << ")" << std::endl;
   }
+  // The vector map as psim's map_loader publishes it (/map/vector_map), made in a child process (the
+  // lanelet id counter of this process has been used by SSv2's map). Every Autoware component gets a
+  // map of its own from this bin, as each psim node deserializes the topic itself.
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+  const auto map_begin = std::chrono::steady_clock::now();
+  const auto map_bin = lockstep_runner::make_map_bin_in_child(
+    lockstep_runner::read_map_loader_config(
+      options.config + "/map/lanelet2_map_loader.param.yaml", scenario_lanelet2_map(osc.string())),
+    to_stamp(timeline.ros_time(start_ns)));
+  std::cout << "vector map: as map_loader makes it, " << map_bin.data.size() << " bytes, "
+            << std::chrono::duration<double>(std::chrono::steady_clock::now() - map_begin).count() << " s" << std::endl;
+  core.set_map(lockstep_runner::map_from_bin(map_bin));
+#else
+  const auto map_bin = lockstep_runner::make_headless_map_bin();
+  std::cout << "vector map: SSv2's map (not map_loader's: built without the replayer)" << std::endl;
   core.set_map(headless::laneletMap());
+#endif
   // The node makes a random one; a fixed one keeps the output the same between runs.
   unique_identifier_msgs::msg::UUID generator_uuid{};
 
+  timings.phase("planner+map");
   std::cout << "threads after the planner: " << thread_names() << std::endl;
-  TrajectoryFollower follower(control_param_files, timeline.ros_time(start_ns));
+
+  // --- The trajectory modifier ---
+  lockstep_runner::TrajectoryModifierStage modifier(
+    lockstep_runner::modifier_param_files(options.config, options.simulator_model), map_bin,
+    timeline.ros_time(start_ns),
+    options.test_disable_mppi ? std::vector<std::string>{"-p", "mppi_optimizer.enabled:=false"} : std::vector<std::string>{});
+  if (options.test_disable_mppi) {
+    std::cout << "TEST: MPPI disabled (mppi_optimizer.enabled "
+              << modifier.node()->get_parameter("mppi_optimizer.enabled").as_bool() << ")" << std::endl;
+  }
+  {
+    std::cout << "trajectory modifier: plugins";
+    for (const auto & name : modifier.plugin_names()) std::cout << ' ' << name;
+    std::cout << std::endl;
+  }
+  timings.phase("modifier");
+  std::cout << "threads after the modifier: " << thread_names() << std::endl;
+  // Built 1 s before t=0: the PID's m_last_running_time starts at the construction time, and a node
+  // built right before its first run lets the PID start off for the first 0.1 s (psim builds it long
+  // before the scenario).
+  TrajectoryFollower follower(control_param_files, timeline.ros_time(start_ns) - CONTROLLER_LEAD_NS);
   // The controller must not see the ego's simulator model parameters (vel_lim is one of them).
   std::cout << "controller: trajectory_reference_mode " << follower.reference_mode()
             << ", simulator_model parameters reached it: " << (follower.has_override("vel_lim") ? "YES" : "no")
@@ -684,7 +827,55 @@ int run(const Options & options)
               << std::endl;
   }
 
+  timings.phase("controller");
   std::cout << "threads after the controller: " << thread_names() << std::endl;
+
+  // --- The control side after the controller, and the system side (MRM) ---
+  lockstep_runner::VehicleCmdGate gate(lockstep_runner::read_gate_params(
+    control_dir + "/vehicle_cmd_gate/vehicle_cmd_gate.param.yaml", options.vehicle_info));
+  {
+    // The gate's previous command starts from the ego's state, as the gate does before Autoware
+    // controls (otherwise its first filter would rate-limit from zero).
+    const auto initial = ego.read();
+    gate.seed(timeline.ros_time(start_ns), initial.longitudinal_velocity, initial.longitudinal_acceleration,
+              initial.steering_angle);
+  }
+  lockstep_runner::PredictedTrajectoryTap mpc_predicted_tap(follower.node());
+  if (!mpc_predicted_tap.intra_process()) {
+    throw std::runtime_error("the controller's node is not intra-process: the MPC prediction would go through DDS");
+  }
+  lockstep_runner::ControlValidation validation(
+    {control_dir + "/control_validator/control_validator.param.yaml", options.vehicle_info}, timeline.ros_time(start_ns));
+  validation.set_lanelet_map(autoware::experimental::lanelet2_utils::remove_const(
+    autoware::experimental::lanelet2_utils::from_autoware_map_msgs(map_bin)));
+  lockstep_runner::MrmChain mrm(lockstep_runner::psim_mrm_config(options.config));
+  // MPPI (a modifier plugin) polls the MPC's predicted trajectory on the modifier node's
+  // ~/input/mpc_predicted_trajectory. psim delivers it over DDS; here it is published on the same node
+  // and a probe on that topic checks that the message has been delivered when publish() returns.
+  const auto mpc_predicted_publisher = modifier.node()->create_publisher<Trajectory>("~/input/mpc_predicted_trajectory", rclcpp::QoS{1});
+  const auto probe_node = lockstep_runner::make_node("mpc_predicted_probe", {}, timeline.ros_time(start_ns));
+  const auto mpc_predicted_probe = probe_node->create_subscription<Trajectory>(
+    mpc_predicted_publisher->get_topic_name(), rclcpp::QoS{1}, [](Trajectory::ConstSharedPtr) {});
+  // Debug only (not written to the mcap, does not feed anything): MPPI reports its nominal seed source
+  // in the modifier's /diagnostics ("trajectory_modifier: mppi_cost_breakdown"), read back here to
+  // count how often the MPC prediction was used, as psim's bag shows it.
+  const auto modifier_diagnostics_probe = probe_node->create_subscription<diagnostic_msgs::msg::DiagnosticArray>(
+    "/diagnostics", rclcpp::QoS{100}, [](diagnostic_msgs::msg::DiagnosticArray::ConstSharedPtr) {});
+  std::map<std::string, size_t> mppi_seed_counts;
+  timings.phase("gate+validator+mrm");
+  std::cout << "threads after the control side: " << thread_names() << std::endl;
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+  // --- map_based_prediction (its own node: it declares the node's parameters) ---
+  const auto prediction_node = lockstep_runner::make_node(
+    "map_based_prediction", {options.config + "/perception/object_recognition/prediction/map_based_prediction.param.yaml"},
+    timeline.ros_time(start_ns));
+  lockstep_runner::Prediction prediction(*prediction_node, map_bin);  // its own map from the bin
+  const char * prediction_source = "map_based_prediction";
+#else
+  const char * prediction_source = "none (empty PredictedObjects)";
+#endif
+  timings.phase("prediction");
+  std::cout << "predicted objects: " << prediction_source << "\nthreads after the prediction: " << thread_names() << std::endl;
   Output output(out / "scenario", options.trace, timeline);
   auto route = std::make_shared<LaneletRoute>(read_route(options.route, to_stamp(timeline.ros_time(start_ns))));
   {
@@ -692,6 +883,14 @@ int run(const Options & options)
     route->start_pose = to_odometry(initial, route->header.stamp).pose.pose;
   }
   output.write(*route, TOPIC_ROUTE, start_ns);
+
+  // --- The trajectory selector (needs the route, which it gets once, transient local) ---
+  lockstep_runner::TrajectorySelectorStage selector(
+    lockstep_runner::selector_param_files(options.config, options.vehicle_info), map_bin, *route,
+    timeline.ros_time(start_ns));
+  std::cout << "trajectory selector: fallback period " << selector.fallback_period_ns() << " ns" << std::endl;
+  timings.phase("output+selector");
+  std::cout << "threads after the selector: " << thread_names() << std::endl;
 
   // --- State carried between ticks ---
   std::vector<std::shared_ptr<const Odometry>> pending_odometry;
@@ -708,12 +907,77 @@ int run(const Options & options)
   EgoState state;
   std::vector<double> inference_ms, planner_ms, control_ms;
   size_t frames = 0, plans = 0, trajectories = 0, controls = 0, skipped_cycles = 0;
+  // The planning side after the planner: what the modifier and the selector poll, latest of each.
+  lockstep_runner::PlanningInputs planning_inputs;
+  planning_inputs.route = route;
+  // The selector's fallback timer: due fallback_period after the last generative message, then every
+  // period until the next one (rclcpp's timer reset in on_anchor_trajectories).
+  std::optional<Nanoseconds> fallback_due;
+  size_t modifier_runs = 0, mppi_cycles = 0, selector_cycles = 0, selector_outputs = 0, fallbacks = 0,
+         selector_error_cycles = 0;
+  std::map<std::string, size_t> modified_counts, error_counts;
+  // The control and system side.
+  const Schedule system{SYSTEM_PERIOD_NS, 0};
+  // The emergency stop operator's timer (30 Hz): during an emergency the gate also filters on its ticks.
+  const Schedule emergency_operator{EMERGENCY_OPERATOR_PERIOD_NS, 0};
+  // default_adapi's MotionNode: pauses the gate after the ego stops for 1 s, resumes on a start request.
+  lockstep_runner::MotionPause motion;
+  bool last_paused = false;
+  size_t paused_gate_outputs = 0;
+  std::optional<Trajectory> last_planning_trajectory;  // /planning/trajectory, as control_validator polls it
+  std::optional<Trajectory> mpc_predicted;              // the latest MPC predicted trajectory
+  std::optional<Control> controller_command;            // the latest /control/trajectory_follower/control_cmd
+  Control emergency_command;                            // the latest /system/emergency/control_cmd
+  size_t gate_outputs = 0, validations = 0, mrm_ticks = 0, mrm_operating_ticks = 0, mrm_entries = 0;
+  std::map<std::string, size_t> control_error_counts;
+  std::uint16_t last_mrm_state = MrmState::NORMAL;
+  // One selector cycle: its diagnostics, and its trajectory to the controller.
+  const auto handle_verdict = [&](const lockstep_runner::SelectorVerdict & verdict, Nanoseconds tick) {
+    ++selector_cycles;
+    const auto tick_stamp = to_stamp(timeline.ros_time(tick));
+    std::string errors;
+    if (verdict.validated) {
+      const auto diagnostics = verdict.diagnostics(tick_stamp);
+      output.write(diagnostics, TOPIC_DIAGNOSTICS, tick);
+      mrm.report(timeline.ros_time(tick), diagnostics);
+      const auto names = verdict.errors();
+      for (const auto & name : names) {
+        ++error_counts[name];
+        errors += (errors.empty() ? "" : ",") + name;
+      }
+      if (!names.empty()) ++selector_error_cycles;
+    }
+    if (verdict.trajectory) {
+      ++selector_outputs;
+      output.write(*verdict.trajectory, TOPIC_TRAJECTORY, tick);
+      last_planning_trajectory = *verdict.trajectory;
+      output.write(verdict.turn_indicators, TOPIC_TURN_INDICATORS_COMMAND, tick);
+      if (verdict.turn_indicators.command != TurnIndicatorsCommand::NO_COMMAND) {
+        turn_report = verdict.turn_indicators.command;
+        ego.set_turn_indicator(turn_report);
+      }
+      in_flight.emplace_back(tick + options.planner_to_control_delay_ns, *verdict.trajectory);
+    }
+    std::ostringstream line;
+    line << (verdict.trigger == lockstep_runner::SelectorVerdict::Trigger::MAIN ? "main" : "backup") << ' '
+         << verdict.candidates << ' ' << verdict.valid << ' ' << std::hex
+         << (verdict.trajectory ? fingerprint(*verdict.trajectory) : 0) << std::dec << ' '
+         << (verdict.skipped.empty() ? "-" : "skipped") << ' ' << (errors.empty() ? "-" : errors);
+    output.trace_text("L", tick, line.str());
+    if (!verdict.skipped.empty() || !errors.empty()) {
+      std::cout << "  t=" << static_cast<double>(tick) * 1e-9 << " s: selector ("
+                << (verdict.trigger == lockstep_runner::SelectorVerdict::Trigger::MAIN ? "main" : "backup")
+                << ") " << (verdict.skipped.empty() ? "" : "skipped: " + verdict.skipped + " ")
+                << (errors.empty() ? "" : "ERROR " + errors) << std::endl;
+    }
+  };
   Nanoseconds max_drift_ns = 0;  // |SSv2's time - the runner's clock| over the steps
 
   int exit_code = PASS;
   std::string end = "running";
   Nanoseconds t = start_ns;
-  for (;; t = std::min({next_due(frame, t), next_due(objects, t), next_due(planner, t), next_due(controller, t)})) {
+  for (;; t = std::min({next_due(frame, t), next_due(objects, t), next_due(planner, t), next_due(controller, t),
+                         next_due(system, t), next_due(emergency_operator, t), fallback_due.value_or(std::numeric_limits<Nanoseconds>::max())})) {
     const auto stamp = to_stamp(timeline.ros_time(t));
     const double scenario_s = static_cast<double>(t) * 1e-9;
 
@@ -721,7 +985,7 @@ int run(const Options & options)
     if (frame.due(t)) {
       if (t > start_ns) {
         ++frames;
-        if (interpreter->step() != Interpreter::StepOutcome::running) {
+        if (timings.timed("ssv2 step", [&] { return interpreter->step(); }) != Interpreter::StepOutcome::running) {
           const auto kind = interpreter->resultKind();
           end = "scenario " + kind;
           exit_code = kind == "Pass" ? PASS : kind == "Failure" ? FAILURE : ERROR;
@@ -738,6 +1002,7 @@ int run(const Options & options)
         ego.initialize(preroll_state(t, frame.period));
       }
       state = ego.read();
+      motion.observe(timeline.ros_time(t), std::abs(state.longitudinal_velocity));
       const auto odometry = std::make_shared<const Odometry>(to_odometry(state, stamp));
       auto steering = std::make_shared<SteeringReport>();
       steering->stamp = stamp;
@@ -745,11 +1010,14 @@ int run(const Options & options)
       auto turn = std::make_shared<TurnIndicatorsReport>();
       turn->stamp = stamp;
       turn->report = turn_report;
-      AccelWithCovarianceStamped acceleration;
-      acceleration.header.stamp = stamp;
-      acceleration.header.frame_id = "base_link";
-      acceleration.accel.accel.linear.x = state.longitudinal_acceleration;
+      auto acceleration = std::make_shared<AccelWithCovarianceStamped>();
+      acceleration->header.stamp = stamp;
+      acceleration->header.frame_id = "base_link";
+      acceleration->accel.accel.linear.x = state.longitudinal_acceleration;
       pending_odometry.push_back(odometry);
+      planning_inputs.odometry = odometry;
+      planning_inputs.acceleration = acceleration;
+      planning_inputs.steering = steering;
       // Traffic signals, once per frame (as SSS's reproducer publishes them): all the recorded ones
       // up to t, oldest first, or the test ones instead.
       std::vector<TrafficLightGroupArray> signals;
@@ -766,11 +1034,13 @@ int run(const Options & options)
         output.write(message, TOPIC_TRAFFIC_SIGNALS, t);
         output.trace("S", t, {static_cast<double>(message.traffic_light_groups.size())});
         pending_signals.push_back(std::make_shared<const TrafficLightGroupArray>(std::move(message)));
+        // The modifier and the selector poll the latest message only.
+        planning_inputs.traffic_signals = pending_signals.back();
       }
       pending_steering.push_back(steering);
       pending_turn.push_back(turn);
       output.write(*odometry, TOPIC_ODOMETRY, t);
-      output.write(acceleration, TOPIC_ACCELERATION, t);
+      output.write(*acceleration, TOPIC_ACCELERATION, t);
       output.write(*steering, TOPIC_STEERING, t);
       output.write(*turn, TOPIC_TURN_INDICATORS, t);
       output.write(entity_status(scenario_s), TOPIC_ENTITY_STATUS, t);
@@ -798,6 +1068,19 @@ int run(const Options & options)
         output.write(*shared, TOPIC_TRACKED_OBJECTS, t);
         output.trace("O", t, {static_cast<double>(rclcpp::Time(shared->header.stamp).nanoseconds()),
                               static_cast<double>(shared->objects.size())});
+        planning_inputs.tracked_objects = shared;
+        // map_based_prediction runs on each tracked objects message, with the latest signals.
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+        auto predicted = std::make_shared<autoware_perception_msgs::msg::PredictedObjects>(timings.timed("prediction", [&] {
+          return prediction.predict(*shared, planning_inputs.traffic_signals.get(), timeline.ros_time(t));
+        }));
+#else
+        auto predicted = std::make_shared<autoware_perception_msgs::msg::PredictedObjects>();
+        predicted->header = shared->header;
+#endif
+        output.trace_hash("R", t, {fingerprint(*predicted)});
+        output.write(*predicted, TOPIC_PREDICTED_OBJECTS, t);
+        planning_inputs.predicted_objects = predicted;
       }
     }
 
@@ -843,26 +1126,70 @@ int run(const Options & options)
           const auto result = core.create_planner_output(
             *inference, frame_time, generator_uuid, core.current_steering_angle());
           ++plans;
-          if (result.turn_indicators_command.command != TurnIndicatorsCommand::NO_COMMAND) {
-            turn_report = result.turn_indicators_command.command;
-            ego.set_turn_indicator(turn_report);
-          }
-          output.write(result.turn_indicators_command, TOPIC_TURN_INDICATORS_COMMAND, t);
           if (result.raw_trajectory) {
             output.write(*result.raw_trajectory, TOPIC_RAW_TRAJECTORY, t);
           }
           if (result.trajectory) {
             ++trajectories;
             output.write(*result.trajectory, TOPIC_PLANNER_TRAJECTORY, t);
-            // M1 has no modifier / selector: the planner's trajectory is /planning/trajectory.
-            output.write(*result.trajectory, TOPIC_TRAJECTORY, t);
-            in_flight.emplace_back(t + options.planner_to_control_delay_ns, *result.trajectory);
           }
           output.trace_hash(
             "P", t,
             {static_cast<std::uint64_t>(result.optimization_debug.solver_status),
              result.raw_trajectory ? fingerprint(*result.raw_trajectory) : 0,
              result.trajectory ? fingerprint(*result.trajectory) : 0});
+          // The node publishes the candidates only when some optimization succeeded; they drive the
+          // modifier, whose output drives the selector (/planning/trajectory).
+          if (!result.candidate_trajectories.candidate_trajectories.empty()) {
+            output.write(result.candidate_trajectories, TOPIC_PLANNER_CANDIDATES, t);
+            const auto modified = timings.timed("modifier", [&] {
+              return modifier.process(result.candidate_trajectories, planning_inputs, timeline.ros_time(t));
+            });
+            ++modifier_runs;
+            std::string names;
+            bool mppi = false;
+            for (const auto & name : modified.modified) {
+              ++modified_counts[name];
+              mppi = mppi || name == "TrajectoryMppiOptimizer";
+              names += (names.empty() ? "" : ",") + name;
+            }
+            mppi_cycles += mppi ? 1 : 0;
+            {
+              diagnostic_msgs::msg::DiagnosticArray array;
+              rclcpp::MessageInfo info;
+              while (modifier_diagnostics_probe->take(array, info)) {
+                for (const auto & status : array.status) {
+                  if (status.name != "trajectory_modifier: mppi_cost_breakdown") continue;
+                  std::string source = "-", mpc = "-";
+                  for (const auto & value : status.values) {
+                    if (value.key == "nominal/seed_source") source = value.value;
+                    if (value.key == "nominal/mpc_predicted_trajectory_status") mpc = value.value;
+                  }
+                  ++mppi_seed_counts[source + "/" + mpc];
+                }
+              }
+            }
+            output.trace_text(
+              "M", t,
+              (modified.published ? "" : "skipped ") + (names.empty() ? std::string("-") : names) + " " +
+                [&] {
+                  std::ostringstream hash;
+                  hash << std::hex << (modified.published ? fingerprint(modified.output) : 0);
+                  return hash.str();
+                }());
+            if (modified.parameter_updates > 0) {
+              std::cout << "  t=" << scenario_s << " s: modifier update_params (parameters changed since the last cycle)" << std::endl;
+            }
+            if (!modified.published) {
+              std::cout << "  t=" << scenario_s << " s: modifier skipped (" << modified.skipped << ")" << std::endl;
+            } else {
+              output.write(modified.output, TOPIC_MODIFIED_CANDIDATES, t);
+              handle_verdict(timings.timed("selector", [&] {
+                return selector.on_generative(modified.output, planning_inputs, timeline.ros_time(t));
+              }), t);
+              fallback_due = t + selector.fallback_period_ns();
+            }
+          }
         }
       }
       if (!skipped.empty()) {
@@ -873,6 +1200,13 @@ int run(const Options & options)
         }
       }
       planner_ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
+    }
+
+    // 3b. the selector's fallback timer: no generative message for a period
+    if (fallback_due && t == *fallback_due) {
+      ++fallbacks;
+      handle_verdict(selector.on_fallback(planning_inputs, timeline.ros_time(t)), t);
+      *fallback_due += selector.fallback_period_ns();
     }
 
     // 4. controller, on the latest trajectory that has reached it
@@ -894,16 +1228,107 @@ int run(const Options & options)
       input.current_accel.accel.accel.linear.x = state.longitudinal_acceleration;
       input.current_operation_mode.mode = OperationModeState::AUTONOMOUS;
       input.current_operation_mode.is_autoware_control_enabled = true;
-      if (const auto result = follower.run(timeline.ros_time(t), input)) {
+      if (const auto result = timings.timed("mpc+pid", [&] { return follower.run(timeline.ros_time(t), input); })) {
         ++controls;
-        // 5. to the ego, for the next step (M1: no vehicle_cmd_gate filter)
-        command.acceleration = result->longitudinal.acceleration;
-        command.steering_angle = result->lateral.steering_tire_angle;
-        ego.apply(command);
-        output.write(*result, TOPIC_CONTROL, t);
-        output.trace("C", t, {command.acceleration, command.steering_angle});
+        controller_command = *result;
+        output.write(*result, TOPIC_CONTROLLER_COMMAND, t);
+        // The MPC's predicted trajectory of this run: to control_validator, and to MPPI.
+        if (auto predicted = mpc_predicted_tap.take(timeline.ros_time(t))) {
+          mpc_predicted = std::move(*predicted);
+          output.write(*mpc_predicted, TOPIC_MPC_PREDICTED, t);
+          mpc_predicted_publisher->publish(*mpc_predicted);
+          Trajectory probed;
+          rclcpp::MessageInfo info;
+          if (!mpc_predicted_probe->take(probed, info) || probed.header.stamp != mpc_predicted->header.stamp) {
+            throw std::runtime_error("the MPC predicted trajectory was not delivered when publish() returned");
+          }
+        }
       }
       control_ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
+    }
+    // 5. vehicle_cmd_gate on each command it receives: the controller's (above), and during an
+    // emergency also the emergency stop operator's (its own 30 Hz timer). Its output goes
+    // to the ego (for the next step), to the operator and to control_validator.
+    const bool controller_ran = controller.due(t) && reference && controller_command &&
+                                rclcpp::Time(controller_command->stamp).nanoseconds() == timeline.ros_time(t);
+    if (system.due(t)) motion.on_timer(timeline.ros_time(t));
+    if (emergency_operator.due(t)) {
+      emergency_command = mrm.update_operator(timeline.ros_time(t));
+      if (mrm.emergency_stop_operating()) {
+        output.write(emergency_command, TOPIC_EMERGENCY_CONTROL, t);
+      }
+    }
+    const bool emergency_input = emergency_operator.due(t) && mrm.is_system_emergency() && controller_command;
+    if (controller_ran || emergency_input) {
+      lockstep_runner::GateInputs in;
+      // The command that arrived: the controller's, or on an operator tick the operator's (psim's
+      // onEmergencyCtrlCmd publishes emergency_commands_, whose stamp the output keeps).
+      in.command = controller_ran ? *controller_command : emergency_command;
+      in.velocity = state.longitudinal_velocity;
+      in.acceleration = state.longitudinal_acceleration;
+      in.steering = state.steering_angle;
+      in.system_emergency = mrm.is_system_emergency();
+      in.emergency_command = emergency_command;
+      in.paused = motion.paused();
+      // The gate's clock is the loop's (monotonic, one call per tick), not the input's stamp: psim's two
+      // inputs' stamps can go back and forth, which would make the filter's dt negative.
+      const auto gated = timings.timed("gate", [&] { return gate.filter(timeline.ros_time(t), in); });
+      motion.on_start_requested(timeline.ros_time(t), gate.is_start_requested());
+      if (in.paused) ++paused_gate_outputs;
+      if (in.paused != last_paused) {
+        std::cout << "  t=" << scenario_s << " s: gate " << (in.paused ? "paused" : "resumed") << std::endl;
+        output.trace("G", t, {in.paused ? 1.0 : 0.0});
+        last_paused = in.paused;
+      }
+      ++gate_outputs;
+      mrm.on_gate_output(gated);
+      command.acceleration = gated.longitudinal.acceleration;
+      command.steering_angle = gated.lateral.steering_tire_angle;
+      ego.apply(command);
+      output.write(gated, TOPIC_CONTROL, t);
+      output.trace("C", t, {command.acceleration, command.steering_angle});
+      // control_validator on every gate output
+      lockstep_runner::ControlValidationInputs validation_input;
+      validation_input.control_cmd = gated;
+      validation_input.predicted = mpc_predicted;
+      validation_input.reference = last_planning_trajectory;
+      validation_input.kinematics = to_odometry(state, stamp);
+      validation_input.acceleration = *planning_inputs.acceleration;
+      if (timings.timed("control_validator", [&] { return validation.validate(timeline.ros_time(t), validation_input); })) {
+        ++validations;
+        const auto diagnostics = validation.diagnostics(timeline.ros_time(t));
+        output.write(diagnostics, TOPIC_DIAGNOSTICS, t);
+        mrm.report(timeline.ros_time(t), diagnostics);
+        std::string errors;
+        for (const auto & status : diagnostics.status) {
+          if (status.level >= diagnostic_msgs::msg::DiagnosticStatus::ERROR) {
+            ++control_error_counts[status.name];
+            errors += (errors.empty() ? "" : ",") + status.name;
+          }
+        }
+        if (!errors.empty()) output.trace_text("V", t, errors);
+      }
+    }
+
+    // 6. the system side: diag graph, then mrm_handler (10 Hz)
+    if (system.due(t)) {
+      timings.timed("mrm", [&] {
+        mrm.update_graph(timeline.ros_time(t));
+        mrm.update_handler(timeline.ros_time(t), OperationModeState::AUTONOMOUS, true, state.longitudinal_velocity);
+        return 0;
+      });
+      ++mrm_ticks;
+      const auto & mrm_state = mrm.mrm_state();
+      output.write(mrm_state, TOPIC_MRM_STATE, t);
+      output.write(mrm_state, TOPIC_SYSTEM_MRM_STATE, t);
+      if (mrm_state.state == MrmState::MRM_OPERATING) ++mrm_operating_ticks;
+      if (mrm_state.state != last_mrm_state) {
+        if (mrm_state.state == MrmState::MRM_OPERATING) ++mrm_entries;
+        std::cout << "  t=" << scenario_s << " s: MRM state " << static_cast<int>(mrm_state.state) << " behavior "
+                  << static_cast<int>(mrm_state.behavior) << std::endl;
+        output.trace("X", t, {static_cast<double>(mrm_state.state), static_cast<double>(mrm_state.behavior)});
+        last_mrm_state = mrm_state.state;
+      }
     }
 
     if (t >= max_sim_ns) {
@@ -927,7 +1352,34 @@ int run(const Options & options)
   std::cout << "end: " << end << " at sim " << static_cast<double>(t) * 1e-9 << " s, wall " << wall_s << " s\n"
             << "frames " << frames << ", plans " << plans << " (trajectories " << trajectories << ", skipped cycles "
             << skipped_cycles << "), controls " << controls << "\n"
-            << "max |SSv2 time - runner clock| " << max_drift_ns << " ns\n"
+            << "modifier runs " << modifier_runs << ", MPPI modified " << mppi_cycles << " cycles, modified by:"
+            << [&] {
+                 std::ostringstream text;
+                 for (const auto & [name, count] : modified_counts) text << ' ' << name << ' ' << count;
+                 return text.str();
+               }()
+            << "\nselector cycles " << selector_cycles << " (fallback " << fallbacks << "), trajectories "
+            << selector_outputs << ", cycles with an ERROR status " << selector_error_cycles << ":"
+            << [&] {
+                 std::ostringstream text;
+                 for (const auto & [name, count] : error_counts) text << ' ' << name << ' ' << count;
+                 return text.str();
+               }()
+            << "\nMPPI nominal seed (source/mpc status, from the modifier's diagnostics):"
+            << [&] {
+                 std::ostringstream text;
+                 for (const auto & [name, count] : mppi_seed_counts) text << ' ' << name << ' ' << count;
+                 return text.str();
+               }()
+            << "\ngate outputs " << gate_outputs << " (paused " << paused_gate_outputs << "), control validations " << validations << ", control_validator ERROR:"
+            << [&] {
+                 std::ostringstream text;
+                 for (const auto & [name, count] : control_error_counts) text << ' ' << name << ' ' << count;
+                 return text.str();
+               }()
+            << "\nMRM: " << mrm_entries << " entries into MRM_OPERATING, " << mrm_operating_ticks << " of " << mrm_ticks
+            << " handler ticks operating"
+            << "\nmax |SSv2 time - runner clock| " << max_drift_ns << " ns\n"
             << "ego at end: (" << state.x << ", " << state.y << ") yaw " << state.yaw << " v "
             << state.longitudinal_velocity << "\n"
             << "timing [ms] mean/p95: inference " << (inference_ms.empty() ? 0.0 : std::accumulate(inference_ms.begin(), inference_ms.end(), 0.0) / inference_ms.size())
@@ -936,6 +1388,7 @@ int run(const Options & options)
             << "/" << percentile(planner_ms, 0.95) << ", control "
             << (control_ms.empty() ? 0.0 : std::accumulate(control_ms.begin(), control_ms.end(), 0.0) / control_ms.size())
             << "/" << percentile(control_ms, 0.95) << "\n"
+            << timings.report() << "\n"
             << "threads " << thread_names() << std::endl;
   return exit_code;
 }

@@ -145,7 +145,8 @@ autoware::vehicle_info_utils::VehicleInfo read_vehicle_info(const ParamMap & p)
 }
 
 rclcpp::Node::SharedPtr make_node(
-  const std::string & name, const std::vector<std::string> & param_files, std::int64_t now_ns)
+  const std::string & name, const std::vector<std::string> & param_files, std::int64_t now_ns,
+  const std::vector<std::string> & extra_arguments)
 {
   std::vector<std::string> arguments{"--ros-args"};
   for (const auto & file : param_files) {
@@ -155,6 +156,7 @@ rclcpp::Node::SharedPtr make_node(
     arguments.push_back("--params-file");
     arguments.push_back(file);
   }
+  arguments.insert(arguments.end(), extra_arguments.begin(), extra_arguments.end());
   rclcpp::NodeOptions options;
   options.arguments(arguments);
   // The process takes no global ROS arguments (rclcpp::init gets none), so only these files reach
