@@ -20,11 +20,13 @@
 #define LOCKSTEP_RUNNER__SEAMS_HPP_
 
 #include <autoware_perception_msgs/msg/tracked_objects.hpp>
+#include <autoware_perception_msgs/msg/traffic_light_group_array.hpp>
 
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace lockstep_runner
 {
@@ -127,6 +129,32 @@ public:
 };
 
 std::unique_ptr<RecordedEgo> make_recorded_ego(const ReplayConfig & config);
+
+// Recorded traffic signals (/perception/traffic_light_recognition/traffic_signals), the input psim's
+// planner, modifier and selector read: in psim it is SSS's PerceptionReproducer replaying the bag
+// (the scenarios have no TrafficSignalController). Same time axis as RecordedObjects, but played back
+// as SSS's TrafficLightBagStream::publishUpTo does, because the planner keeps every message (the
+// signals come at ~24 Hz, faster than the 30 Hz frame) and their stamps matter (the recorded stamps
+// lag the log time by ~0.1 s, against the planner's 0.2 s timeout):
+//   take_up_to(t) returns the messages with scenario time at or before t that no earlier call
+//   returned, oldest first, each with stamp = epoch + t (the ROS time of the frame that publishes it)
+//   and its predictions' predicted_stamp shifted by the same amount. A t below an earlier one returns
+//   nothing. Consumers that poll the latest message (modifier, selector) get the last one returned.
+// Unlike RecordedObjects (whose messages keep the recorded stamps and are restamped by the loop),
+// the signals are restamped here, by the replayer.
+// Deterministic, nothing in the background.
+class RecordedTrafficSignals
+{
+public:
+  virtual ~RecordedTrafficSignals() = default;
+  virtual Nanoseconds epoch() const = 0;
+  virtual std::vector<autoware_perception_msgs::msg::TrafficLightGroupArray> take_up_to(
+    Nanoseconds scenario_t) = 0;
+};
+
+// config.topic is not used (the signals' topic is fixed). A bag without the topic gives no messages,
+// as in psim.
+std::unique_ptr<RecordedTrafficSignals> make_recorded_traffic_signals(const ReplayConfig & config);
 
 }  // namespace lockstep_runner
 

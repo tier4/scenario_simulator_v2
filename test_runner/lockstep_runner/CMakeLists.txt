@@ -26,7 +26,8 @@ if(SSV2_HEADLESS_EGO OR LOCKSTEP_RUNNER_REPLAY_ONLY)
   find_package(geometry_msgs REQUIRED)
   find_package(nav_msgs REQUIRED)
   find_package(tf2 REQUIRED)
-  add_library(lockstep_runner_replay STATIC src/recorded_objects.cpp src/recorded_ego.cpp)
+  add_library(lockstep_runner_replay STATIC
+    src/recorded_objects.cpp src/recorded_ego.cpp src/recorded_traffic_signals.cpp)
   target_include_directories(lockstep_runner_replay PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
   ament_target_dependencies(lockstep_runner_replay PUBLIC
@@ -36,8 +37,10 @@ if(SSV2_HEADLESS_EGO OR LOCKSTEP_RUNNER_REPLAY_ONLY)
   target_link_libraries(lockstep_runner_replay_dump PRIVATE lockstep_runner_replay)
   add_executable(lockstep_runner_recorded_ego_dump src/recorded_ego_dump.cpp)
   target_link_libraries(lockstep_runner_recorded_ego_dump PRIVATE lockstep_runner_replay)
+  add_executable(lockstep_runner_recorded_traffic_signals_dump src/recorded_traffic_signals_dump.cpp)
+  target_link_libraries(lockstep_runner_recorded_traffic_signals_dump PRIVATE lockstep_runner_replay)
   install(TARGETS lockstep_runner_replay_dump lockstep_runner_recorded_ego_dump
-    DESTINATION lib/${PROJECT_NAME})
+    lockstep_runner_recorded_traffic_signals_dump DESTINATION lib/${PROJECT_NAME})
 endif()
 
 if(SSV2_HEADLESS_EGO)
