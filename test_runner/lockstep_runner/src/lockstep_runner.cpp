@@ -651,6 +651,7 @@ int run(const Options & options)
   EgoState state;
   std::vector<double> inference_ms, planner_ms, control_ms;
   size_t frames = 0, plans = 0, trajectories = 0, controls = 0, skipped_cycles = 0;
+  Nanoseconds max_drift_ns = 0;  // |SSv2's time - the runner's clock| over the steps
 
   int exit_code = PASS;
   std::string end = "running";
@@ -670,6 +671,7 @@ int run(const Options & options)
           break;
         }
         const auto sim_ns = static_cast<Nanoseconds>(std::llround(headless::simulationTime() * 1e9));
+        max_drift_ns = std::max(max_drift_ns, std::abs(sim_ns - t));
         if (std::abs(sim_ns - t) > MAX_CLOCK_DRIFT_NS) {
           throw std::runtime_error(
             "SSv2's time " + std::to_string(sim_ns) + " ns left the runner's " + std::to_string(t) + " ns");
@@ -747,7 +749,9 @@ int run(const Options & options)
           for (const auto * key : {"lanes", "route_waypoints", "intersection_area", "stop_lines", "road_borders", "neighbor_agents_past"}) {
             std::cout << ' ' << key << ' ' << core.count_valid_elements(input_map, key);
           }
-          std::cout << std::endl;
+          const auto light = core.get_first_traffic_light_on_route();
+          std::cout << ", first traffic light on the route: group " << light.traffic_light_group_id << " with "
+                    << light.elements.size() << " elements" << std::endl;
         }
         autoware::ml_planner::preprocess::normalize_input_data(input_map);
         if (!autoware::ml_planner::utils::check_input_map(input_map)) {
@@ -843,6 +847,7 @@ int run(const Options & options)
   std::cout << "end: " << end << " at sim " << static_cast<double>(t) * 1e-9 << " s, wall " << wall_s << " s\n"
             << "frames " << frames << ", plans " << plans << " (trajectories " << trajectories << ", skipped cycles "
             << skipped_cycles << "), controls " << controls << "\n"
+            << "max |SSv2 time - runner clock| " << max_drift_ns << " ns\n"
             << "ego at end: (" << state.x << ", " << state.y << ") yaw " << state.yaw << " v "
             << state.longitudinal_velocity << "\n"
             << "timing [ms] mean/p95: inference " << (inference_ms.empty() ? 0.0 : std::accumulate(inference_ms.begin(), inference_ms.end(), 0.0) / inference_ms.size())
