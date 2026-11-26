@@ -19,7 +19,7 @@
 A trace line is `<tag> <scenario ns> <values...>`: F the ego after a frame (x y z yaw vx vy yaw_rate ax
 steer, in %a), O the objects handed to the planner (stamp, count), P a planner cycle (solver status and
 fingerprints of the raw and the optimized trajectory, empty when the cycle was skipped), C a control
-command (acceleration, steering). Prints whether the control commands and the ego trajectory are the
+command (acceleration, steering), S a traffic signal message (group count). Prints whether the control commands and the ego trajectory are the
 same, and where the runs first part: the first line that differs, the stage it belongs to, and how
 far apart the values are from there on. Exit code 0 when the traces are identical.
 """
@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import sys
 
-STAGES = {"F": "SSv2 frame (ego)", "O": "recorded objects", "P": "planner", "C": "controller"}
+STAGES = {"F": "SSv2 frame (ego)", "O": "recorded objects", "S": "recorded signals", "P": "planner", "C": "controller"}
 FIELDS = {"F": ["x", "y", "z", "yaw", "vx", "vy", "yaw_rate", "ax", "steer"], "C": ["acc", "steer"]}
 
 

@@ -34,6 +34,7 @@
 //     [--frame-period-ns N] [--objects-period-ns N] [--planner-period-ns N] [--control-period-ns N]
 //     [--planner-offset-ns N] [--control-offset-ns N] [--planner-to-control-delay-ns N]
 //     [--max-sim-s S] [--preroll-s S] [--trace <file>] [--test-signals green|unknown]
+//     (--test-signals replaces the recorded signals with every light of the map in that color)
 //
 // Preroll: for the frames before replay_ego_duration (section.json, as sim.sh hands SSv2; not the
 // xosc's replayEgoDuration) the ego is written from the recording after each step, as SSv2's
@@ -165,8 +166,8 @@ struct Options
   Nanoseconds planner_to_control_delay_ns = 0;
   std::optional<double> max_sim_s;  // default: replay_ego_duration + horizon_s + 15 s
   std::optional<double> preroll_s;  // default: replay_ego_duration of section.json
-  // Test only: hand the planner every traffic light of the scenario as "green" or "unknown" at each
-  // frame. Empty (default): no signals, until the recorded ones are replayed.
+  // Test only: hand the planner every traffic light of the map as "green" or "unknown" at each frame,
+  // instead of the recorded signals. Empty (default): the recorded signals.
   std::string test_signals;
 };
 
@@ -525,11 +526,15 @@ int run(const Options & options)
   auto recorded_ego = lockstep_runner::make_recorded_ego(replay);
   const bool bag_has_steering = recorded_ego->has_steering();
   const auto bag_ego = [&](Nanoseconds scenario_t) { return recorded_ego->at(scenario_t); };
+  // The recorded traffic signals: every message up to t not handed over yet, stamped with t.
+  auto recorded_signals = lockstep_runner::make_recorded_traffic_signals(replay);
+  const auto bag_signals = [&](Nanoseconds scenario_t) { return recorded_signals->take_up_to(scenario_t); };
 #else
   auto recorded = lockstep_runner::make_null_replayer(replay);
   const char * objects_source = "none (null replayer: empty TrackedObjects)";
   const bool bag_has_steering = false;
   const auto bag_ego = [](Nanoseconds) -> std::optional<EgoState> { return std::nullopt; };
+  const auto bag_signals = [](Nanoseconds) { return std::vector<TrafficLightGroupArray>{}; };
 #endif
   const Timeline timeline{recorded->epoch()};
 
@@ -691,7 +696,7 @@ int run(const Options & options)
   // --- State carried between ticks ---
   std::vector<std::shared_ptr<const Odometry>> pending_odometry;
   std::vector<std::shared_ptr<const TrackedObjects>> pending_objects;
-  std::vector<std::shared_ptr<const TrafficLightGroupArray>> pending_signals;  // M1: none
+  std::vector<std::shared_ptr<const TrafficLightGroupArray>> pending_signals;
   std::vector<std::shared_ptr<const TurnIndicatorsReport>> pending_turn;
   std::vector<std::shared_ptr<const SteeringReport>> pending_steering;
   std::optional<builtin_interfaces::msg::Time> last_objects_stamp;
@@ -745,14 +750,22 @@ int run(const Options & options)
       acceleration.header.frame_id = "base_link";
       acceleration.accel.accel.linear.x = state.longitudinal_acceleration;
       pending_odometry.push_back(odometry);
+      // Traffic signals, once per frame (as SSS's reproducer publishes them): all the recorded ones
+      // up to t, oldest first, or the test ones instead.
+      std::vector<TrafficLightGroupArray> signals;
       if (!options.test_signals.empty()) {
-        auto signals = std::make_shared<const TrafficLightGroupArray>(test_signals(options.test_signals, stamp));
+        signals.push_back(test_signals(options.test_signals, stamp));
         if (frames == 0) {
-          std::cout << "test signals: " << signals->traffic_light_groups.size() << " groups, all "
+          std::cout << "test signals: " << signals.back().traffic_light_groups.size() << " groups, all "
                     << options.test_signals << std::endl;
         }
-        pending_signals.push_back(signals);
-        output.write(*signals, TOPIC_TRAFFIC_SIGNALS, t);
+      } else {
+        signals = bag_signals(t);
+      }
+      for (auto & message : signals) {
+        output.write(message, TOPIC_TRAFFIC_SIGNALS, t);
+        output.trace("S", t, {static_cast<double>(message.traffic_light_groups.size())});
+        pending_signals.push_back(std::make_shared<const TrafficLightGroupArray>(std::move(message)));
       }
       pending_steering.push_back(steering);
       pending_turn.push_back(turn);
