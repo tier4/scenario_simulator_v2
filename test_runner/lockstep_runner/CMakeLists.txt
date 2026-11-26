@@ -180,6 +180,17 @@ if(SSV2_HEADLESS_EGO)
     autoware_mpc_lateral_controller autoware_pid_longitudinal_controller autoware_trajectory_follower_base
     diagnostic_updater tf2)
   install(TARGETS lockstep_control_check DESTINATION lib/${PROJECT_NAME})
+
+  # ControlValidation fed with a psim run's recorded inputs, compared with psim's validator output.
+  find_package(autoware_lanelet2_utils REQUIRED)
+  find_package(autoware_map_msgs REQUIRED)
+  find_package(rosbag2_cpp REQUIRED)
+  find_package(rosbag2_storage REQUIRED)
+  add_executable(lockstep_control_replay src/control_replay.cpp)
+  target_link_libraries(lockstep_control_replay lockstep_runner_control)
+  ament_target_dependencies(lockstep_control_replay
+    autoware_lanelet2_utils autoware_map_msgs rosbag2_cpp rosbag2_storage)
+  install(TARGETS lockstep_control_replay DESTINATION lib/${PROJECT_NAME})
 endif()
 
 ament_auto_package()
