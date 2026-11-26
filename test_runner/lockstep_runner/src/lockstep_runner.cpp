@@ -45,6 +45,8 @@
 //     [--test-disable-mppi 1]  (test only: mppi_optimizer.enabled false in the modifier)
 //     [--test-hold-pause-until S]  (test only: once the gate has paused, keep it paused until scenario time S)
 //     [--test-planner-queue all]  (test only: hand the planner every message since its last cycle, not the newest)
+//     [--test-planner-signals <file>]  (test only: the planner gets psim's recorded traffic signals, in log order
+//       with the empty arrays, from tools' psim_signals.py output, instead of the bag's)
 //     (--test-signals replaces the recorded signals with every light of the map in that color)
 //
 // Preroll: for the frames before replay_ego_duration (section.json, as sim.sh hands SSv2; not the
@@ -118,6 +120,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <map>
@@ -212,6 +215,7 @@ struct Options
   bool test_disable_mppi = false;
   std::optional<double> test_hold_pause_until_s;
   bool test_planner_queue_all = false;
+  std::string test_planner_signals;
 };
 
 Options parse(int argc, char ** argv)
@@ -246,6 +250,7 @@ Options parse(int argc, char ** argv)
     else if (arg == "--test-disable-mppi") o.test_disable_mppi = value == "1" || value == "true";
     else if (arg == "--test-hold-pause-until") o.test_hold_pause_until_s = std::stod(value);
     else if (arg == "--test-planner-queue") o.test_planner_queue_all = value == "all";
+    else if (arg == "--test-planner-signals") o.test_planner_signals = value;
     else throw std::runtime_error("unknown option " + arg);
   }
   for (const auto & [name, value] :
@@ -352,6 +357,43 @@ std::string scenario_lanelet2_map(const std::string & osc_path)
 builtin_interfaces::msg::Time to_stamp(Nanoseconds ros_time_ns)
 {
   return rclcpp::Time(ros_time_ns, RCL_ROS_TIME);
+}
+
+// Test only: psim's traffic signals as psim_signals.py writes them, one message per line:
+// <log scenario ns> <stamp scenario ns> <groups> {<id> <elements> {<color> <shape> <status> <confidence>}}.
+std::vector<std::pair<Nanoseconds, TrafficLightGroupArray>> read_planner_signals(
+  const std::string & path, const std::function<builtin_interfaces::msg::Time(Nanoseconds)> & stamp_of)
+{
+  std::ifstream file(path);
+  if (!file) throw std::runtime_error("cannot read " + path);
+  std::vector<std::pair<Nanoseconds, TrafficLightGroupArray>> out;
+  std::string line;
+  while (std::getline(file, line)) {
+    std::istringstream in(line);
+    Nanoseconds at = 0, stamp = 0;
+    size_t groups = 0;
+    if (!(in >> at >> stamp >> groups)) continue;
+    TrafficLightGroupArray message;
+    message.stamp = stamp_of(stamp);
+    for (size_t g = 0; g < groups; ++g) {
+      autoware_perception_msgs::msg::TrafficLightGroup group;
+      size_t elements = 0;
+      in >> group.traffic_light_group_id >> elements;
+      for (size_t e = 0; e < elements; ++e) {
+        autoware_perception_msgs::msg::TrafficLightElement element;
+        int color = 0, shape = 0, status = 0;
+        in >> color >> shape >> status >> element.confidence;
+        element.color = static_cast<uint8_t>(color);
+        element.shape = static_cast<uint8_t>(shape);
+        element.status = static_cast<uint8_t>(status);
+        group.elements.push_back(element);
+      }
+      message.traffic_light_groups.push_back(group);
+    }
+    if (!in) throw std::runtime_error("bad line in " + path + ": " + line);
+    out.emplace_back(at, std::move(message));
+  }
+  return out;
 }
 
 Nanoseconds next_due(const Schedule & s, Nanoseconds after)
@@ -905,6 +947,16 @@ int run(const Options & options)
   std::vector<std::shared_ptr<const TurnIndicatorsReport>> pending_turn;
   std::vector<std::shared_ptr<const SteeringReport>> pending_steering;
   std::optional<builtin_interfaces::msg::Time> last_objects_stamp;
+  // Test only (--test-planner-signals): psim's recorded signals for the planner, by scenario time.
+  const auto planner_signals =
+    options.test_planner_signals.empty()
+      ? std::vector<std::pair<Nanoseconds, TrafficLightGroupArray>>{}
+      : read_planner_signals(options.test_planner_signals, [&](Nanoseconds at) { return to_stamp(timeline.ros_time(at)); });
+  size_t next_planner_signal = 0;
+  if (!planner_signals.empty()) {
+    std::cout << "TEST: the planner gets " << planner_signals.size() << " recorded psim signal messages from "
+              << options.test_planner_signals << std::endl;
+  }
   std::deque<std::pair<Nanoseconds, Trajectory>> in_flight;  // planned, not yet at the controller
   std::optional<Trajectory> reference;
   std::optional<rclcpp::Time> reference_received_at;
@@ -1039,9 +1091,10 @@ int run(const Options & options)
       for (auto & message : signals) {
         output.write(message, TOPIC_TRAFFIC_SIGNALS, t);
         output.trace("S", t, {static_cast<double>(message.traffic_light_groups.size())});
-        pending_signals.push_back(std::make_shared<const TrafficLightGroupArray>(std::move(message)));
+        auto shared = std::make_shared<const TrafficLightGroupArray>(std::move(message));
+        if (planner_signals.empty()) pending_signals.push_back(shared);
         // The modifier and the selector poll the latest message only.
-        planning_inputs.traffic_signals = pending_signals.back();
+        planning_inputs.traffic_signals = shared;
       }
       pending_steering.push_back(steering);
       pending_turn.push_back(turn);
@@ -1090,6 +1143,11 @@ int run(const Options & options)
       }
     }
 
+    // Test only: psim's recorded signals reach the planner at their log time.
+    while (next_planner_signal < planner_signals.size() && planner_signals[next_planner_signal].first <= t) {
+      pending_signals.push_back(
+        std::make_shared<const TrafficLightGroupArray>(planner_signals[next_planner_signal++].second));
+    }
     // 3. planner (MLPlanner::on_timer, without its debug outputs)
     if (planner.due(t)) {
       const auto begin = std::chrono::steady_clock::now();
