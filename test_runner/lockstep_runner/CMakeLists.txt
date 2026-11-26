@@ -30,6 +30,10 @@ if(SSV2_HEADLESS_EGO)
     autoware_trajectory_modifier
     autoware_utils_debug
     autoware_vehicle_info_utils
+    autoware_adapi_v1_msgs
+    autoware_control_msgs
+    autoware_planning_msgs
+    autoware_vehicle_msgs
     class_loader
     diagnostic_updater
     pluginlib
@@ -45,30 +49,52 @@ if(SSV2_HEADLESS_EGO)
   # TensorRT headers pulled in through autoware_ml_planner warn on narrowing.
   add_compile_options(-Wno-deprecated-declarations -Wno-narrowing)
 
-  ament_auto_add_executable(lockstep_runner_smoke src/smoke.cpp)
-  # Set explicitly too, so this TU agrees with the headers it includes (ODR safety), as
-  # openscenario_python does.
-  target_compile_definitions(lockstep_runner_smoke PRIVATE SSV2_HEADLESS_EGO)
-  ament_target_dependencies(lockstep_runner_smoke ${autoware_deps})
-  target_link_libraries(lockstep_runner_smoke ${autoware_map_based_prediction_LIBRARIES})
-
   # MLPlannerCore holds an optimizer member only when autoware_ml_planner was built with acados,
   # and ament does not export that definition: define it to keep the class layout the library
   # was compiled with, and link the acados libraries, which libacados.so does not record.
-  target_compile_definitions(lockstep_runner_smoke PRIVATE AUTOWARE_ML_PLANNER_USE_ACADOS)
   find_library(ML_PLANNER_ACADOS_LIBRARY autoware_ml_planner_acados
     HINTS "${autoware_ml_planner_DIR}/../../../lib")
   if(NOT ML_PLANNER_ACADOS_LIBRARY)
     message(FATAL_ERROR "libautoware_ml_planner_acados.so not found: build autoware_ml_planner with acados")
   endif()
-  target_link_libraries(lockstep_runner_smoke ${ML_PLANNER_ACADOS_LIBRARY})
+  set(acados_libraries ${ML_PLANNER_ACADOS_LIBRARY})
   foreach(library acados hpipm blasfeo qpOASES_e)
     find_library(ACADOS_${library}_LIBRARY ${library} HINTS "$ENV{ACADOS_SOURCE_DIR}/lib" /opt/acados/lib)
     if(NOT ACADOS_${library}_LIBRARY)
       message(FATAL_ERROR "acados library ${library} not found")
     endif()
-    target_link_libraries(lockstep_runner_smoke ${ACADOS_${library}_LIBRARY})
+    list(APPEND acados_libraries ${ACADOS_${library}_LIBRARY})
   endforeach()
+
+  # The settings every executable of this package that holds Autoware components needs.
+  function(lockstep_runner_target target)
+    # Set explicitly too, so this TU agrees with the headers it includes (ODR safety), as
+    # openscenario_python does.
+    target_compile_definitions(${target} PRIVATE SSV2_HEADLESS_EGO AUTOWARE_ML_PLANNER_USE_ACADOS)
+    target_include_directories(${target} PRIVATE src)
+    ament_target_dependencies(${target} ${autoware_deps})
+    target_link_libraries(${target} ${acados_libraries})
+  endfunction()
+
+  ament_auto_add_executable(lockstep_runner_smoke src/smoke.cpp src/param_io.cpp)
+  lockstep_runner_target(lockstep_runner_smoke)
+  target_link_libraries(lockstep_runner_smoke ${autoware_map_based_prediction_LIBRARIES})
+
+  # Blocks of the other parts (the recorded-objects replayer: target lockstep_runner_replay) go
+  # above this line, so that the runner below sees their targets.
+
+  # --- lockstep_runner (the runner itself) ---
+  set(lockstep_runner_sources src/lockstep_runner.cpp src/ego_adapter.cpp src/param_io.cpp)
+  if(NOT TARGET lockstep_runner_replay)
+    list(APPEND lockstep_runner_sources src/null_objects.cpp)
+  endif()
+  ament_auto_add_executable(lockstep_runner ${lockstep_runner_sources})
+  lockstep_runner_target(lockstep_runner)
+  if(TARGET lockstep_runner_replay)
+    target_compile_definitions(lockstep_runner PRIVATE LOCKSTEP_RUNNER_WITH_REPLAYER)
+    target_link_libraries(lockstep_runner lockstep_runner_replay)
+  endif()
+  install(PROGRAMS scripts/compare_traces.py DESTINATION lib/${PROJECT_NAME})
 endif()
 
 ament_auto_package()

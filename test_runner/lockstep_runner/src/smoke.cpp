@@ -23,6 +23,8 @@
 //     [--only <stage>,...] [--accel <ego acceleration command, m/s^2>]
 //     [--ros-args ... (global: e.g. -p vehicle_model_type:=DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER)]
 
+#include "param_io.hpp"
+
 #include <autoware/ml_planner/ml_planner_core.hpp>
 #include <autoware/mpc_lateral_controller/mpc_lateral_controller.hpp>
 #include <autoware/pid_longitudinal_controller/pid_longitudinal_controller.hpp>
@@ -69,7 +71,11 @@
 namespace
 {
 using openscenario_interpreter::Interpreter;
-using ParamMap = std::unordered_map<std::string, rclcpp::Parameter>;
+using lockstep_runner::load_param_map;
+using lockstep_runner::make_node;
+using lockstep_runner::param_or;
+using lockstep_runner::read_planner_params;
+using lockstep_runner::read_vehicle_info;
 
 int failures = 0;
 std::string only;  // comma-separated stages to run; a crash (not an exception) ends the process
@@ -88,190 +94,6 @@ void stage(const std::string & name, const std::function<std::string()> & body)
     std::printf("[%s] FAIL: %s\n", name.c_str(), error.what());
   }
   std::fflush(stdout);
-}
-
-ParamMap load_param_map(const std::string & yaml_path)
-{
-  rcl_params_t * params = rcl_yaml_node_struct_init(rcl_get_default_allocator());
-  if (!rcl_parse_yaml_file(yaml_path.c_str(), params)) {
-    rcl_yaml_node_struct_fini(params);
-    throw std::runtime_error("failed to parse " + yaml_path);
-  }
-  const auto map = rclcpp::parameter_map_from(params, "");
-  rcl_yaml_node_struct_fini(params);
-  ParamMap flat;
-  for (const auto & [ns, list] : map) {
-    for (const auto & p : list) {
-      flat[p.get_name()] = p;
-    }
-  }
-  return flat;
-}
-
-template <typename T>
-T param_or(const ParamMap & p, const std::string & name, const T & node_default)
-{
-  const auto it = p.find(name);
-  return it == p.end() ? node_default : it->second.get_value<T>();
-}
-
-template <typename T>
-T required(const ParamMap & p, const std::string & name)
-{
-  const auto it = p.find(name);
-  if (it == p.end()) {
-    throw std::runtime_error("missing parameter " + name);
-  }
-  return it->second.get_value<T>();
-}
-
-// Ported from mlp_tool's planner_setup.hpp (at-team-tools 282880d), which mirrors the
-// declare_parameter defaults of MLPlanner::set_up_params: a key absent from the YAML takes the
-// node's default.
-std::string resolve_substitutions(const std::string &text) {
-  std::string result = text;
-  std::smatch match;
-  const std::regex env_re(R"(\$\(env\s+(\w+)\))");
-  while (std::regex_search(result, match, env_re)) {
-    const char *value = std::getenv(match[1].str().c_str());
-    result = match.prefix().str() + (value ? value : "") + match.suffix().str();
-  }
-  const std::regex pkg_re(R"(\$\(find-pkg-share\s+([\w-]+)\))");
-  while (std::regex_search(result, match, pkg_re)) {
-    result = match.prefix().str() +
-             ament_index_cpp::get_package_share_directory(match[1].str()) +
-             match.suffix().str();
-  }
-  return result;
-}
-
-// Mirrors MLPlanner::set_up_params of autoware_ml_planner.
-autoware::ml_planner::MLPlannerParams read_planner_params(const ParamMap &p) {
-  autoware::ml_planner::MLPlannerParams params;
-  params.base_model_directory = resolve_substitutions(
-      param_or<std::string>(p, "model.base_model_directory", ""));
-  params.onnx_model_filename = param_or<std::string>(
-      p, "model.onnx_model_filename", "ml_planner_sampler.onnx");
-  params.backend = param_or<std::string>(p, "model.backend", "tensorrt");
-  params.trt_precision = param_or<std::string>(p, "model.precision", "fp32");
-  params.use_cuda_graph = param_or<bool>(p, "model.use_cuda_graph", true);
-  params.plugins_path =
-      resolve_substitutions(param_or<std::string>(p, "plugins_path", ""));
-  params.build_only = false;
-  params.planning_frequency_hz =
-      param_or<double>(p, "planning_frequency_hz", 10.0);
-  params.traffic_light_group_msg_timeout_seconds =
-      param_or<double>(p, "traffic_light_group_msg_timeout_seconds", 0.2);
-  params.batch_size = static_cast<int>(param_or<int64_t>(p, "batch_size", 1));
-  params.noise_scale_list =
-      param_or<std::vector<double>>(p, "noise_scale", {1.0});
-
-  auto &opt = params.trajectory_optimization;
-  const std::string o = "trajectory_optimization.";
-  opt.enable = param_or<bool>(p, o + "enable", false);
-  opt.weight_longitudinal = param_or<double>(p, o + "weight_longitudinal", 0.5);
-  opt.weight_lateral = param_or<double>(p, o + "weight_lateral", 0.5);
-  opt.weight_yaw = param_or<double>(p, o + "weight_yaw", 0.05);
-  opt.weight_velocity = param_or<double>(p, o + "weight_velocity", 0.01);
-  opt.weight_steering_angle =
-      param_or<double>(p, o + "weight_steering_angle", 1.0);
-  opt.weight_acceleration = param_or<double>(p, o + "weight_acceleration", 0.1);
-  opt.weight_steering_rate =
-      param_or<double>(p, o + "weight_steering_rate", 10.0);
-  opt.terminal_weight_scale =
-      param_or<double>(p, o + "terminal_weight_scale", 2.5);
-  opt.goal.weight_longitudinal =
-      param_or<double>(p, o + "goal.weight_longitudinal", 5.0);
-  opt.goal.weight_lateral = param_or<double>(p, o + "goal.weight_lateral", 5.0);
-  opt.goal.weight_yaw = param_or<double>(p, o + "goal.weight_yaw", 0.5);
-  opt.goal.weight_velocity =
-      param_or<double>(p, o + "goal.weight_velocity", 0.1);
-  opt.goal.snap_distance_m =
-      param_or<double>(p, o + "goal.snap_distance_m", 1.0);
-  opt.goal.unlatch_horizon_s =
-      param_or<double>(p, o + "goal.unlatch_horizon_s", 8.0);
-  opt.goal.unlatch_min_speed_mps =
-      param_or<double>(p, o + "goal.unlatch_min_speed_mps", 3.0);
-  opt.min_velocity_mps = param_or<double>(p, o + "min_velocity_mps", 0.0);
-  opt.max_velocity_mps = param_or<double>(p, o + "max_velocity_mps", 30.0);
-  opt.min_acceleration_mps2 =
-      param_or<double>(p, o + "min_acceleration_mps2", -4.0);
-  opt.max_acceleration_mps2 =
-      param_or<double>(p, o + "max_acceleration_mps2", 3.0);
-  opt.max_steering_rate_rps =
-      param_or<double>(p, o + "max_steering_rate_rps", 1.0);
-  opt.max_lateral_acceleration_mps2 =
-      param_or<double>(p, o + "max_lateral_acceleration_mps2", 3.0);
-  opt.max_sqp_iterations =
-      static_cast<int>(param_or<int64_t>(p, o + "max_sqp_iterations", 50));
-  auto &temporal = opt.temporal_consistency;
-  const std::string t = o + "temporal_consistency.";
-  temporal.enable = param_or<bool>(p, t + "enable", false);
-  temporal.weight_longitudinal =
-      param_or<double>(p, t + "weight_longitudinal", 0.4);
-  temporal.weight_lateral = param_or<double>(p, t + "weight_lateral", 2.0);
-  temporal.weight_yaw = param_or<double>(p, t + "weight_yaw", 0.2);
-  temporal.weight_velocity = param_or<double>(p, t + "weight_velocity", 0.4);
-  temporal.decay_time_constant_s =
-      param_or<double>(p, t + "decay_time_constant_s", 1.0);
-  temporal.far_weight_ratio = param_or<double>(p, t + "far_weight_ratio", 0.05);
-
-  auto &avoidance = params.road_border_avoidance;
-  const std::string a = "road_border_avoidance.";
-  avoidance.enable = param_or<bool>(p, a + "enable", false);
-  avoidance.start_time_s = param_or<double>(p, a + "start_time_s", 0.0);
-  avoidance.footprint_margin_m =
-      param_or<double>(p, a + "footprint_margin_m", 0.2);
-  avoidance.search_radius_m = param_or<double>(p, a + "search_radius_m", 120.0);
-  avoidance.shift_step_m = param_or<double>(p, a + "shift_step_m", 0.1);
-  avoidance.max_lateral_shift_m =
-      param_or<double>(p, a + "max_lateral_shift_m", 1.5);
-  avoidance.propagate_shift = param_or<bool>(p, a + "propagate_shift", true);
-
-  auto &stop_fixing = params.stop_point_fixing;
-  stop_fixing.enable = param_or<bool>(p, "stop_point_fixing.enable", false);
-  stop_fixing.velocity_threshold_mps =
-      param_or<double>(p, "stop_point_fixing.velocity_threshold_mps", 0.3);
-  stop_fixing.min_deceleration_duration_sec = param_or<double>(
-      p, "stop_point_fixing.min_deceleration_duration_sec", 1.0);
-
-  params.turn_indicator_hold_duration_sec =
-      param_or<double>(p, "turn_indicator_hold_duration_sec", 0.0);
-  return params;
-}
-
-autoware::vehicle_info_utils::VehicleInfo read_vehicle_info(const ParamMap & p)
-{
-  return autoware::vehicle_info_utils::createVehicleInfo(
-    required<double>(p, "wheel_radius"), required<double>(p, "wheel_width"),
-    required<double>(p, "wheel_base"), required<double>(p, "wheel_tread"),
-    required<double>(p, "front_overhang"), required<double>(p, "rear_overhang"),
-    required<double>(p, "left_overhang"), required<double>(p, "right_overhang"),
-    required<double>(p, "vehicle_height"), required<double>(p, "max_steer_angle"));
-}
-
-// A node that is never spun: it holds a component's parameters and a clock the runner sets.
-rclcpp::Node::SharedPtr make_node(
-  const std::string & name, const std::vector<std::string> & param_files, int64_t now_ns)
-{
-  std::vector<std::string> arguments{"--ros-args"};
-  for (const auto & file : param_files) {
-    if (!std::filesystem::is_regular_file(file)) {
-      throw std::runtime_error("no parameter file " + file);
-    }
-    arguments.push_back("--params-file");
-    arguments.push_back(file);
-  }
-  rclcpp::NodeOptions options;
-  options.arguments(arguments);
-  auto node = std::make_shared<rclcpp::Node>(name, options);
-  auto * clock = node->get_clock()->get_clock_handle();
-  if (
-    rcl_enable_ros_time_override(clock) != RCL_RET_OK ||
-    rcl_set_ros_time_override(clock, now_ns) != RCL_RET_OK) {
-    throw std::runtime_error("failed to override the clock of " + name);
-  }
-  return node;
 }
 
 // Hands a message to a node's subscription callback as an executor would, without one.
