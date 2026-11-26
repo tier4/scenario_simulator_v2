@@ -43,6 +43,31 @@ if(SSV2_HEADLESS_EGO OR LOCKSTEP_RUNNER_REPLAY_ONLY)
     lockstep_runner_recorded_traffic_signals_dump DESTINATION lib/${PROJECT_NAME})
 endif()
 
+# --- map_based_prediction as a function (lockstep_runner::Prediction) -----------------------------
+# Built from the classes autoware_map_based_prediction installs; no headless simulator needed, so it
+# is built in the replay-only configuration too. The check feeds a window's recorded objects to it or
+# to the real node (component factory) and writes the outputs for cmp.
+if(TARGET lockstep_runner_replay)
+  find_package(autoware_map_based_prediction REQUIRED)
+  find_package(autoware_map_msgs REQUIRED)
+  find_package(autoware_object_recognition_utils REQUIRED)
+  find_package(visualization_msgs REQUIRED)
+  find_package(ament_index_cpp REQUIRED)
+  find_package(class_loader REQUIRED)
+  find_package(rclcpp_components REQUIRED)
+  add_library(lockstep_runner_prediction STATIC src/prediction.cpp)
+  target_include_directories(lockstep_runner_prediction PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  ament_target_dependencies(lockstep_runner_prediction PUBLIC
+    autoware_map_based_prediction autoware_map_msgs autoware_object_recognition_utils
+    autoware_perception_msgs rclcpp visualization_msgs)
+  add_executable(lockstep_runner_prediction_check src/prediction_check.cpp)
+  target_link_libraries(lockstep_runner_prediction_check PRIVATE lockstep_runner_prediction lockstep_runner_replay)
+  ament_target_dependencies(lockstep_runner_prediction_check PUBLIC
+    ament_index_cpp class_loader rclcpp_components)
+  install(TARGETS lockstep_runner_prediction_check DESTINATION lib/${PROJECT_NAME})
+endif()
+
 if(SSV2_HEADLESS_EGO)
   # Define tinyxml2::tinyxml2 before lanelet2 puts mrt_cmake_modules' FindTinyXML2 on the module
   # path: that finder sets TinyXML2_FOUND without TINYXML2_LIBRARY, which tinyxml2_vendor rejects.
