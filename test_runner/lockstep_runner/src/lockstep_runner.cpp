@@ -738,6 +738,13 @@ int run(const Options & options)
   // --- The control side after the controller, and the system side (MRM) ---
   lockstep_runner::VehicleCmdGate gate(lockstep_runner::read_gate_params(
     control_dir + "/vehicle_cmd_gate/vehicle_cmd_gate.param.yaml", options.vehicle_info));
+  {
+    // The gate's previous command starts from the ego's state, as the gate does before Autoware
+    // controls (otherwise its first filter would rate-limit from zero).
+    const auto initial = ego.read();
+    gate.seed(timeline.ros_time(start_ns), initial.longitudinal_velocity, initial.longitudinal_acceleration,
+              initial.steering_angle);
+  }
   lockstep_runner::PredictedTrajectoryTap mpc_predicted_tap(follower.node());
   if (!mpc_predicted_tap.intra_process()) {
     throw std::runtime_error("the controller's node is not intra-process: the MPC prediction would go through DDS");
@@ -754,6 +761,12 @@ int run(const Options & options)
   const auto probe_node = lockstep_runner::make_node("mpc_predicted_probe", {}, timeline.ros_time(start_ns));
   const auto mpc_predicted_probe = probe_node->create_subscription<Trajectory>(
     mpc_predicted_publisher->get_topic_name(), rclcpp::QoS{1}, [](Trajectory::ConstSharedPtr) {});
+  // Debug only (not written to the mcap, does not feed anything): MPPI reports its nominal seed source
+  // in the modifier's /diagnostics ("trajectory_modifier: mppi_cost_breakdown"), read back here to
+  // count how often the MPC prediction was used, as psim's bag shows it.
+  const auto modifier_diagnostics_probe = probe_node->create_subscription<diagnostic_msgs::msg::DiagnosticArray>(
+    "/diagnostics", rclcpp::QoS{100}, [](diagnostic_msgs::msg::DiagnosticArray::ConstSharedPtr) {});
+  std::map<std::string, size_t> mppi_seed_counts;
   std::cout << "threads after the control side: " << thread_names() << std::endl;
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
   // --- map_based_prediction (its own node: it declares the node's parameters) ---
@@ -1033,6 +1046,21 @@ int run(const Options & options)
               names += (names.empty() ? "" : ",") + name;
             }
             mppi_cycles += mppi ? 1 : 0;
+            {
+              diagnostic_msgs::msg::DiagnosticArray array;
+              rclcpp::MessageInfo info;
+              while (modifier_diagnostics_probe->take(array, info)) {
+                for (const auto & status : array.status) {
+                  if (status.name != "trajectory_modifier: mppi_cost_breakdown") continue;
+                  std::string source = "-", mpc = "-";
+                  for (const auto & value : status.values) {
+                    if (value.key == "nominal/seed_source") source = value.value;
+                    if (value.key == "nominal/mpc_predicted_trajectory_status") mpc = value.value;
+                  }
+                  ++mppi_seed_counts[source + "/" + mpc];
+                }
+              }
+            }
             output.trace_text(
               "M", t,
               (modified.published ? "" : "skipped ") + (names.empty() ? std::string("-") : names) + " " +
@@ -1209,6 +1237,12 @@ int run(const Options & options)
             << [&] {
                  std::ostringstream text;
                  for (const auto & [name, count] : error_counts) text << ' ' << name << ' ' << count;
+                 return text.str();
+               }()
+            << "\nMPPI nominal seed (source/mpc status, from the modifier's diagnostics):"
+            << [&] {
+                 std::ostringstream text;
+                 for (const auto & [name, count] : mppi_seed_counts) text << ' ' << name << ' ' << count;
                  return text.str();
                }()
             << "\ngate outputs " << gate_outputs << ", control validations " << validations << ", control_validator ERROR:"
