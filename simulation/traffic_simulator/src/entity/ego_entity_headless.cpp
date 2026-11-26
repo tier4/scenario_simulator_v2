@@ -28,6 +28,8 @@
 #include <algorithm>
 #include <autoware_vehicle_msgs/msg/gear_command.hpp>
 #include <cctype>
+#include <cmath>
+#include <deque>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/quaternion/operator.hpp>
@@ -84,6 +86,22 @@ EgoEntity::EgoEntity(
     common::getParameter<std::string>("vehicle_model_type", "PERFECT_TRAJECTORY_TRACKER");
   if (vehicle_model_type == "DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER") {
     is_driven_by_control_command_ = true;
+    // As simple_sensor_simulator: the global parameter wheel_base, which the vehicle description's
+    // vehicle_info.param.yaml provides (scenario_test_runner.launch.py passes it with
+    // simulator_model.param.yaml), else the scenario's axles. The axles of a generated scenario
+    // need not be the vehicle's, so say which one is used.
+    const auto axle_spacing = vehicle_parameters.axles.front_axle.position_x -
+                              vehicle_parameters.axles.rear_axle.position_x;
+    if (common::getParameterNode().has_parameter("wheel_base")) {
+      delay_model_wheel_base_ = common::getParameter<double>("wheel_base", axle_spacing);
+    } else {
+      delay_model_wheel_base_ = axle_spacing;
+      RCLCPP_WARN(
+        get_logger(),
+        "No global parameter wheel_base (vehicle_info.param.yaml): the delay vehicle model uses "
+        "the scenario's axle spacing %f m",
+        axle_spacing);
+    }
   } else if (vehicle_model_type != "PERFECT_TRAJECTORY_TRACKER") {
     THROW_SEMANTIC_ERROR(
       "The headless ego supports vehicle_model_type PERFECT_TRAJECTORY_TRACKER and "
@@ -381,15 +399,12 @@ auto EgoEntity::makeDelayModel(double step_time) const -> std::unique_ptr<DelayM
     getParameter<int>("delay_steer_acc_geared_for_diffusion_planner.version", 1);
   const auto ns =
     "delay_steer_acc_geared_for_diffusion_planner.v" + std::to_string(version) + ".";
-  return std::make_unique<DelayModel>(
+  auto model = std::make_unique<DelayModel>(
     getParameter("vel_lim", vehicle_parameters.performance.max_speed),
     getParameter("steer_lim", vehicle_parameters.axles.front_axle.max_steering),
     getParameter("vel_rate_lim", vehicle_parameters.performance.max_acceleration),
-    getParameter("steer_rate_lim", 5.0),
-    getParameter(
-      "wheel_base", vehicle_parameters.axles.front_axle.position_x -
-                      vehicle_parameters.axles.rear_axle.position_x),
-    step_time, getParameter<double>(ns + "acc_time_delay", 0.1),
+    getParameter("steer_rate_lim", 5.0), delay_model_wheel_base_, step_time,
+    getParameter<double>(ns + "acc_time_delay", 0.1),
     getParameter<double>(ns + "acc_time_constant", 0.1),
     getParameter<double>(ns + "steer_time_delay", 0.24),
     getParameter<double>(ns + "steer_time_constant", 0.27),
@@ -399,30 +414,96 @@ auto EgoEntity::makeDelayModel(double step_time) const -> std::unique_ptr<DelayM
     getParameter<double>(ns + "debug_steer_scaling_factor", 1.0),
     getParameter<double>(ns + "k_us", 0.0), getParameter<double>(ns + "xy_heading_rate_coeff", 0.0),
     getParameter<bool>(ns + "use_rk4", false));
+  // The terms simple_sensor_simulator sets after construction, with its keys and defaults. The
+  // defaults equal the model's member initializers (no hold, no structure terms), so a version
+  // without these keys (j6_gen2 v3 has none) behaves exactly as if they were not called.
+  model->setStartDeadTime(getParameter<double>(ns + "start_dead_time", 0.0));
+  model->setFirstStartDeadTime(getParameter<double>(ns + "first_start_dead_time", 0.0));
+  model->setStructure(
+    getParameter<double>(ns + "yaw_steer_time_constant", 0.0),
+    getParameter<double>(ns + "yaw_steer_time_constant_per_speed", 0.0),
+    getParameter<double>(ns + "course_lead_time", 0.0),
+    getParameter<double>(ns + "steer_us_comp", 0.0),
+    getParameter<double>(ns + "decel_scaling_factor", -1.0),
+    getParameter<double>(ns + "decel_time_constant", -1.0));
+  return model;
+}
+
+auto EgoEntity::relativeYaw(double map_yaw) const -> double
+{
+  // The inverse of onUpdate's reconstruction of the map orientation, initial_orientation * Rz(yaw),
+  // whose map yaw is the heading of R0 (cos yaw, sin yaw, 0) = cos yaw c0 + sin yaw c1 projected
+  // onto the map's xy plane. simple_sensor_simulator seeds with the yaw of R0^T R(orientation)
+  // instead, which is not this inverse when the spawn pose is tilted (on a slope) and the given
+  // orientation is not tilted the same way, so a state set with it would turn on the next step.
+  const Eigen::Vector3d c0 = initial_rotation_matrix_.col(0);
+  const Eigen::Vector3d c1 = initial_rotation_matrix_.col(1);
+  const double cross0 = std::cos(map_yaw) * c0.y() - std::sin(map_yaw) * c0.x();
+  const double cross1 = std::cos(map_yaw) * c1.y() - std::sin(map_yaw) * c1.x();
+  // cos(yaw) cross0 + sin(yaw) cross1 = 0 has two solutions; take the one heading along map_yaw.
+  const double yaw = std::atan2(-cross0, cross1);
+  const Eigen::Vector3d heading = std::cos(yaw) * c0 + std::sin(yaw) * c1;
+  return heading.x() * std::cos(map_yaw) + heading.y() * std::sin(map_yaw) < 0.0
+           ? std::atan2(cross0, -cross1)
+           : yaw;
+}
+
+auto EgoEntity::seedDelayModel() -> void
+{
+  using math::geometry::convertQuaternionToEulerAngle;
+
+  // The state comes from status_ (the pose, speed and acceleration) and seed_steering_angle_, the
+  // same quantities simple_sensor_simulator's EgoEntitySimulation::overwrite seeds a replayed ego
+  // with: [X, Y, YAW, VX, STEER, ACCX, PEDAL_ACCX], in the initial frame.
+  const auto & map_pose = status_->getMapPose();
+  const Eigen::Vector3d relative_position =
+    initial_rotation_matrix_.transpose() * Eigen::Vector3d(
+                                             map_pose.position.x - initial_pose_.position.x,
+                                             map_pose.position.y - initial_pose_.position.y,
+                                             map_pose.position.z - initial_pose_.position.z);
+  // The yaw: the one setEgoState asked for, else the status' map yaw taken back to the initial
+  // frame (see relativeYaw).
+  const double relative_yaw = seed_relative_yaw_.value_or(
+    relativeYaw(convertQuaternionToEulerAngle(map_pose.orientation).z));
+  seed_relative_yaw_.reset();
+  const double acceleration = status_->getAccel().linear.x;
+  Eigen::VectorXd state = Eigen::VectorXd::Zero(delay_model_->getDimX());
+  state(0) = relative_position.x();
+  state(1) = relative_position.y();
+  state(2) = relative_yaw;
+  state(3) = status_->getTwist().linear.x;
+  state(5) = acceleration;
+  state(6) = acceleration;
+  delay_model_->setState(state);
+
+  // The delay queues: the vehicle is taken to have held this state for the whole delay window, so
+  // nothing from before the seed reaches the model afterwards.
+  // - The state histories (STEER and PEDAL_ACCX, read at t - delay) hold the seeded values.
+  // - The command queues hold the commands that keep them: the steering angle and the acceleration.
+  //   As holdSteer does for the steering, the command scaling factors are not inverted, so with a
+  //   debug_*_scaling_factor other than 1 the actuator relaxes toward factor x value once the
+  //   queued commands come out (j6_gen2 v3 at 30 Hz: the acceleration queue is empty because
+  //   acc_time_delay is 0, the steering queue has one slot).
+  // - The commands pending in the queues before the seed are dropped. The current command
+  //   (setControlCommand) is kept: it enters the queues on the next update.
+  // VX must be in place before holdSteer, which converts the reported angle to the actuator angle
+  // with the speed-dependent understeer ratio.
+  delay_model_->holdSteer(seed_steering_angle_);
+  delay_model_->resetStateQueues();
+  delay_model_->setInputQueues(
+    std::deque<double>(delay_model_->getAccQueueSize(), acceleration),
+    std::deque<double>(delay_model_->getSteerQueueSize(), seed_steering_angle_));
+  // Not reset (the model has no way to): the start-hold counters of setStartDeadTime. They are
+  // inert while start_dead_time and first_start_dead_time are 0, as in j6_gen2 v3.
 }
 
 auto EgoEntity::updateByControlCommand(double step_time) -> void
 {
-  using math::geometry::convertQuaternionToEulerAngle;
-
   if (not delay_model_) {
     delay_model_ = makeDelayModel(step_time);
     delay_model_step_time_ = step_time;
-    // Start from the current pose and speed: [X, Y, YAW, VX, STEER, ACCX, PEDAL_ACCX].
-    const auto relative_orientation = Eigen::Quaterniond(
-      initial_rotation_matrix_.transpose() *
-      math::geometry::getRotationMatrix(status_->getMapPose().orientation));
-    geometry_msgs::msg::Quaternion q;
-    q.x = relative_orientation.x();
-    q.y = relative_orientation.y();
-    q.z = relative_orientation.z();
-    q.w = relative_orientation.w();
-    Eigen::VectorXd state = Eigen::VectorXd::Zero(delay_model_->getDimX());
-    state(0) = world_relative_position_.x();
-    state(1) = world_relative_position_.y();
-    state(2) = convertQuaternionToEulerAngle(q).z;
-    state(3) = status_->getTwist().linear.x;
-    delay_model_->setState(state);
+    // Start from the current status (and the steering angle of setEgoState, if it was called).
+    seedDelayModel();
   } else if (step_time != delay_model_step_time_) {
     // The delay queues hold step_time-long slots, so any other step would shift the delays.
     THROW_SIMULATION_ERROR(
@@ -451,6 +532,64 @@ auto EgoEntity::setControlCommand(double acceleration, double steering_angle) ->
   commanded_acceleration_ = acceleration;
   commanded_steering_angle_ = steering_angle;
 }
+
+auto EgoEntity::setEgoState(
+  double x, double y, double z, double yaw, double longitudinal_velocity,
+  double longitudinal_acceleration, double steering_angle) -> void
+{
+  using math::geometry::convertEulerAngleToQuaternion;
+  using math::geometry::operator*;
+
+  if (not is_driven_by_control_command_) {
+    THROW_SEMANTIC_ERROR(
+      "setEgoState needs vehicle_model_type DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER");
+  }
+  // One entry for the initial state (e.g. the scenario's initial speed, which requestSpeedChange
+  // only records for the ego) and for following a recording (the preroll). The status is written
+  // at the current time; the next update integrates one step from it with the current command, so
+  // a caller that follows a recording overwrites the state again after each step. The lateral
+  // velocity is 0 and the yaw rate follows from the speed and the steering angle, as in the model.
+  auto entity_status = static_cast<EntityStatus>(*status_);
+  entity_status.pose.position.x = x;
+  entity_status.pose.position.y = y;
+  entity_status.pose.position.z = z;
+  // The orientation is composed as onUpdate composes it, so that the status written here and the
+  // one a step writes go through canonicalization (which replaces the pitch by the lane's and moves
+  // the map yaw by up to about 1e-5 rad doing so) alike: a state set at standstill reads back the
+  // same before and after a step. The model is seeded with this yaw, not with the status' yaw
+  // after canonicalization.
+  seed_relative_yaw_ = relativeYaw(yaw);
+  geometry_msgs::msg::Vector3 rpy;
+  rpy.z = *seed_relative_yaw_;
+  entity_status.pose.orientation = initial_pose_.orientation * convertEulerAngleToQuaternion(rpy);
+  entity_status.lanelet_pose_valid = false;
+  entity_status.action_status.twist = geometry_msgs::msg::Twist();
+  entity_status.action_status.twist.linear.x = longitudinal_velocity;
+  entity_status.action_status.accel = geometry_msgs::msg::Accel();
+  entity_status.action_status.accel.linear.x = longitudinal_acceleration;
+  status_->set(
+    entity_status, helper::getUniqueValues(getRouteLanelets()),
+    getDefaultMatchingDistanceForLaneletPoseCalculation());
+  seed_steering_angle_ = steering_angle;
+  // Before the first update the model does not exist yet (its queues depend on the step time); it
+  // is seeded from this status when it is built.
+  if (delay_model_) {
+    seedDelayModel();
+    auto twist = status_->getTwist();
+    twist.angular.z = static_cast<SimModelInterface &>(*delay_model_).getWz();
+    status_->setTwist(twist);
+  }
+}
+
+auto EgoEntity::getSteeringAngle() const -> double
+{
+  // getSteer() reports the steer state divided back by the understeer ratio, as the vehicle
+  // interface republishes it, so it is not state(4) when steer_us_comp is set.
+  return delay_model_ ? static_cast<SimModelInterface &>(*delay_model_).getSteer()
+                      : seed_steering_angle_;
+}
+
+auto EgoEntity::getVehicleModelWheelBase() const -> double { return delay_model_wheel_base_; }
 
 auto EgoEntity::setDiffusionTrajectory(
   const rclcpp::Time & stamp, const autoware_planning_msgs::msg::Trajectory & trajectory) -> void

@@ -68,7 +68,16 @@ class EgoEntity : public VehicleEntity, private rclcpp::Node
   double delay_model_step_time_{0.0};
   double commanded_acceleration_{0.0};
   double commanded_steering_angle_{0.0};
+  // The wheel base the delay model integrates with (global parameter wheel_base, as
+  // simple_sensor_simulator reads it), resolved once at construction.
+  double delay_model_wheel_base_{0.0};
+  // The steering angle to seed the delay model with (setEgoState); the rest of the seed is status_.
+  double seed_steering_angle_{0.0};
+  // The yaw in the initial frame setEgoState asked for, until the model is seeded with it.
+  std::optional<double> seed_relative_yaw_;
+  auto relativeYaw(double map_yaw) const -> double;
   auto makeDelayModel(double step_time) const -> std::unique_ptr<DelayModel>;
+  auto seedDelayModel() -> void;
   auto updateByControlCommand(double step_time) -> void;
   autoware_vehicle_msgs::msg::TurnIndicatorsCommand turn_indicators_command_;
   bool initialized_{false};
@@ -243,6 +252,18 @@ public:
   // Inject the control command the delay vehicle model integrates each step. Only valid when the
   // ego is driven by control commands; a trajectory is only valid otherwise.
   auto setControlCommand(double acceleration, double steering_angle) -> void;
+  // Overwrite the ego's kinematic state at the current simulation time: the map pose (x, y, z, yaw),
+  // the longitudinal velocity and acceleration, and the steering angle (as the vehicle reports it).
+  // The delay model's internal state follows (see the definition for the delay queues). The next
+  // update integrates one step from this state. Only valid when driven by control commands.
+  auto setEgoState(
+    double x, double y, double z, double yaw, double longitudinal_velocity,
+    double longitudinal_acceleration, double steering_angle) -> void;
+  // The steering angle of the delay model, as the vehicle reports it (the MPC's input). Before the
+  // model is built on the first update, the angle it will be seeded with.
+  auto getSteeringAngle() const -> double;
+  // The wheel base the delay model integrates with.
+  auto getVehicleModelWheelBase() const -> double;
   // Inject the turn-indicator command surfaced by getTurnIndicatorsCommandName().
   auto setTurnIndicators(const autoware_vehicle_msgs::msg::TurnIndicatorsCommand & command) -> void;
 #endif

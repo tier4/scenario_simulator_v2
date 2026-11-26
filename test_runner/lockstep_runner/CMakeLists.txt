@@ -45,6 +45,12 @@ if(SSV2_HEADLESS_EGO)
   # TensorRT headers pulled in through autoware_ml_planner warn on narrowing.
   add_compile_options(-Wno-deprecated-declarations -Wno-narrowing)
 
+  # Numerical checks of the headless ego's entry points (setEgoState, the steering angle, the wheel
+  # base). Only the Interpreter: no GPU, no Autoware component.
+  ament_auto_add_executable(lockstep_ego_check src/ego_check.cpp)
+  target_compile_definitions(lockstep_ego_check PRIVATE SSV2_HEADLESS_EGO)
+  ament_target_dependencies(lockstep_ego_check rcl_yaml_param_parser)
+
   ament_auto_add_executable(lockstep_runner_smoke src/smoke.cpp)
   # Set explicitly too, so this TU agrees with the headers it includes (ODR safety), as
   # openscenario_python does.
