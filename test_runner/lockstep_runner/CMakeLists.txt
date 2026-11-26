@@ -212,6 +212,12 @@ if(SSV2_HEADLESS_EGO)
   ament_target_dependencies(lockstep_control_check
     autoware_mpc_lateral_controller autoware_trajectory_follower_base diagnostic_updater tf2)
   install(TARGETS lockstep_control_check DESTINATION lib/${PROJECT_NAME})
+
+  # The runner (defined above) uses the control side, and map_based_prediction when there is a replayer.
+  target_link_libraries(lockstep_runner lockstep_runner_control)
+  if(TARGET lockstep_runner_prediction)
+    target_link_libraries(lockstep_runner lockstep_runner_prediction)
+  endif()
 endif()
 
 ament_auto_package()
