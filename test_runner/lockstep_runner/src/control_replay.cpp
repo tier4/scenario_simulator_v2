@@ -23,7 +23,7 @@
 //   lockstep_control_replay --bag <rosbag2 dir> --config <autoware_launch config> \
 //     --vehicle-info <vehicle_info.param.yaml> [--mode validator|gate|controller] [--csv <out.csv>]
 //     [--predicted-offset <m>] [--now output|input|stamp|stamp-mono] [--pause psim|ours]
-//     [--input-time log|stamp|robust] [--input-shift-ms <ms>] [--trajectory-shift-ms <ms>]
+//     [--input-time log|stamp|robust] [--input-shift-ms <ms>] [--trajectory-shift-ms <ms>] [--construct-at first|origin]
 //
 // --mode gate: VehicleCmdGate. Each psim gate output (/control/command/control_cmd) is reproduced from
 // the input command with the same stamp (the controller's, or the emergency stop operator's during an
@@ -41,7 +41,8 @@
 // by then (--input-time log: their log time, the default; stamp: their header stamp; --input-shift-ms
 // moves the log times earlier, --trajectory-shift-ms only the trajectory's; robust: the log time unless the recorder stalled, else stamp plus the
 // topic's usual delay, see estimate_arrival). The command and the predicted trajectory (psim's first at
-// or after the stamp) are compared. --input-time robust also applies to the gate's inputs.
+// or after the stamp) are compared. --construct-at origin builds the node at the bag's start instead of just
+// before the first run (the PID's m_last_running_time starts at its construction time). --input-time robust also applies to the gate's inputs.
 //
 // --predicted-offset shifts every predicted trajectory point to its left by that many metres: with
 // the real map, it shows the boundary departure check firing.
@@ -426,7 +427,7 @@ int gate_mode(
 
 int controller_mode(
   const std::string & bag, const std::string & config, const std::string & vehicle_info, const std::string & csv,
-  bool input_by_stamp, Nanoseconds input_shift, bool robust_arrival, Nanoseconds trajectory_shift)
+  bool input_by_stamp, Nanoseconds input_shift, bool robust_arrival, Nanoseconds trajectory_shift, bool construct_at_origin)
 {
   auto messages = read_all(bag, {t_raw, t_pred2, t_traj, t_kin2, t_acc2, t_steer, t_opm});
   if (messages.empty()) return 1;
@@ -465,7 +466,7 @@ int controller_mode(
      control_dir + "/trajectory_follower/trajectory_follower_node.param.yaml",
      control_dir + "/trajectory_follower/longitudinal/pid.param.yaml",
      control_dir + "/trajectory_follower/lateral/mpc.param.yaml", vehicle_info},
-    outputs.empty() ? origin : outputs.front().first, true);
+    (outputs.empty() || construct_at_origin) ? origin : outputs.front().first, true);
   node->declare_parameter<double>("ctrl_period");
   node->declare_parameter<std::string>("trajectory_reference_mode", "spatial");
   const auto diagnostics = std::make_shared<diagnostic_updater::Updater>(node.get());
@@ -559,6 +560,7 @@ int main(int argc, char ** argv)
   double predicted_offset = 0.0;
   std::string mode = "validator", now_at = "output", input_time = "log", pause = "psim";
   double input_shift_ms = 0.0, trajectory_shift_ms = 0.0;
+  bool construct_at_origin = false;
   for (int i = 1; i + 1 < argc; ++i) {
     const std::string a = argv[i];
     if (a == "--bag") bag = argv[++i];
@@ -572,6 +574,7 @@ int main(int argc, char ** argv)
     else if (a == "--pause") pause = argv[++i];
     else if (a == "--input-shift-ms") input_shift_ms = std::stod(argv[++i]);
     else if (a == "--trajectory-shift-ms") trajectory_shift_ms = std::stod(argv[++i]);
+    else if (a == "--construct-at") construct_at_origin = std::string(argv[++i]) == "origin";
   }
   if (bag.empty() || config.empty() || vehicle_info.empty()) {
     std::fprintf(stderr, "usage: lockstep_control_replay --bag <dir> --config <dir> --vehicle-info <file>\n");
@@ -582,7 +585,7 @@ int main(int argc, char ** argv)
     const int code = mode == "gate" ? gate_mode(bag, config, vehicle_info, csv, now_at, pause == "ours", input_time == "robust")
                                     : controller_mode(bag, config, vehicle_info, csv, input_time == "stamp",
                                         static_cast<Nanoseconds>(input_shift_ms * 1e6), input_time == "robust",
-                                        static_cast<Nanoseconds>(trajectory_shift_ms * 1e6));
+                                        static_cast<Nanoseconds>(trajectory_shift_ms * 1e6), construct_at_origin);
     rclcpp::shutdown();
     return code;
   }
