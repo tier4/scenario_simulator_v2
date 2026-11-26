@@ -249,12 +249,16 @@ if(SSV2_HEADLESS_EGO)
   # ControlValidation fed with a psim run's recorded inputs, compared with psim's validator output.
   find_package(autoware_lanelet2_utils REQUIRED)
   find_package(autoware_map_msgs REQUIRED)
+  find_package(autoware_vehicle_msgs REQUIRED)
   find_package(rosbag2_cpp REQUIRED)
+  find_package(tier4_control_msgs REQUIRED)
   find_package(rosbag2_storage REQUIRED)
   add_executable(lockstep_control_replay src/control_replay.cpp)
   target_link_libraries(lockstep_control_replay lockstep_runner_control)
   ament_target_dependencies(lockstep_control_replay
-    autoware_lanelet2_utils autoware_map_msgs rosbag2_cpp rosbag2_storage)
+    autoware_lanelet2_utils autoware_map_msgs autoware_mpc_lateral_controller autoware_pid_longitudinal_controller
+    autoware_trajectory_follower_base autoware_vehicle_msgs diagnostic_updater rosbag2_cpp rosbag2_storage
+    tier4_control_msgs)
   install(TARGETS lockstep_control_replay DESTINATION lib/${PROJECT_NAME})
 
   # The runner (defined above) uses the control side, and map_based_prediction when there is a replayer.

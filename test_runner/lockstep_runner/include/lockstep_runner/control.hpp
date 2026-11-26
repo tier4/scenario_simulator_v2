@@ -117,16 +117,21 @@ struct GateInputs
   // MrmChain::is_system_emergency() and the emergency stop operator's latest command.
   bool system_emergency{false};
   Control emergency_command;
+  // AD API pause (MotionPause::paused(), the gate's ~/service/set_pause): while paused the gate stops
+  // the vehicle longitudinally (the whole command when not engaged). psim pauses after the ego has
+  // stood for 1 s and resumes when the gate's input asks to move (see MotionPause).
+  bool paused{false};
 };
 
 // VehicleCmdGate::publishControlCommands for one received command, with the limit filter of the copied
 // VehicleCmdFilter (linked from libvehicle_cmd_gate_node.so). Kept: the engage check (longitudinal
 // stop with stop_hold_acceleration), the system emergency switch to the emergency command, the
-// nominal / on_transition filters, prev command from the actual state while Autoware does not
-// control, the stop check, the input stamp kept on the output. Left out (none acts in psim's run):
-// heartbeat timeouts of the MRM state and the external emergency stop (-2.5 m/s^2 commands; the MRM
-// state always comes in time here), the external emergency stop service, moderate_stop and AD API pause
-// services, gate mode EXTERNAL, turn indicators / hazard / gear (the timer path).
+// AD API pause (GateInputs::paused; is_start_requested() for MotionPause), the nominal / on_transition
+// filters, prev command from the actual state while Autoware does not control, the stop check, the
+// input stamp kept on the output. Left out (none acts in psim's run): heartbeat timeouts of the MRM
+// state and the external emergency stop (-2.5 m/s^2 commands; the MRM state always comes in time
+// here), the external emergency stop service, the moderate_stop service, gate mode EXTERNAL, turn
+// indicators / hazard / gear (the timer path).
 class VehicleCmdGate
 {
 public:
@@ -141,6 +146,9 @@ public:
   void seed(Nanoseconds now, double velocity, double acceleration, double steering);
 
   const IsFilterActivated & is_filter_activated() const { return is_filter_activated_; }
+  // AdapiPauseInterface's is_start_requested after the last filter(): |velocity| > 1e-3 in the command
+  // before the pause check (/control/vehicle_cmd_gate/is_start_requested).
+  bool is_start_requested() const { return is_start_requested_; }
   // /control/command/control_cmd last published (prev_control_cmd_ of the node).
   const std::optional<Control> & last_output() const { return last_output_; }
 
@@ -154,7 +162,46 @@ private:
   std::optional<Nanoseconds> prev_time_;
   std::deque<std::pair<Nanoseconds, double>> velocities_;  // newest first
   IsFilterActivated is_filter_activated_;
+  bool is_start_requested_{false};
   std::optional<Control> last_output_;
+};
+
+// The AD API motion node (autoware_default_adapi_universe MotionNode, require_accept_start false,
+// stop_check_duration 1.0 in psim): it pauses the gate when the ego has stood for stop_check_duration
+// and nothing asks to move, and resumes it when the gate's input asks to move. The set_pause service it
+// calls is answered at once here. Called as psim calls it:
+// - observe(): every odometry (/localization/kinematic_state), with |twist.linear| (x, y and z, as
+//   VehicleStopChecker squares them);
+// - on_start_requested(): after each gate filter with VehicleCmdGate::is_start_requested(); the gate
+//   publishes it only on change, so the state is evaluated only when it changes;
+// - on_timer(): its 10 Hz timer.
+// Whether a stop of about stop_check_duration pauses depends on where the timer ticks, which psim does
+// not fix either.
+class MotionPause
+{
+public:
+  explicit MotionPause(double stop_check_duration = 1.0, bool require_accept_start = false);
+
+  void observe(Nanoseconds now, double speed);
+  bool on_start_requested(Nanoseconds now, bool is_start_requested);
+  bool on_timer(Nanoseconds now);
+
+  // The pause the gate holds (GateInputs::paused).
+  bool paused() const { return paused_; }
+  // autoware_adapi_v1_msgs MotionState: 0 UNKNOWN, 1 STOPPED, 2 STARTING, 3 MOVING (/api/motion/state).
+  std::uint16_t motion_state() const;
+
+private:
+  enum class State { Unknown, Pausing, Paused, Starting, Resuming, Resumed, Moving };
+  bool is_stopped(Nanoseconds now) const;
+  bool update_state(Nanoseconds now);  // MotionNode::update_state
+
+  double stop_check_duration_;
+  bool require_accept_start_;
+  State state_{State::Unknown};
+  bool paused_{false};
+  std::optional<bool> is_start_requested_;
+  std::deque<std::pair<Nanoseconds, double>> speeds_;  // newest first
 };
 
 // --- MPC predicted trajectory ----------------------------------------------------------------------
