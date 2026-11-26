@@ -23,7 +23,7 @@
 // restamped with epoch + t, at ROS time epoch + t.
 //
 //   lockstep_runner_prediction_check --impl rebuilt|node --bag <bag> --start <s> --end <s>
-//     --map-bag <mcap with /map/vector_map> --params <map_based_prediction.param.yaml>
+//     --map-bag <mcap with /map/vector_map> | --map-bin <CDR file> --params <map_based_prediction.param.yaml>
 //     [--frame-ns N] [--no-signals] [--param name:=value]... [--out <binary>] [--params-out <text>]
 //
 // stdout: one line per call (t, objects in/out, labels, paths). --out: each output serialized (CDR),
@@ -59,6 +59,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -78,7 +79,7 @@ using lockstep_runner::Nanoseconds;
 
 struct Options
 {
-  std::string impl, bag, map_bag, params, out, params_out;
+  std::string impl, bag, map_bag, map_bin, params, out, params_out;
   double start = 0.0, end = 40.0;
   Nanoseconds frame_ns = 33'333'333;
   bool signals = true;
@@ -100,6 +101,7 @@ Options parse(int argc, char ** argv)
     if (arg == "--impl") o.impl = value;
     else if (arg == "--bag") o.bag = value;
     else if (arg == "--map-bag") o.map_bag = value;
+    else if (arg == "--map-bin") o.map_bin = value;
     else if (arg == "--params") o.params = value;
     else if (arg == "--out") o.out = value;
     else if (arg == "--params-out") o.params_out = value;
@@ -109,8 +111,8 @@ Options parse(int argc, char ** argv)
     else if (arg == "--param") o.overrides.push_back(value);
     else throw std::runtime_error("unknown option " + arg);
   }
-  if ((o.impl != "rebuilt" && o.impl != "node") || o.bag.empty() || o.map_bag.empty() || o.params.empty()) {
-    throw std::runtime_error("--impl rebuilt|node, --bag, --map-bag and --params are required");
+  if ((o.impl != "rebuilt" && o.impl != "node") || o.bag.empty() || (o.map_bag.empty() && o.map_bin.empty()) || o.params.empty()) {
+    throw std::runtime_error("--impl rebuilt|node, --bag, --map-bag (or --map-bin) and --params are required");
   }
   return o;
 }
@@ -128,6 +130,21 @@ LaneletMapBin read_map(const std::string & path)
   if (!reader.has_next()) throw std::runtime_error("no /map/vector_map in " + path);
   const auto message = reader.read_next();
   rclcpp::SerializedMessage serialized(*message->serialized_data);
+  LaneletMapBin map;
+  rclcpp::Serialization<LaneletMapBin>().deserialize_message(&serialized, &map);
+  return map;
+}
+
+// A LaneletMapBin as CDR in a file (lockstep_runner_map_check --out-bin).
+LaneletMapBin read_map_bin(const std::string & path)
+{
+  std::ifstream in(path, std::ios::binary);
+  const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  if (bytes.empty()) throw std::runtime_error("no map bin in " + path);
+  rclcpp::SerializedMessage serialized(bytes.size());
+  auto & raw = serialized.get_rcl_serialized_message();
+  std::copy(bytes.begin(), bytes.end(), reinterpret_cast<char *>(raw.buffer));
+  raw.buffer_length = bytes.size();
   LaneletMapBin map;
   rclcpp::Serialization<LaneletMapBin>().deserialize_message(&serialized, &map);
   return map;
@@ -365,7 +382,7 @@ int main(int argc, char ** argv)
     const auto ms = [](Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); };
 
     auto t0 = Clock::now();
-    const auto map = read_map(o.map_bag);
+    const auto map = o.map_bin.empty() ? read_map(o.map_bag) : read_map_bin(o.map_bin);
     lockstep_runner::ReplayConfig config;
     config.bag_path = o.bag;
     config.replay_start_time = o.start;
