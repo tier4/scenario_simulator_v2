@@ -172,6 +172,7 @@ int main(int argc, char ** argv)
   // --- The recording ---
   rosbag2_cpp::Reader reader;
   reader.open(bag);
+  const Nanoseconds bag_start = reader.get_metadata().starting_time.time_since_epoch().count();
   rosbag2_storage::StorageFilter filter;
   filter.topics = {t_ml, t_mod, t_sel, t_diag, t_mppi, t_kin, t_acc, t_steer, t_pred, t_obj, t_tl, t_route, t_map};
   reader.set_filter(filter);
@@ -198,10 +199,12 @@ int main(int argc, char ** argv)
   }
   const Nanoseconds origin = messages.front().log;
   const auto seconds = [&](Nanoseconds t) { return static_cast<double>(t - origin) * 1e-9; };
+  std::printf("time origin: the first message read, bag start + %.3f s\n", static_cast<double>(origin - bag_start) * 1e-9);
 
   // psim's outputs, indexed.
   std::map<Nanoseconds, std::pair<Nanoseconds, CandidateTrajectories>> psim_mod;  // candidate stamp -> (log, msg)
   std::vector<std::pair<Nanoseconds, Trajectory>> psim_sel;                       // by log
+  std::map<Nanoseconds, Trajectory> psim_sel_by_stamp;
   std::vector<Nanoseconds> psim_mppi_logs;
   std::map<std::string, std::vector<std::pair<Nanoseconds, std::int8_t>>> psim_status;  // status -> (log, level)
   std::optional<autoware_planning_msgs::msg::LaneletRoute> first_route;
@@ -211,6 +214,7 @@ int main(int argc, char ** argv)
       if (!c.candidate_trajectories.empty()) psim_mod[ns(c.candidate_trajectories.front().header.stamp)] = {m.log, c};
     } else if (m.topic == t_sel) {
       psim_sel.emplace_back(m.log, deserialize<Trajectory>(*m.data));
+      psim_sel_by_stamp[ns(psim_sel.back().second.header.stamp)] = psim_sel.back().second;
     } else if (m.topic == t_mppi) {
       psim_mppi_logs.push_back(m.log);
     } else if (m.topic == t_diag) {
@@ -243,11 +247,14 @@ int main(int argc, char ** argv)
   std::ofstream out;
   if (!csv.empty()) {
     out.open(csv);
-    out << "kind,t,mod_xy,mod_v,psim_mppi,sel_xy,sel_v,sel_matched,status_diffs,our_errors,psim_errors\n";
+    out << "kind,t,mod_xy,mod_v,psim_mppi,sel_xy,sel_v,sel_matched,status_diffs,our_errors,psim_errors,changed\n";
   }
   Stats mod_xy{"modifier xy [m] (psim MPPI idle)", 1e-3}, mod_v{"modifier velocity [m/s] (psim MPPI idle)", 1e-3},
     mod_xy_mppi{"modifier xy [m] (psim MPPI active)", 1e-3}, sel_xy{"selector /planning/trajectory xy [m]", 1e-3},
-    sel_v{"selector /planning/trajectory velocity [m/s]", 1e-3};
+    sel_v{"selector /planning/trajectory velocity [m/s]", 1e-3},
+    sel_stamp_xy{"selector xy [m], paired by header stamp", 1e-3},
+    mod_xy_changed{"modifier xy [m], MPPI idle, changed by a plugin", 1e-3};
+  int sel_stamp_unmatched = 0, sel_passthrough = 0, mod_changed_ours = 0, mod_changed_psim = 0;
   int mod_runs = 0, mod_unmatched = 0, mod_skipped = 0, mppi_cycles = 0, sel_runs = 0, sel_unmatched = 0,
       sel_no_output_ours = 0, fallbacks = 0, status_cycles = 0, status_cycles_differ = 0;
   std::map<std::string, int> our_error_count, psim_error_count, status_differ_count;
@@ -278,6 +285,25 @@ int main(int argc, char ** argv)
       sel_v.add(seconds(now), v);
     }
     if (!matched) ++sel_unmatched;
+    // Paired by the trajectory's header stamp instead (the adapter keeps the candidate's).
+    if (verdict.trajectory) {
+      const auto st = psim_sel_by_stamp.find(ns(verdict.trajectory->header.stamp));
+      if (st == psim_sel_by_stamp.end()) {
+        ++sel_stamp_unmatched;
+      } else {
+        const auto d = diff(verdict.trajectory->points, st->second.points);
+        sel_stamp_xy.add(seconds(now), d.xy);
+        if (generative && verdict.trajectory && !generative->candidate_trajectories.empty()) {
+          // Whether the selected trajectory is a candidate's points unchanged.
+          for (const auto & c : generative->candidate_trajectories) {
+            if (diff(c.points, verdict.trajectory->points).xy == 0.0 && c.points.size() == verdict.trajectory->points.size()) {
+              ++sel_passthrough;
+              break;
+            }
+          }
+        }
+      }
+    }
     // Status levels: psim's latest report of each status at the output (or the trigger + 30 ms).
     const Nanoseconds at = matched ? it->first + 5'000'000 : now + 30'000'000;
     int differs = 0;
@@ -337,7 +363,7 @@ int main(int argc, char ** argv)
       const auto stamp = ns(candidates.candidate_trajectories.front().header.stamp);
       const auto it = psim_mod.find(stamp);
       double xy = -1, v = -1;
-      bool psim_mppi = false;
+      bool psim_mppi = false, changed = false;
       if (it == psim_mod.end()) {
         ++mod_unmatched;
       } else {
@@ -349,9 +375,19 @@ int main(int argc, char ** argv)
         xy = d.xy;
         v = d.v;
         (psim_mppi ? mod_xy_mppi : mod_xy).add(seconds(m.log), xy);
+        // Cycles where some plugin changed the candidate, on either side (the rest are a pass-through).
+        const bool ours_changed = !result.modified.empty();
+        const auto pd = diff(candidates.candidate_trajectories.front().points, it->second.second.candidate_trajectories.front().points);
+        const bool psim_changed = pd.xy > 0.0 || pd.v > 0.0 || pd.size_differs;
+        changed = ours_changed || psim_changed;
+        if (!psim_mppi && changed) {
+          mod_xy_changed.add(seconds(m.log), std::max(xy, d.v));
+          mod_changed_ours += ours_changed;
+          mod_changed_psim += psim_changed;
+        }
         if (!psim_mppi) mod_v.add(seconds(m.log), v);
       }
-      if (out.is_open()) out << "modifier," << seconds(m.log) << ',' << xy << ',' << v << ',' << psim_mppi << ",,,,,,\n";
+      if (out.is_open()) out << "modifier," << seconds(m.log) << ',' << xy << ',' << v << ',' << psim_mppi << ",,,,,,," << changed << "\n";
       if (selector_input == "ours") {
         run_selector(m.log, &result.output);
         fallback_due = m.log + selector->fallback_period_ns();
@@ -371,12 +407,17 @@ int main(int argc, char ** argv)
   mod_xy.print();
   mod_v.print();
   mod_xy_mppi.print();
+  std::printf("  changed by a plugin (MPPI idle): ours %d cycles, psim %d cycles; xy or velocity:\n", mod_changed_ours, mod_changed_psim);
+  mod_xy_changed.print();
   std::printf(
     "selector (input: %s): %d validated cycles (%d fallbacks run), %d with no psim output within 30 ms, %d without a "
     "trajectory of ours\n",
     selector_input.c_str(), sel_runs, fallbacks, sel_unmatched, sel_no_output_ours);
   sel_xy.print();
   sel_v.print();
+  std::printf("  paired by header stamp: %d of ours have no psim trajectory of that stamp; %d selected trajectories are a candidate unchanged\n",
+    sel_stamp_unmatched, sel_passthrough);
+  sel_stamp_xy.print();
   std::printf("selector statuses: %d of %d cycles differ from psim at the ERROR line\n", status_cycles_differ, status_cycles);
   std::set<std::string> names;
   for (const auto & [n, c] : our_error_count) names.insert(n);
