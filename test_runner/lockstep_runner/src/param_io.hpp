@@ -63,8 +63,10 @@ autoware::vehicle_info_utils::VehicleInfo read_vehicle_info(const ParamMap & p);
 
 // A node that is never spun: it holds a component's parameters (the files, in order, as the
 // launch hands them) and a clock whose ROS time the runner sets.
+// extra_arguments: more ROS arguments after the files (e.g. "-p", "name:=value" for a launch <param>).
 rclcpp::Node::SharedPtr make_node(
-  const std::string & name, const std::vector<std::string> & param_files, std::int64_t now_ns);
+  const std::string & name, const std::vector<std::string> & param_files, std::int64_t now_ns,
+  const std::vector<std::string> & extra_arguments = {});
 
 void set_node_time(rclcpp::Node & node, std::int64_t now_ns);
 }  // namespace lockstep_runner

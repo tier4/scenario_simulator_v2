@@ -22,8 +22,11 @@
 //   1. SSv2 frame: Interpreter::step() integrates the ego over the last frame with the command it
 //      holds, evaluates the storyboard, and the ego is read back
 //   2. recorded objects (the latest one, handed to the planner when it is new)
-//   3. ML planner: buffer -> inputs -> inference -> postprocess (acados)
-//   4. MPC / PID on the latest trajectory the planner made available (planner->control delay)
+//   3. ML planner: buffer -> inputs -> inference -> postprocess (acados); its candidates, when there
+//      are any, go through the trajectory modifier (plugins per candidate) and the trajectory selector
+//      (filters -> ranker -> adapter), whose trajectory is /planning/trajectory; the selector's
+//      fallback timer runs when no candidate came for its period
+//   4. MPC / PID on the latest trajectory the selector made available (planner->control delay)
 //   5. the control command goes to the ego, for the next step
 //
 //   lockstep_runner --osc <scenario.xosc> --section <section.json> --out <dir>
@@ -47,6 +50,7 @@
 
 #include "ego_adapter.hpp"
 #include "param_io.hpp"
+#include "planning.hpp"
 #ifndef LOCKSTEP_RUNNER_WITH_REPLAYER
 #include "null_objects.hpp"
 #endif
@@ -77,6 +81,7 @@
 
 #include <autoware_adapi_v1_msgs/msg/operation_mode_state.hpp>
 #include <autoware_control_msgs/msg/control.hpp>
+#include <autoware_perception_msgs/msg/predicted_objects.hpp>
 #include <autoware_perception_msgs/msg/tracked_objects.hpp>
 #include <autoware_perception_msgs/msg/traffic_light_group_array.hpp>
 #include <autoware_planning_msgs/msg/lanelet_route.hpp>
@@ -99,6 +104,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -148,6 +154,10 @@ constexpr const char * TOPIC_RAW_TRAJECTORY =
 constexpr const char * TOPIC_TRAJECTORY = "/planning/trajectory";
 constexpr const char * TOPIC_TURN_INDICATORS_COMMAND = "/planning/turn_indicators_cmd";
 constexpr const char * TOPIC_CONTROL = "/control/command/control_cmd";
+constexpr const char * TOPIC_PREDICTED_OBJECTS = "/perception/object_recognition/objects";
+constexpr const char * TOPIC_PLANNER_CANDIDATES = "/planning/generator/diffusion_planner/candidate_trajectories";
+constexpr const char * TOPIC_MODIFIED_CANDIDATES = "/planning/generator/candidate_trajectories";
+constexpr const char * TOPIC_DIAGNOSTICS = "/diagnostics";
 
 constexpr const char * EGO_NAME = "ego";
 // SSv2's simulation time and the runner's clock may differ by the rounding of its double sum.
@@ -400,6 +410,11 @@ public:
       trace_ << text;
     }
     trace_ << '\n';
+  }
+
+  void trace_text(const char * tag, Nanoseconds scenario_t, const std::string & text)
+  {
+    trace_ << tag << ' ' << scenario_t << ' ' << text << '\n';
   }
 
   void trace_hash(const char * tag, Nanoseconds scenario_t, std::initializer_list<std::uint64_t> values)
@@ -670,6 +685,18 @@ int run(const Options & options)
   unique_identifier_msgs::msg::UUID generator_uuid{};
 
   std::cout << "threads after the planner: " << thread_names() << std::endl;
+
+  // --- The trajectory modifier ---
+  const auto map_bin = lockstep_runner::make_map_bin();
+  lockstep_runner::TrajectoryModifierStage modifier(
+    lockstep_runner::modifier_param_files(options.config, options.simulator_model), map_bin,
+    timeline.ros_time(start_ns));
+  {
+    std::cout << "trajectory modifier: plugins";
+    for (const auto & name : modifier.plugin_names()) std::cout << ' ' << name;
+    std::cout << std::endl;
+  }
+  std::cout << "threads after the modifier: " << thread_names() << std::endl;
   TrajectoryFollower follower(control_param_files, timeline.ros_time(start_ns));
   // The controller must not see the ego's simulator model parameters (vel_lim is one of them).
   std::cout << "controller: trajectory_reference_mode " << follower.reference_mode()
@@ -693,6 +720,13 @@ int run(const Options & options)
   }
   output.write(*route, TOPIC_ROUTE, start_ns);
 
+  // --- The trajectory selector (needs the route, which it gets once, transient local) ---
+  lockstep_runner::TrajectorySelectorStage selector(
+    lockstep_runner::selector_param_files(options.config, options.vehicle_info), map_bin, *route,
+    timeline.ros_time(start_ns));
+  std::cout << "trajectory selector: fallback period " << selector.fallback_period_ns() << " ns" << std::endl;
+  std::cout << "threads after the selector: " << thread_names() << std::endl;
+
   // --- State carried between ticks ---
   std::vector<std::shared_ptr<const Odometry>> pending_odometry;
   std::vector<std::shared_ptr<const TrackedObjects>> pending_objects;
@@ -708,12 +742,59 @@ int run(const Options & options)
   EgoState state;
   std::vector<double> inference_ms, planner_ms, control_ms;
   size_t frames = 0, plans = 0, trajectories = 0, controls = 0, skipped_cycles = 0;
+  // The planning side after the planner: what the modifier and the selector poll, latest of each.
+  lockstep_runner::PlanningInputs planning_inputs;
+  planning_inputs.route = route;
+  // The selector's fallback timer: due fallback_period after the last generative message, then every
+  // period until the next one (rclcpp's timer reset in on_anchor_trajectories).
+  std::optional<Nanoseconds> fallback_due;
+  size_t modifier_runs = 0, mppi_cycles = 0, selector_cycles = 0, selector_outputs = 0, fallbacks = 0,
+         selector_error_cycles = 0;
+  std::map<std::string, size_t> modified_counts, error_counts;
+  // One selector cycle: its diagnostics, and its trajectory to the controller.
+  const auto handle_verdict = [&](const lockstep_runner::SelectorVerdict & verdict, Nanoseconds tick) {
+    ++selector_cycles;
+    const auto tick_stamp = to_stamp(timeline.ros_time(tick));
+    std::string errors;
+    if (verdict.validated) {
+      output.write(verdict.diagnostics(tick_stamp), TOPIC_DIAGNOSTICS, tick);
+      const auto names = verdict.errors();
+      for (const auto & name : names) {
+        ++error_counts[name];
+        errors += (errors.empty() ? "" : ",") + name;
+      }
+      if (!names.empty()) ++selector_error_cycles;
+    }
+    if (verdict.trajectory) {
+      ++selector_outputs;
+      output.write(*verdict.trajectory, TOPIC_TRAJECTORY, tick);
+      output.write(verdict.turn_indicators, TOPIC_TURN_INDICATORS_COMMAND, tick);
+      if (verdict.turn_indicators.command != TurnIndicatorsCommand::NO_COMMAND) {
+        turn_report = verdict.turn_indicators.command;
+        ego.set_turn_indicator(turn_report);
+      }
+      in_flight.emplace_back(tick + options.planner_to_control_delay_ns, *verdict.trajectory);
+    }
+    std::ostringstream line;
+    line << (verdict.trigger == lockstep_runner::SelectorVerdict::Trigger::MAIN ? "main" : "backup") << ' '
+         << verdict.candidates << ' ' << verdict.valid << ' ' << std::hex
+         << (verdict.trajectory ? fingerprint(*verdict.trajectory) : 0) << std::dec << ' '
+         << (verdict.skipped.empty() ? "-" : "skipped") << ' ' << (errors.empty() ? "-" : errors);
+    output.trace_text("L", tick, line.str());
+    if (!verdict.skipped.empty() || !errors.empty()) {
+      std::cout << "  t=" << static_cast<double>(tick) * 1e-9 << " s: selector ("
+                << (verdict.trigger == lockstep_runner::SelectorVerdict::Trigger::MAIN ? "main" : "backup")
+                << ") " << (verdict.skipped.empty() ? "" : "skipped: " + verdict.skipped + " ")
+                << (errors.empty() ? "" : "ERROR " + errors) << std::endl;
+    }
+  };
   Nanoseconds max_drift_ns = 0;  // |SSv2's time - the runner's clock| over the steps
 
   int exit_code = PASS;
   std::string end = "running";
   Nanoseconds t = start_ns;
-  for (;; t = std::min({next_due(frame, t), next_due(objects, t), next_due(planner, t), next_due(controller, t)})) {
+  for (;; t = std::min({next_due(frame, t), next_due(objects, t), next_due(planner, t), next_due(controller, t),
+                         fallback_due.value_or(std::numeric_limits<Nanoseconds>::max())})) {
     const auto stamp = to_stamp(timeline.ros_time(t));
     const double scenario_s = static_cast<double>(t) * 1e-9;
 
@@ -745,11 +826,14 @@ int run(const Options & options)
       auto turn = std::make_shared<TurnIndicatorsReport>();
       turn->stamp = stamp;
       turn->report = turn_report;
-      AccelWithCovarianceStamped acceleration;
-      acceleration.header.stamp = stamp;
-      acceleration.header.frame_id = "base_link";
-      acceleration.accel.accel.linear.x = state.longitudinal_acceleration;
+      auto acceleration = std::make_shared<AccelWithCovarianceStamped>();
+      acceleration->header.stamp = stamp;
+      acceleration->header.frame_id = "base_link";
+      acceleration->accel.accel.linear.x = state.longitudinal_acceleration;
       pending_odometry.push_back(odometry);
+      planning_inputs.odometry = odometry;
+      planning_inputs.acceleration = acceleration;
+      planning_inputs.steering = steering;
       // Traffic signals, once per frame (as SSS's reproducer publishes them): all the recorded ones
       // up to t, oldest first, or the test ones instead.
       std::vector<TrafficLightGroupArray> signals;
@@ -766,11 +850,13 @@ int run(const Options & options)
         output.write(message, TOPIC_TRAFFIC_SIGNALS, t);
         output.trace("S", t, {static_cast<double>(message.traffic_light_groups.size())});
         pending_signals.push_back(std::make_shared<const TrafficLightGroupArray>(std::move(message)));
+        // The modifier and the selector poll the latest message only.
+        planning_inputs.traffic_signals = pending_signals.back();
       }
       pending_steering.push_back(steering);
       pending_turn.push_back(turn);
       output.write(*odometry, TOPIC_ODOMETRY, t);
-      output.write(acceleration, TOPIC_ACCELERATION, t);
+      output.write(*acceleration, TOPIC_ACCELERATION, t);
       output.write(*steering, TOPIC_STEERING, t);
       output.write(*turn, TOPIC_TURN_INDICATORS, t);
       output.write(entity_status(scenario_s), TOPIC_ENTITY_STATUS, t);
@@ -798,6 +884,13 @@ int run(const Options & options)
         output.write(*shared, TOPIC_TRACKED_OBJECTS, t);
         output.trace("O", t, {static_cast<double>(rclcpp::Time(shared->header.stamp).nanoseconds()),
                               static_cast<double>(shared->objects.size())});
+        planning_inputs.tracked_objects = shared;
+        // map_based_prediction runs on each tracked objects message. Placeholder until the prediction
+        // part is in: no objects, with the message's header.
+        auto predicted = std::make_shared<autoware_perception_msgs::msg::PredictedObjects>();
+        predicted->header = shared->header;
+        output.write(*predicted, TOPIC_PREDICTED_OBJECTS, t);
+        planning_inputs.predicted_objects = predicted;
       }
     }
 
@@ -843,26 +936,51 @@ int run(const Options & options)
           const auto result = core.create_planner_output(
             *inference, frame_time, generator_uuid, core.current_steering_angle());
           ++plans;
-          if (result.turn_indicators_command.command != TurnIndicatorsCommand::NO_COMMAND) {
-            turn_report = result.turn_indicators_command.command;
-            ego.set_turn_indicator(turn_report);
-          }
-          output.write(result.turn_indicators_command, TOPIC_TURN_INDICATORS_COMMAND, t);
           if (result.raw_trajectory) {
             output.write(*result.raw_trajectory, TOPIC_RAW_TRAJECTORY, t);
           }
           if (result.trajectory) {
             ++trajectories;
             output.write(*result.trajectory, TOPIC_PLANNER_TRAJECTORY, t);
-            // M1 has no modifier / selector: the planner's trajectory is /planning/trajectory.
-            output.write(*result.trajectory, TOPIC_TRAJECTORY, t);
-            in_flight.emplace_back(t + options.planner_to_control_delay_ns, *result.trajectory);
           }
           output.trace_hash(
             "P", t,
             {static_cast<std::uint64_t>(result.optimization_debug.solver_status),
              result.raw_trajectory ? fingerprint(*result.raw_trajectory) : 0,
              result.trajectory ? fingerprint(*result.trajectory) : 0});
+          // The node publishes the candidates only when some optimization succeeded; they drive the
+          // modifier, whose output drives the selector (/planning/trajectory).
+          if (!result.candidate_trajectories.candidate_trajectories.empty()) {
+            output.write(result.candidate_trajectories, TOPIC_PLANNER_CANDIDATES, t);
+            const auto modified = modifier.process(result.candidate_trajectories, planning_inputs, timeline.ros_time(t));
+            ++modifier_runs;
+            std::string names;
+            bool mppi = false;
+            for (const auto & name : modified.modified) {
+              ++modified_counts[name];
+              mppi = mppi || name == "TrajectoryMppiOptimizer";
+              names += (names.empty() ? "" : ",") + name;
+            }
+            mppi_cycles += mppi ? 1 : 0;
+            output.trace_text(
+              "M", t,
+              (modified.published ? "" : "skipped ") + (names.empty() ? std::string("-") : names) + " " +
+                [&] {
+                  std::ostringstream hash;
+                  hash << std::hex << (modified.published ? fingerprint(modified.output) : 0);
+                  return hash.str();
+                }());
+            if (modified.parameter_updates > 0) {
+              std::cout << "  t=" << scenario_s << " s: modifier update_params (parameters changed since the last cycle)" << std::endl;
+            }
+            if (!modified.published) {
+              std::cout << "  t=" << scenario_s << " s: modifier skipped (" << modified.skipped << ")" << std::endl;
+            } else {
+              output.write(modified.output, TOPIC_MODIFIED_CANDIDATES, t);
+              handle_verdict(selector.on_generative(modified.output, planning_inputs, timeline.ros_time(t)), t);
+              fallback_due = t + selector.fallback_period_ns();
+            }
+          }
         }
       }
       if (!skipped.empty()) {
@@ -873,6 +991,13 @@ int run(const Options & options)
         }
       }
       planner_ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
+    }
+
+    // 3b. the selector's fallback timer: no generative message for a period
+    if (fallback_due && t == *fallback_due) {
+      ++fallbacks;
+      handle_verdict(selector.on_fallback(planning_inputs, timeline.ros_time(t)), t);
+      *fallback_due += selector.fallback_period_ns();
     }
 
     // 4. controller, on the latest trajectory that has reached it
@@ -927,7 +1052,20 @@ int run(const Options & options)
   std::cout << "end: " << end << " at sim " << static_cast<double>(t) * 1e-9 << " s, wall " << wall_s << " s\n"
             << "frames " << frames << ", plans " << plans << " (trajectories " << trajectories << ", skipped cycles "
             << skipped_cycles << "), controls " << controls << "\n"
-            << "max |SSv2 time - runner clock| " << max_drift_ns << " ns\n"
+            << "modifier runs " << modifier_runs << ", MPPI modified " << mppi_cycles << " cycles, modified by:"
+            << [&] {
+                 std::ostringstream text;
+                 for (const auto & [name, count] : modified_counts) text << ' ' << name << ' ' << count;
+                 return text.str();
+               }()
+            << "\nselector cycles " << selector_cycles << " (fallback " << fallbacks << "), trajectories "
+            << selector_outputs << ", cycles with an ERROR status " << selector_error_cycles << ":"
+            << [&] {
+                 std::ostringstream text;
+                 for (const auto & [name, count] : error_counts) text << ' ' << name << ' ' << count;
+                 return text.str();
+               }()
+            << "\nmax |SSv2 time - runner clock| " << max_drift_ns << " ns\n"
             << "ego at end: (" << state.x << ", " << state.y << ") yaw " << state.yaw << " v "
             << state.longitudinal_velocity << "\n"
             << "timing [ms] mean/p95: inference " << (inference_ms.empty() ? 0.0 : std::accumulate(inference_ms.begin(), inference_ms.end(), 0.0) / inference_ms.size())

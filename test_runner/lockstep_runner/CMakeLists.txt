@@ -59,6 +59,15 @@ if(SSV2_HEADLESS_EGO)
     autoware_pid_longitudinal_controller
     autoware_trajectory_follower_base
     autoware_trajectory_modifier
+    autoware_trajectory_adapter
+    autoware_trajectory_concatenator
+    autoware_trajectory_ranker
+    autoware_trajectory_validator
+    autoware_route_handler
+    autoware_lanelet2_utils
+    autoware_internal_planning_msgs
+    autoware_utils_uuid
+    diagnostic_msgs
     autoware_utils_debug
     autoware_vehicle_info_utils
     autoware_adapi_v1_msgs
@@ -121,7 +130,7 @@ if(SSV2_HEADLESS_EGO)
   # runner below sees its target.
 
   # --- lockstep_runner (the runner itself) ---
-  set(lockstep_runner_sources src/lockstep_runner.cpp src/ego_adapter.cpp src/param_io.cpp)
+  set(lockstep_runner_sources src/lockstep_runner.cpp src/ego_adapter.cpp src/param_io.cpp src/planning.cpp)
   if(NOT TARGET lockstep_runner_replay)
     list(APPEND lockstep_runner_sources src/null_objects.cpp)
   endif()
