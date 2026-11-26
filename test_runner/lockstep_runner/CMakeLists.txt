@@ -68,6 +68,37 @@ if(TARGET lockstep_runner_replay)
   install(TARGETS lockstep_runner_prediction_check DESTINATION lib/${PROJECT_NAME})
 endif()
 
+# --- The vector map as psim's map_loader makes it (lockstep_runner/map.hpp) ----------------------
+# No headless simulator needed either. lockstep_runner_map_bin is the fresh process
+# make_map_bin_in_child spawns; lockstep_runner_map_check compares with psim's /map/vector_map (and,
+# in headless builds, with SSv2's map).
+if(TARGET lockstep_runner_replay)
+  find_package(ament_index_cpp REQUIRED)
+  find_package(autoware_geography_utils REQUIRED)
+  find_package(autoware_lanelet2_extension REQUIRED)
+  find_package(autoware_lanelet2_utils REQUIRED)
+  find_package(autoware_map_msgs REQUIRED)
+  find_package(autoware_map_projection_loader REQUIRED)
+  find_package(yaml-cpp REQUIRED)
+  add_library(lockstep_runner_map STATIC src/map.cpp)
+  target_include_directories(lockstep_runner_map PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  ament_target_dependencies(lockstep_runner_map PUBLIC
+    ament_index_cpp autoware_geography_utils autoware_lanelet2_extension autoware_lanelet2_utils
+    autoware_map_msgs autoware_map_projection_loader rclcpp)
+  target_link_libraries(lockstep_runner_map PUBLIC yaml-cpp)
+  add_executable(lockstep_runner_map_bin src/map_bin_main.cpp)
+  target_link_libraries(lockstep_runner_map_bin PRIVATE lockstep_runner_map)
+  add_executable(lockstep_runner_map_check src/map_check.cpp)
+  target_link_libraries(lockstep_runner_map_check PRIVATE lockstep_runner_map lockstep_runner_replay)
+  if(SSV2_HEADLESS_EGO)
+    find_package(traffic_simulator REQUIRED)
+    target_compile_definitions(lockstep_runner_map_check PRIVATE LOCKSTEP_RUNNER_MAP_CHECK_SSV2 SSV2_HEADLESS_EGO)
+    ament_target_dependencies(lockstep_runner_map_check PUBLIC traffic_simulator)
+  endif()
+  install(TARGETS lockstep_runner_map_bin lockstep_runner_map_check DESTINATION lib/${PROJECT_NAME})
+endif()
+
 if(SSV2_HEADLESS_EGO)
   # Define tinyxml2::tinyxml2 before lanelet2 puts mrt_cmake_modules' FindTinyXML2 on the module
   # path: that finder sets TinyXML2_FOUND without TINYXML2_LIBRARY, which tinyxml2_vendor rejects.
