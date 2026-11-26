@@ -159,6 +159,42 @@ public:
 // as in psim.
 std::unique_ptr<RecordedTrafficSignals> make_recorded_traffic_signals(const ReplayConfig & config);
 
+// Recorded objects (and signals) played back by the ego's position: SSS's PerceptionReproducerSensor
+// with replay_use_position_based (SSv2 31b054ea3, updatePositionBased). Per frame, a playhead (an
+// index into the recorded /localization/kinematic_state from scenario time 0 on) is moved:
+//   - first frame: the recorded sample nearest the ego (2D, over every sample);
+//   - ego speed (hypot of longitudinal and lateral velocity) > 0.5 m/s: the nearest sample in
+//     [playhead - 50, playhead + 600), never moving back;
+//   - otherwise: from the frame the ego stopped, in recorded time at the scenario's pace.
+// The objects and the signals are the recorded messages nearest in time to the playhead's sample,
+// handed over on every frame (as the sensor publishes them every frame), so the runner hands the
+// objects to the planner on every frame too instead of only when the bag's stamp changes.
+// Times are the sensor's double seconds ((log time - starting time) - replay_start_time), so ties
+// resolve as in psim. Before scenario time 0 (t < 0), at() gives the objects nearest time 0 without
+// moving the playhead (the sensor's seeding). Deterministic, nothing in the background.
+class Reproducer : public RecordedObjects
+{
+public:
+  // Moves the playhead for frame scenario_t with the ego's state after that frame's step (psim's SSS
+  // sees the ego it just stepped to scenario_t), and returns the objects there, header stamp as
+  // recorded (the runner restamps). A second call with the same scenario_t does not move it again.
+  // nullopt only when the bag has no objects. Throws if scenario_t goes back.
+  std::optional<autoware_perception_msgs::msg::TrackedObjects> at(
+    Nanoseconds scenario_t, const EgoState & ego) override = 0;
+  // The signals for the frame of the last at(): the recorded message nearest the playhead's time,
+  // stamp = epoch + scenario_t and predictions shifted by as much (as RecordedTrafficSignals), or
+  // nullopt when the bag has none. The planner keeps every message it gets: hand it this one every
+  // frame, as the sensor publishes it every frame.
+  virtual std::optional<autoware_perception_msgs::msg::TrafficLightGroupArray> traffic_signals() const = 0;
+  // The playhead's recorded time (scenario time of the odometry sample), for logs and checks.
+  virtual double playhead_time() const = 0;
+  virtual std::size_t playhead_index() const = 0;
+};
+
+// Throws if the bag has no /localization/kinematic_state after scenario time 0 (the sensor would
+// publish nothing). config.topic is the objects' topic.
+std::unique_ptr<Reproducer> make_reproducer(const ReplayConfig & config);
+
 }  // namespace lockstep_runner
 
 #endif  // LOCKSTEP_RUNNER__SEAMS_HPP_
