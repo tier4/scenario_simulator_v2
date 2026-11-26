@@ -264,6 +264,9 @@ public:
   auto getSteeringAngle() const -> double;
   // The wheel base the delay model integrates with.
   auto getVehicleModelWheelBase() const -> double;
+  // The speed the scenario's initialization asked for (requestSpeedChange records it for the ego
+  // without moving it), or nullopt when none was.
+  auto getTargetSpeed() const -> std::optional<double>;
   // Inject the turn-indicator command surfaced by getTurnIndicatorsCommandName().
   auto setTurnIndicators(const autoware_vehicle_msgs::msg::TurnIndicatorsCommand & command) -> void;
 #endif

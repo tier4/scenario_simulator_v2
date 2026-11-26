@@ -125,6 +125,11 @@ auto egoVehicleModelWheelBase(const std::string & ego_ref) -> double
   return Bridge::getEgoEntityRef(ego_ref).getVehicleModelWheelBase();
 }
 
+auto egoTargetSpeed(const std::string & ego_ref) -> std::optional<double>
+{
+  return Bridge::getEgoEntityRef(ego_ref).getTargetSpeed();
+}
+
 auto conventionalTrafficLightComposedState(std::int64_t lanelet_id) -> std::string
 {
   return Bridge::getConventionalTrafficLightsComposedState(static_cast<lanelet::Id>(lanelet_id));

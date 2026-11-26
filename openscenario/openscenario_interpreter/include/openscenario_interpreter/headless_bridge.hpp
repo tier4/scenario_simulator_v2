@@ -34,6 +34,7 @@
 #include <geometry_msgs/msg/pose.hpp>
 #include <geometry_msgs/msg/twist.hpp>
 #include <lanelet2_core/LaneletMap.h>
+#include <optional>
 #include <rclcpp/time.hpp>
 #include <string>
 #include <traffic_simulator_msgs/msg/bounding_box.hpp>
@@ -97,6 +98,9 @@ auto egoSteeringAngle(const std::string & ego_ref) -> double;
 // The wheel base [m] the ego's delay vehicle model integrates with (global parameter wheel_base).
 // EntityState::wheel_base is the scenario's axle spacing, which can differ.
 auto egoVehicleModelWheelBase(const std::string & ego_ref) -> double;
+// The ego's initial speed [m/s] from the scenario's Init (a SpeedAction records it for the ego
+// without applying it), or nullopt when the scenario sets none. Pass it to setEgoState.
+auto egoTargetSpeed(const std::string & ego_ref) -> std::optional<double>;
 
 auto conventionalTrafficLightComposedState(std::int64_t lanelet_id) -> std::string;
 

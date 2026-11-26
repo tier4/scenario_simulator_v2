@@ -591,6 +591,8 @@ auto EgoEntity::getSteeringAngle() const -> double
 
 auto EgoEntity::getVehicleModelWheelBase() const -> double { return delay_model_wheel_base_; }
 
+auto EgoEntity::getTargetSpeed() const -> std::optional<double> { return target_speed_; }
+
 auto EgoEntity::setDiffusionTrajectory(
   const rclcpp::Time & stamp, const autoware_planning_msgs::msg::Trajectory & trajectory) -> void
 {

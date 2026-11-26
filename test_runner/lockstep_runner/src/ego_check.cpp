@@ -292,12 +292,17 @@ int main(int argc, char ** argv)
 
   // 1. Initial speed: set before the first step (the model does not exist yet), then accelerate
   //    and brake. Speed and steering must equal the reference model's bit for bit at every step.
+  std::string note_target;
   check("initial_speed", [&] {
     // A state other than the spawn's in every field (0.5 m ahead, turned by 0.02 rad, steering
     // 0.03 rad), so that the seed applied when the model is built is told from the default one.
     const auto start = headless::entityState("ego");
     const double spawn_yaw = yaw_of(start.pose.orientation);
-    const double v0 = 5.6301, a0 = 0.5, steer0 = 0.03, yaw0 = spawn_yaw + 0.02;
+    // The initial speed is the scenario's (its Init SpeedAction), read through the bridge.
+    const auto target_speed = headless::egoTargetSpeed("ego");
+    expect(target_speed.has_value(), "the scenario sets no initial speed for the ego");
+    const double v0 = *target_speed, a0 = 0.5, steer0 = 0.03, yaw0 = spawn_yaw + 0.02;
+    note_target = "egoTargetSpeed " + str(v0) + " m/s; ";
     const double x0 = start.pose.position.x + 0.5 * std::cos(spawn_yaw);
     const double y0 = start.pose.position.y + 0.5 * std::sin(spawn_yaw);
     headless::setEgoState("ego", x0, y0, start.pose.position.z, yaw0, v0, a0, steer0);
@@ -308,7 +313,7 @@ int main(int argc, char ** argv)
     expect(headless::egoSteeringAngle("ego") == steer0, "steering angle before the first step");
     reference.seed(v0, a0, steer0);
     std::ostringstream note;
-    note << "queues acc " << reference.model->getAccQueueSize() << " steer "
+    note << note_target << "queues acc " << reference.model->getAccQueueSize() << " steer "
          << reference.model->getSteerQueueSize() << "; v";
     const std::vector<std::pair<int, double>> plan{{15, 0.0}, {15, 1.0}, {30, -1.5}};
     for (const auto & [count, acceleration] : plan) {
