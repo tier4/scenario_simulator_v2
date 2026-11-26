@@ -336,6 +336,44 @@ int main(int argc, char ** argv)
     return "steer " + fmt(out.lateral.steering_tire_angle) + " after 30 ms";
   });
 
+  // AD API pause: paused and engaged -> longitudinal stop; the start request is read before it.
+  check("gate_paused", [&] {
+    lockstep_runner::VehicleCmdGate gate(gate_params);
+    gate.seed(epoch, 0.0, 0.0, 0.0);
+    lockstep_runner::GateInputs in;
+    in.paused = true;
+    in.command = command(epoch + control_period, 0.5, 2.0, 0.1);
+    const auto out = gate.filter(epoch + control_period, in);
+    expect(out.longitudinal.velocity == 0.0f, "velocity");
+    expect_near(out.longitudinal.acceleration, -1.5, 1e-6, "acc");
+    expect(gate.is_start_requested(), "start not requested");
+    in.paused = false;
+    in.command = command(epoch + 2 * control_period, -2.0, 0.0, 0.1);
+    gate.filter(epoch + 2 * control_period, in);
+    expect(!gate.is_start_requested(), "start requested at 0 m/s");
+    return "paused: acc -1.5, velocity 0, start requested; command 0 m/s: not requested";
+  });
+
+  // MotionPause: pauses when the ego has stood for 1 s with no start request (on its 10 Hz timer),
+  // resumes as soon as the gate's input asks to move.
+  check("motion_pause", [&] {
+    lockstep_runner::MotionPause motion;
+    Nanoseconds pause_at = -1, resume_at = -1;
+    motion.on_start_requested(epoch, false);
+    for (Nanoseconds k = 0; k <= 300; ++k) {  // 10 ms steps
+      const Nanoseconds t = epoch + k * 10 * ms;
+      motion.observe(t, k < 50 ? 1.0 : 0.0);  // stops at 0.5 s
+      if (k % 10 == 0 && motion.on_timer(t) && pause_at < 0) pause_at = t;
+      if (k == 250) {
+        if (!motion.on_start_requested(t, true)) resume_at = t;
+      }
+    }
+    expect(pause_at == epoch + 1500 * ms, "pause at " + std::to_string((pause_at - epoch) * 1e-9));
+    expect(resume_at == epoch + 2500 * ms && !motion.paused(), "resume");
+    expect(motion.motion_state() == 3, "motion state " + std::to_string(motion.motion_state()));
+    return "stopped at 0.5 s -> paused at 1.5 s (timer), start requested at 2.5 s -> resumed at once";
+  });
+
   // ---------------------------------------------------------------- control_validator
   const std::vector<std::string> validator_files{
     config + "/control/control_validator/control_validator.param.yaml", options.vehicle_info};

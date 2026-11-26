@@ -182,6 +182,26 @@ Control VehicleCmdGate::filter(Nanoseconds now, const GateInputs & in)
     filtered.longitudinal.velocity = 0.0f;
     filtered.longitudinal.acceleration = static_cast<float>(params_.stop_hold_acceleration);
   }
+  // AdapiPauseInterface: the start request is read before the pause check.
+  is_start_requested_ = 1e-3 < std::abs(filtered.longitudinal.velocity);
+  if (in.paused) {
+    if (in.engaged) {
+      filtered.longitudinal = autoware_control_msgs::msg::Longitudinal();
+      filtered.longitudinal.stamp = to_stamp(now);
+      filtered.longitudinal.velocity = 0.0f;
+      filtered.longitudinal.acceleration = static_cast<float>(params_.stop_hold_acceleration);
+    } else {
+      // createStopControlCmd, with the input stamp
+      Control stop;
+      stop.stamp = in.command.stamp;
+      stop.lateral.stamp = stop.longitudinal.stamp = to_stamp(now);
+      stop.lateral.steering_tire_angle = static_cast<float>(in.steering);
+      stop.lateral.steering_tire_rotation_rate = 0.0f;
+      stop.longitudinal.velocity = 0.0f;
+      stop.longitudinal.acceleration = static_cast<float>(params_.stop_hold_acceleration);
+      filtered = stop;
+    }
+  }
 
   if (params_.enable_cmd_limit_filter) {
     // filterControlCommand
@@ -220,6 +240,89 @@ Control VehicleCmdGate::filter(Nanoseconds now, const GateInputs & in)
   }
   last_output_ = filtered;
   return filtered;
+}
+
+MotionPause::MotionPause(double stop_check_duration, bool require_accept_start)
+: stop_check_duration_(stop_check_duration), require_accept_start_(require_accept_start)
+{
+}
+
+bool MotionPause::is_stopped(Nanoseconds now) const
+{
+  // VehicleStopCheckerBase::isVehicleStopped
+  if (speeds_.empty() || seconds(now - speeds_.back().first) < stop_check_duration_) {
+    return false;
+  }
+  for (const auto & [stamp, speed] : speeds_) {
+    if (1e-3 * 1e-3 <= speed * speed) return false;
+    if (seconds(now - stamp) >= stop_check_duration_) break;
+  }
+  return true;
+}
+
+void MotionPause::observe(Nanoseconds now, double speed)
+{
+  // VehicleStopChecker::onOdom (buffer of 10 s)
+  speeds_.emplace_front(now, speed);
+  while (!speeds_.empty() && seconds(now - speeds_.back().first) > 10.0) {
+    speeds_.pop_back();
+  }
+}
+
+bool MotionPause::on_start_requested(Nanoseconds now, bool is_start_requested)
+{
+  // The gate publishes is_start_requested on change only; MotionNode::on_is_start_requested.
+  if (is_start_requested_ && *is_start_requested_ == is_start_requested) {
+    return paused_;
+  }
+  is_start_requested_ = is_start_requested;
+  return update_state(now);
+}
+
+bool MotionPause::on_timer(Nanoseconds now) { return update_state(now); }
+
+bool MotionPause::update_state(Nanoseconds now)
+{
+  if (!is_start_requested_) {
+    return paused_;
+  }
+  const bool start = *is_start_requested_;
+  const auto next = [&] {
+    if (paused_) {
+      if (!start) return State::Paused;
+      return require_accept_start_ ? State::Starting : State::Resuming;
+    }
+    if (!is_stopped(now)) return State::Moving;
+    return start ? State::Resumed : State::Pausing;
+  }();
+  if (state_ == State::Pausing && next != State::Paused && next != State::Starting && next != State::Resuming) {
+    return paused_;
+  }
+  if (state_ == State::Resuming && next == State::Starting) {
+    return paused_;
+  }
+  state_ = next;
+  // update_pause: the gate's set_pause service, answered at once.
+  if (state_ == State::Pausing) paused_ = true;
+  if (state_ == State::Resuming) paused_ = false;
+  return paused_;
+}
+
+std::uint16_t MotionPause::motion_state() const
+{
+  switch (state_) {
+    case State::Pausing:
+    case State::Paused:
+      return 1;
+    case State::Starting:
+      return 2;
+    case State::Resuming:
+    case State::Resumed:
+    case State::Moving:
+      return 3;
+    default:
+      return 0;
+  }
 }
 
 // --- MPC predicted trajectory ----------------------------------------------------------------------
