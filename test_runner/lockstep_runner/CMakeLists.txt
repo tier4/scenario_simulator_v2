@@ -170,13 +170,15 @@ if(SSV2_HEADLESS_EGO)
   endforeach()
 
   find_package(autoware_mpc_lateral_controller REQUIRED)
+  find_package(autoware_pid_longitudinal_controller REQUIRED)
   find_package(autoware_trajectory_follower_base REQUIRED)
   find_package(diagnostic_updater REQUIRED)
   find_package(tf2 REQUIRED)
   add_executable(lockstep_control_check src/control_check.cpp)
   target_link_libraries(lockstep_control_check lockstep_runner_control)
   ament_target_dependencies(lockstep_control_check
-    autoware_mpc_lateral_controller autoware_trajectory_follower_base diagnostic_updater tf2)
+    autoware_mpc_lateral_controller autoware_pid_longitudinal_controller autoware_trajectory_follower_base
+    diagnostic_updater tf2)
   install(TARGETS lockstep_control_check DESTINATION lib/${PROJECT_NAME})
 endif()
 
