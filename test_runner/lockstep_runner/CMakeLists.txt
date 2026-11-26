@@ -71,4 +71,23 @@ if(SSV2_HEADLESS_EGO)
   endforeach()
 endif()
 
+# --- Recorded objects (the replayer) ------------------------------------------------------------
+# Needs only messages and rosbag2, not the headless simulator, so it can also be built alone over
+# the underlay: -DSSV2_HEADLESS_EGO=OFF -DLOCKSTEP_RUNNER_REPLAY_ONLY=ON.
+option(LOCKSTEP_RUNNER_REPLAY_ONLY "Build the recorded-objects replayer without the headless simulator" OFF)
+if(SSV2_HEADLESS_EGO OR LOCKSTEP_RUNNER_REPLAY_ONLY)
+  find_package(autoware_perception_msgs REQUIRED)
+  find_package(rclcpp REQUIRED)
+  find_package(rosbag2_cpp REQUIRED)
+  find_package(rosbag2_storage REQUIRED)
+  add_library(lockstep_runner_recorded_objects STATIC src/recorded_objects.cpp)
+  target_include_directories(lockstep_runner_recorded_objects PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  ament_target_dependencies(lockstep_runner_recorded_objects PUBLIC
+    autoware_perception_msgs rclcpp rosbag2_cpp rosbag2_storage)
+  add_executable(lockstep_runner_replay_dump src/recorded_objects_dump.cpp)
+  target_link_libraries(lockstep_runner_replay_dump PRIVATE lockstep_runner_recorded_objects)
+  install(TARGETS lockstep_runner_replay_dump DESTINATION lib/${PROJECT_NAME})
+endif()
+
 ament_auto_package()
