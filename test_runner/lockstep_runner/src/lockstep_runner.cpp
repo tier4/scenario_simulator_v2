@@ -42,6 +42,8 @@
 //     [--frame-period-ns N] [--objects-period-ns N] [--planner-period-ns N] [--control-period-ns N]
 //     [--planner-offset-ns N] [--control-offset-ns N] [--planner-to-control-delay-ns N]
 //     [--max-sim-s S] [--preroll-s S] [--trace <file>] [--test-signals green|unknown]
+//     [--objects replayer|reproducer]  (default replayer; reproducer: SSS's position-based replay, objects and
+//       signals every frame, as section.json's perception_mode says)
 //     [--test-disable-mppi 1]  (test only: mppi_optimizer.enabled false in the modifier)
 //     [--test-hold-pause-until S]  (test only: once the gate has paused, keep it paused until scenario time S)
 //     [--test-planner-queue all]  (test only: hand the planner every message since its last cycle, not the newest)
@@ -107,7 +109,9 @@
 #include <autoware_vehicle_msgs/msg/steering_report.hpp>
 #include <autoware_vehicle_msgs/msg/turn_indicators_command.hpp>
 #include <autoware_vehicle_msgs/msg/turn_indicators_report.hpp>
+#include <autoware_vehicle_msgs/msg/velocity_report.hpp>
 #include <geometry_msgs/msg/accel_with_covariance_stamped.hpp>
+#include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <traffic_simulator_msgs/msg/entity_status_with_trajectory_array.hpp>
 #include <unique_identifier_msgs/msg/uuid.hpp>
@@ -162,6 +166,9 @@ constexpr const char * TOPIC_ODOMETRY = "/localization/kinematic_state";
 constexpr const char * TOPIC_ACCELERATION = "/localization/acceleration";
 constexpr const char * TOPIC_STEERING = "/vehicle/status/steering_status";
 constexpr const char * TOPIC_TURN_INDICATORS = "/vehicle/status/turn_indicators_status";
+constexpr const char * TOPIC_VELOCITY_STATUS = "/vehicle/status/velocity_status";
+// psim records one /initialpose3d (the ego's start pose, frame map) and no /initialpose.
+constexpr const char * TOPIC_INITIAL_POSE = "/initialpose3d";
 constexpr const char * TOPIC_ENTITY_STATUS = "/simulation/entity/status";
 constexpr const char * TOPIC_TRACKED_OBJECTS = "/perception/object_recognition/tracking/objects";
 constexpr const char * TOPIC_TRAFFIC_SIGNALS = "/perception/traffic_light_recognition/traffic_signals";
@@ -216,6 +223,7 @@ struct Options
   std::optional<double> test_hold_pause_until_s;
   bool test_planner_queue_all = false;
   std::string test_planner_signals;
+  std::string objects_mode = "replayer";  // replayer | reproducer (section.json's perception_mode)
 };
 
 Options parse(int argc, char ** argv)
@@ -251,6 +259,7 @@ Options parse(int argc, char ** argv)
     else if (arg == "--test-hold-pause-until") o.test_hold_pause_until_s = std::stod(value);
     else if (arg == "--test-planner-queue") o.test_planner_queue_all = value == "all";
     else if (arg == "--test-planner-signals") o.test_planner_signals = value;
+    else if (arg == "--objects") o.objects_mode = value;
     else throw std::runtime_error("unknown option " + arg);
   }
   for (const auto & [name, value] :
@@ -266,6 +275,9 @@ Options parse(int argc, char ** argv)
   }
   if (o.planner_param.empty()) {
     o.planner_param = o.config + "/planning/neural_net_planner/ml_planner.param.yaml";
+  }
+  if (o.objects_mode != "replayer" && o.objects_mode != "reproducer") {
+    throw std::runtime_error("--objects takes replayer or reproducer");
   }
   if (!o.test_signals.empty() && o.test_signals != "green" && o.test_signals != "unknown") {
     throw std::runtime_error("--test-signals takes green or unknown");
@@ -673,8 +685,18 @@ int run(const Options & options)
   replay.replay_ego_duration = section.value("replay_ego_duration", 0.0);
   const double horizon_s = section.value("horizon_s", 0.0);
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
-  auto recorded = lockstep_runner::make_replayer(replay);
-  const char * objects_source = "replayer";
+  // replayer: the recorded objects by time (SSS's default). reproducer: by the ego's position (SSS's
+  // replay_use_position_based), objects and signals every frame.
+  lockstep_runner::Reproducer * reproducer = nullptr;
+  std::unique_ptr<lockstep_runner::RecordedObjects> recorded;
+  if (options.objects_mode == "reproducer") {
+    auto made = lockstep_runner::make_reproducer(replay);
+    reproducer = made.get();
+    recorded = std::move(made);
+  } else {
+    recorded = lockstep_runner::make_replayer(replay);
+  }
+  const char * objects_source = reproducer ? "reproducer (by the ego's position)" : "replayer";
   // The recorded ego, for the preroll.
   auto recorded_ego = lockstep_runner::make_recorded_ego(replay);
   const bool bag_has_steering = recorded_ego->has_steering();
@@ -683,6 +705,10 @@ int run(const Options & options)
   auto recorded_signals = lockstep_runner::make_recorded_traffic_signals(replay);
   const auto bag_signals = [&](Nanoseconds scenario_t) { return recorded_signals->take_up_to(scenario_t); };
 #else
+  if (options.objects_mode != "replayer") {
+    throw std::runtime_error("--objects reproducer needs the replayer (built without it)");
+  }
+  lockstep_runner::RecordedObjects * const reproducer = nullptr;
   auto recorded = lockstep_runner::make_null_replayer(replay);
   const char * objects_source = "none (null replayer: empty TrackedObjects)";
   const bool bag_has_steering = false;
@@ -707,6 +733,9 @@ int run(const Options & options)
 
   const Schedule frame{options.frame_period_ns, 0};
   const Schedule objects{options.objects_period_ns.value_or(options.frame_period_ns), 0};
+  if (reproducer && objects.period != frame.period) {
+    throw std::runtime_error("--objects reproducer hands the objects every frame: --objects-period-ns must be the frame period");
+  }
   const Schedule planner{
     options.planner_period_ns.value_or(
       static_cast<Nanoseconds>(std::llround(1e9 / planner_params.planning_frequency_hz))),
@@ -719,7 +748,8 @@ int run(const Options & options)
   const double max_sim_s = options.max_sim_s.value_or(replay.replay_ego_duration + horizon_s + 15.0);
   const Nanoseconds max_sim_ns = static_cast<Nanoseconds>(std::llround(max_sim_s * 1e9));
   // The replayer reads the bag as far as it is asked: read the whole window now, not in the loop.
-  recorded->at(max_sim_ns, EgoState{});
+  // (The reproducer moves its playhead with each call, and reads the bag when it is made.)
+  if (!reproducer) recorded->at(max_sim_ns, EgoState{});
   Nanoseconds preroll_ns =
     static_cast<Nanoseconds>(std::llround(options.preroll_s.value_or(replay.replay_ego_duration) * 1e9));
 #ifndef LOCKSTEP_RUNNER_WITH_REPLAYER
@@ -968,6 +998,15 @@ int run(const Options & options)
   // The planning side after the planner: what the modifier and the selector poll, latest of each.
   lockstep_runner::PlanningInputs planning_inputs;
   planning_inputs.route = route;
+  // One traffic signals message to the outputs, the planner and the prediction / modifier / selector.
+  const auto hand_signals = [&](TrafficLightGroupArray message, Nanoseconds tick) {
+    output.write(message, TOPIC_TRAFFIC_SIGNALS, tick);
+    output.trace("S", tick, {static_cast<double>(message.traffic_light_groups.size())});
+    auto shared = std::make_shared<const TrafficLightGroupArray>(std::move(message));
+    if (planner_signals.empty()) pending_signals.push_back(shared);
+    // The modifier and the selector poll the latest message only.
+    planning_inputs.traffic_signals = shared;
+  };
   // The selector's fallback timer: due fallback_period after the last generative message, then every
   // period until the next one (rclcpp's timer reset in on_anchor_trajectories).
   std::optional<Nanoseconds> fallback_due;
@@ -1072,6 +1111,23 @@ int run(const Options & options)
       acceleration->header.stamp = stamp;
       acceleration->header.frame_id = "base_link";
       acceleration->accel.accel.linear.x = state.longitudinal_acceleration;
+      if (t == start_ns) {
+        // psim's one /initialpose3d: the start pose, with the covariance psim records.
+        geometry_msgs::msg::PoseWithCovarianceStamped initial;
+        initial.header = odometry->header;
+        initial.pose.pose = odometry->pose.pose;
+        initial.pose.covariance[0] = initial.pose.covariance[7] = 1.0;
+        initial.pose.covariance[14] = initial.pose.covariance[21] = initial.pose.covariance[28] = 0.01;
+        initial.pose.covariance[35] = 0.2;
+        output.write(initial, TOPIC_INITIAL_POSE, t);
+      }
+      autoware_vehicle_msgs::msg::VelocityReport velocity;
+      velocity.header.stamp = stamp;
+      velocity.header.frame_id = "base_link";
+      velocity.longitudinal_velocity = static_cast<float>(state.longitudinal_velocity);
+      velocity.lateral_velocity = static_cast<float>(state.lateral_velocity);
+      velocity.heading_rate = static_cast<float>(state.yaw_rate);
+      output.write(velocity, TOPIC_VELOCITY_STATUS, t);
       pending_odometry.push_back(odometry);
       planning_inputs.odometry = odometry;
       planning_inputs.acceleration = acceleration;
@@ -1085,17 +1141,10 @@ int run(const Options & options)
           std::cout << "test signals: " << signals.back().traffic_light_groups.size() << " groups, all "
                     << options.test_signals << std::endl;
         }
-      } else {
+      } else if (!reproducer) {
         signals = bag_signals(t);
       }
-      for (auto & message : signals) {
-        output.write(message, TOPIC_TRAFFIC_SIGNALS, t);
-        output.trace("S", t, {static_cast<double>(message.traffic_light_groups.size())});
-        auto shared = std::make_shared<const TrafficLightGroupArray>(std::move(message));
-        if (planner_signals.empty()) pending_signals.push_back(shared);
-        // The modifier and the selector poll the latest message only.
-        planning_inputs.traffic_signals = shared;
-      }
+      for (auto & message : signals) hand_signals(std::move(message), t);
       pending_steering.push_back(steering);
       pending_turn.push_back(turn);
       output.write(*odometry, TOPIC_ODOMETRY, t);
@@ -1119,7 +1168,8 @@ int run(const Options & options)
       }
       // A new message is told by the bag's stamp; it reaches the planner stamped with this tick,
       // as psim's reproducer stamps what it publishes.
-      if (!last_objects_stamp || message->header.stamp != *last_objects_stamp) {
+      // The reproducer publishes every frame, the same message again too (restamped).
+      if (reproducer || !last_objects_stamp || message->header.stamp != *last_objects_stamp) {
         last_objects_stamp = message->header.stamp;
         message->header.stamp = stamp;
         auto shared = std::make_shared<const TrackedObjects>(std::move(*message));
@@ -1141,6 +1191,13 @@ int run(const Options & options)
         output.write(*predicted, TOPIC_PREDICTED_OBJECTS, t);
         planning_inputs.predicted_objects = predicted;
       }
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+      // The reproducer's signals for this frame, after its objects (the sensor publishes them after the
+      // objects; prediction above used the previous frame's), unless test signals replace them.
+      if (reproducer && options.test_signals.empty()) {
+        if (auto signals = reproducer->traffic_signals()) hand_signals(std::move(*signals), t);
+      }
+#endif
     }
 
     // Test only: psim's recorded signals reach the planner at their log time.
