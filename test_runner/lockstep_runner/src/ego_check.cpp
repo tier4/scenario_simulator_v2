@@ -293,15 +293,20 @@ int main(int argc, char ** argv)
   // 1. Initial speed: set before the first step (the model does not exist yet), then accelerate
   //    and brake. Speed and steering must equal the reference model's bit for bit at every step.
   check("initial_speed", [&] {
+    // A state other than the spawn's in every field (0.5 m ahead, turned by 0.02 rad, steering
+    // 0.03 rad), so that the seed applied when the model is built is told from the default one.
     const auto start = headless::entityState("ego");
-    const double v0 = 5.6301, a0 = 0.5;
-    headless::setEgoState(
-      "ego", start.pose.position.x, start.pose.position.y, start.pose.position.z,
-      yaw_of(start.pose.orientation), v0, a0, 0.0);
+    const double spawn_yaw = yaw_of(start.pose.orientation);
+    const double v0 = 5.6301, a0 = 0.5, steer0 = 0.03, yaw0 = spawn_yaw + 0.02;
+    const double x0 = start.pose.position.x + 0.5 * std::cos(spawn_yaw);
+    const double y0 = start.pose.position.y + 0.5 * std::sin(spawn_yaw);
+    headless::setEgoState("ego", x0, y0, start.pose.position.z, yaw0, v0, a0, steer0);
     const auto set = headless::entityState("ego");
     expect(set.twist.linear.x == v0, "speed after set " + str(set.twist.linear.x));
     expect(set.accel.linear.x == a0, "acceleration after set " + str(set.accel.linear.x));
-    reference.seed(v0, a0, 0.0);
+    expect(set.pose.position.x == x0 && set.pose.position.y == y0, "position after set");
+    expect(headless::egoSteeringAngle("ego") == steer0, "steering angle before the first step");
+    reference.seed(v0, a0, steer0);
     std::ostringstream note;
     note << "queues acc " << reference.model->getAccQueueSize() << " steer "
          << reference.model->getSteerQueueSize() << "; v";
@@ -310,18 +315,40 @@ int main(int argc, char ** argv)
       for (int i = 0; i < count; ++i) {
         const auto ego = step(acceleration, 0.0);
         reference.step(acceleration, 0.0, dt);
-        const double expected = reference.base().getVx();
-        if (ego.twist.linear.x != expected) {
-          throw std::runtime_error(
-            "step " + std::to_string(steps) + ": v " + str(ego.twist.linear.x) + " != reference " +
-            str(expected));
+        if (steps == 1) {
+          // The first step starts from the set pose, heading along the set yaw.
+          const Eigen::Vector2d before =
+            (frame.r0.transpose() *
+             (Eigen::Vector3d(set.pose.position.x, set.pose.position.y, set.pose.position.z) -
+              frame.p0))
+              .head<2>();
+          const Eigen::Vector2d after = frame.model_xy(ego.pose.position, set.pose.position);
+          const double heading = std::atan2(after.y() - before.y(), after.x() - before.x());
+          const double travelled = (after - before).norm();
+          expect(
+            std::abs(wrap(heading - frame.relative_yaw(yaw0))) < 1e-9,
+            "first step heads " + str(heading) + ", not the set yaw " +
+              str(frame.relative_yaw(yaw0)));
+          expect(
+            std::abs(travelled - v0 * dt) < 1e-9,
+            "first step moves " + str(travelled) + " m, not v0 dt " + str(v0 * dt));
+          note << " " << str(ego.twist.linear.x) << "(1, moved " << str(travelled)
+               << " m from the set pose along the set yaw)";
         }
-        if (i == 0 && steps == 1) note << " " << str(ego.twist.linear.x) << "(1)";
+        const double expected = reference.base().getVx();
+        const double expected_steer = reference.base().getSteer();
+        const double steer = headless::egoSteeringAngle("ego");
+        if (ego.twist.linear.x != expected || steer != expected_steer) {
+          throw std::runtime_error(
+            "step " + std::to_string(steps) + ": v " + str(ego.twist.linear.x) + " steer " +
+            str(steer) + " != reference " + str(expected) + " " + str(expected_steer));
+        }
       }
       note << " -> " << str(reference.base().getVx()) << " after " << count << " at "
            << str(acceleration);
     }
-    note << " m/s; = reference at all " << steps << " steps";
+    note << " m/s, steering " << str(steer0) << " -> " << str(reference.base().getSteer())
+         << "; v and steering = reference at all " << steps << " steps";
     return note.str();
   });
 
@@ -368,8 +395,9 @@ int main(int argc, char ** argv)
     const double exact = speed * std::tan(steer + reference.steer_bias) /
                          (wheel_base + reference.k_us * speed * speed);
     const double bare = speed * std::tan(steer) / wheel_base;
+    const double axles = headless::entityState("ego").wheel_base;
     const double other = speed * std::tan(steer + reference.steer_bias) /
-                         (3.1 + reference.k_us * speed * speed);
+                         (axles + reference.k_us * speed * speed);
     expect(
       std::abs(measured - exact) <= 1e-7 * std::abs(exact),
       "yaw rate " + str(measured) + " != model formula " + str(exact));
@@ -377,7 +405,7 @@ int main(int argc, char ** argv)
     note << "v " << str(speed) << " delta " << str(steer) << ": measured " << str(measured)
          << " rad/s, v tan(d+b)/(L+k v^2) " << str(exact) << " (L " << str(wheel_base)
          << "), v tan(d)/L " << str(bare) << " (" << str(100.0 * (measured / bare - 1.0))
-         << " %), with L 3.1 " << str(other) << " (" << str(100.0 * (measured / other - 1.0))
+         << " %), with the scenario's axles L " << str(axles) << " " << str(other) << " (" << str(100.0 * (measured / other - 1.0))
          << " %); map yaw rate " << str(map_rate) << " (" << str(100.0 * (map_rate / measured - 1.0))
          << " %, tilt of the spawn frame and canonicalization)";
     return note.str();
