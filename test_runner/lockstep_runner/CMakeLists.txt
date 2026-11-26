@@ -268,4 +268,18 @@ if(SSV2_HEADLESS_EGO)
   endif()
 endif()
 
+# --- lockstep_planning_replay: the runner's ml_planner on a psim recording, compared with psim's ---
+if(SSV2_HEADLESS_EGO)
+  find_package(autoware_internal_planning_msgs REQUIRED)
+  find_package(autoware_internal_debug_msgs REQUIRED)
+  find_package(autoware_lanelet2_utils REQUIRED)
+  find_package(rosbag2_cpp REQUIRED)
+  find_package(rosbag2_storage REQUIRED)
+  add_executable(lockstep_planning_replay src/planning_replay.cpp src/param_io.cpp)
+  lockstep_runner_target(lockstep_planning_replay)
+  ament_target_dependencies(lockstep_planning_replay
+    autoware_internal_planning_msgs autoware_internal_debug_msgs autoware_lanelet2_utils rosbag2_cpp rosbag2_storage)
+  install(TARGETS lockstep_planning_replay DESTINATION lib/${PROJECT_NAME})
+endif()
+
 ament_auto_package()
