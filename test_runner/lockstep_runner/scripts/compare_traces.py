@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import sys
 
-STAGES = {"F": "SSv2 frame (ego)", "O": "recorded objects", "S": "recorded signals", "P": "planner", "C": "controller"}
+STAGES = {"F": "SSv2 frame (ego)", "O": "recorded objects", "S": "recorded signals", "P": "planner", "C": "controller", "G": "gate pause"}
 FIELDS = {"F": ["x", "y", "z", "yaw", "vx", "vy", "yaw_rate", "ax", "steer"], "C": ["acc", "steer"]}
 
 

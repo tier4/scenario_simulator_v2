@@ -180,6 +180,10 @@ constexpr const char * TOPIC_CONTROLLER_COMMAND = "/control/trajectory_follower/
 constexpr const char * TOPIC_MPC_PREDICTED = "/control/trajectory_follower/lateral/predicted_trajectory";
 // The system side's timers (diag aggregator and mrm_handler, 10 Hz in psim).
 constexpr Nanoseconds SYSTEM_PERIOD_NS = 100'000'000;
+// The emergency stop operator's timer (30 Hz, psim's /system/emergency/control_cmd every 33.3 ms).
+constexpr Nanoseconds EMERGENCY_OPERATOR_PERIOD_NS = 33'333'333;
+// How long before t=0 the controller's node is built (at least 0.1 s, see the follower).
+constexpr Nanoseconds CONTROLLER_LEAD_NS = 1'000'000'000;
 
 constexpr const char * EGO_NAME = "ego";
 // SSv2's simulation time and the runner's clock may differ by the rounding of its double sum.
@@ -806,7 +810,10 @@ int run(const Options & options)
   }
   timings.phase("modifier");
   std::cout << "threads after the modifier: " << thread_names() << std::endl;
-  TrajectoryFollower follower(control_param_files, timeline.ros_time(start_ns));
+  // Built 1 s before t=0: the PID's m_last_running_time starts at the construction time, and a node
+  // built right before its first run lets the PID start off for the first 0.1 s (psim builds it long
+  // before the scenario).
+  TrajectoryFollower follower(control_param_files, timeline.ros_time(start_ns) - CONTROLLER_LEAD_NS);
   // The controller must not see the ego's simulator model parameters (vel_lim is one of them).
   std::cout << "controller: trajectory_reference_mode " << follower.reference_mode()
             << ", simulator_model parameters reached it: " << (follower.has_override("vel_lim") ? "YES" : "no")
@@ -911,6 +918,12 @@ int run(const Options & options)
   std::map<std::string, size_t> modified_counts, error_counts;
   // The control and system side.
   const Schedule system{SYSTEM_PERIOD_NS, 0};
+  // The emergency stop operator's timer (30 Hz): during an emergency the gate also filters on its ticks.
+  const Schedule emergency_operator{EMERGENCY_OPERATOR_PERIOD_NS, 0};
+  // default_adapi's MotionNode: pauses the gate after the ego stops for 1 s, resumes on a start request.
+  lockstep_runner::MotionPause motion;
+  bool last_paused = false;
+  size_t paused_gate_outputs = 0;
   std::optional<Trajectory> last_planning_trajectory;  // /planning/trajectory, as control_validator polls it
   std::optional<Trajectory> mpc_predicted;              // the latest MPC predicted trajectory
   std::optional<Control> controller_command;            // the latest /control/trajectory_follower/control_cmd
@@ -964,7 +977,7 @@ int run(const Options & options)
   std::string end = "running";
   Nanoseconds t = start_ns;
   for (;; t = std::min({next_due(frame, t), next_due(objects, t), next_due(planner, t), next_due(controller, t),
-                         next_due(system, t), fallback_due.value_or(std::numeric_limits<Nanoseconds>::max())})) {
+                         next_due(system, t), next_due(emergency_operator, t), fallback_due.value_or(std::numeric_limits<Nanoseconds>::max())})) {
     const auto stamp = to_stamp(timeline.ros_time(t));
     const double scenario_s = static_cast<double>(t) * 1e-9;
 
@@ -989,6 +1002,7 @@ int run(const Options & options)
         ego.initialize(preroll_state(t, frame.period));
       }
       state = ego.read();
+      motion.observe(timeline.ros_time(t), std::abs(state.longitudinal_velocity));
       const auto odometry = std::make_shared<const Odometry>(to_odometry(state, stamp));
       auto steering = std::make_shared<SteeringReport>();
       steering->stamp = stamp;
@@ -1233,17 +1247,18 @@ int run(const Options & options)
       control_ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
     }
     // 5. vehicle_cmd_gate on each command it receives: the controller's (above), and during an
-    // emergency also the emergency stop operator's (30 Hz, here on the frame ticks). Its output goes
+    // emergency also the emergency stop operator's (its own 30 Hz timer). Its output goes
     // to the ego (for the next step), to the operator and to control_validator.
     const bool controller_ran = controller.due(t) && reference && controller_command &&
                                 rclcpp::Time(controller_command->stamp).nanoseconds() == timeline.ros_time(t);
-    if (frame.due(t)) {
+    if (system.due(t)) motion.on_timer(timeline.ros_time(t));
+    if (emergency_operator.due(t)) {
       emergency_command = mrm.update_operator(timeline.ros_time(t));
       if (mrm.emergency_stop_operating()) {
         output.write(emergency_command, TOPIC_EMERGENCY_CONTROL, t);
       }
     }
-    const bool emergency_input = frame.due(t) && mrm.is_system_emergency() && controller_command;
+    const bool emergency_input = emergency_operator.due(t) && mrm.is_system_emergency() && controller_command;
     if (controller_ran || emergency_input) {
       lockstep_runner::GateInputs in;
       // The command that arrived: the controller's, or on an operator tick the operator's (psim's
@@ -1254,7 +1269,17 @@ int run(const Options & options)
       in.steering = state.steering_angle;
       in.system_emergency = mrm.is_system_emergency();
       in.emergency_command = emergency_command;
+      in.paused = motion.paused();
+      // The gate's clock is the loop's (monotonic, one call per tick), not the input's stamp: psim's two
+      // inputs' stamps can go back and forth, which would make the filter's dt negative.
       const auto gated = timings.timed("gate", [&] { return gate.filter(timeline.ros_time(t), in); });
+      motion.on_start_requested(timeline.ros_time(t), gate.is_start_requested());
+      if (in.paused) ++paused_gate_outputs;
+      if (in.paused != last_paused) {
+        std::cout << "  t=" << scenario_s << " s: gate " << (in.paused ? "paused" : "resumed") << std::endl;
+        output.trace("G", t, {in.paused ? 1.0 : 0.0});
+        last_paused = in.paused;
+      }
       ++gate_outputs;
       mrm.on_gate_output(gated);
       command.acceleration = gated.longitudinal.acceleration;
@@ -1346,7 +1371,7 @@ int run(const Options & options)
                  for (const auto & [name, count] : mppi_seed_counts) text << ' ' << name << ' ' << count;
                  return text.str();
                }()
-            << "\ngate outputs " << gate_outputs << ", control validations " << validations << ", control_validator ERROR:"
+            << "\ngate outputs " << gate_outputs << " (paused " << paused_gate_outputs << "), control validations " << validations << ", control_validator ERROR:"
             << [&] {
                  std::ostringstream text;
                  for (const auto & [name, count] : control_error_counts) text << ' ' << name << ' ' << count;
