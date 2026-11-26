@@ -33,7 +33,7 @@
 //     [--planner-param <ml_planner.param.yaml>]  (default: <config>/planning/neural_net_planner/...)
 //     [--frame-period-ns N] [--objects-period-ns N] [--planner-period-ns N] [--control-period-ns N]
 //     [--planner-offset-ns N] [--control-offset-ns N] [--planner-to-control-delay-ns N]
-//     [--max-sim-s S] [--preroll-s S] [--trace <file>]
+//     [--max-sim-s S] [--preroll-s S] [--trace <file>] [--test-signals green|unknown]
 //
 // Preroll: for the frames before replay_ego_duration (section.json, as sim.sh hands SSv2; not the
 // xosc's replayEgoDuration) the ego is written from the recording after each step, as SSv2's
@@ -71,6 +71,7 @@
 #include <rclcpp/serialization.hpp>
 #include <rosbag2_cpp/writer.hpp>
 #include <tf2/LinearMath/Quaternion.h>
+#include <lanelet2_core/primitives/BasicRegulatoryElements.h>
 #include <traffic_simulator/utils/junit5.hpp>
 
 #include <autoware_adapi_v1_msgs/msg/operation_mode_state.hpp>
@@ -136,6 +137,7 @@ constexpr const char * TOPIC_STEERING = "/vehicle/status/steering_status";
 constexpr const char * TOPIC_TURN_INDICATORS = "/vehicle/status/turn_indicators_status";
 constexpr const char * TOPIC_ENTITY_STATUS = "/simulation/entity/status";
 constexpr const char * TOPIC_TRACKED_OBJECTS = "/perception/object_recognition/tracking/objects";
+constexpr const char * TOPIC_TRAFFIC_SIGNALS = "/perception/traffic_light_recognition/traffic_signals";
 constexpr const char * TOPIC_ROUTE = "/planning/mission_planning/route";
 constexpr const char * TOPIC_PLANNER_TRAJECTORY =
   "/planning/trajectory_generator/neural_network_based_planner/ml_planner_node/output/trajectory";
@@ -163,6 +165,9 @@ struct Options
   Nanoseconds planner_to_control_delay_ns = 0;
   std::optional<double> max_sim_s;  // default: replay_ego_duration + horizon_s + 15 s
   std::optional<double> preroll_s;  // default: replay_ego_duration of section.json
+  // Test only: hand the planner every traffic light of the scenario as "green" or "unknown" at each
+  // frame. Empty (default): no signals, until the recorded ones are replayed.
+  std::string test_signals;
 };
 
 Options parse(int argc, char ** argv)
@@ -193,6 +198,7 @@ Options parse(int argc, char ** argv)
     else if (arg == "--planner-to-control-delay-ns") o.planner_to_control_delay_ns = std::stoll(value);
     else if (arg == "--max-sim-s") o.max_sim_s = std::stod(value);
     else if (arg == "--preroll-s") o.preroll_s = std::stod(value);
+    else if (arg == "--test-signals") o.test_signals = value;
     else throw std::runtime_error("unknown option " + arg);
   }
   for (const auto & [name, value] :
@@ -208,6 +214,9 @@ Options parse(int argc, char ** argv)
   }
   if (o.planner_param.empty()) {
     o.planner_param = o.config + "/planning/neural_net_planner/ml_planner.param.yaml";
+  }
+  if (!o.test_signals.empty() && o.test_signals != "green" && o.test_signals != "unknown") {
+    throw std::runtime_error("--test-signals takes green or unknown");
   }
   if (o.trace.empty()) {
     o.trace = (fs::path(o.out) / "lockstep_trace.txt").string();
@@ -253,6 +262,29 @@ LaneletRoute read_route(const std::string & path, const builtin_interfaces::msg:
     route.segments.push_back(segment);
   }
   return route;
+}
+
+// Test signals: every traffic light of the map with one bulb of that color.
+TrafficLightGroupArray test_signals(const std::string & kind, const builtin_interfaces::msg::Time & stamp)
+{
+  using autoware_perception_msgs::msg::TrafficLightElement;
+  TrafficLightGroupArray array;
+  array.stamp = stamp;
+  // The scenario declares no lights, so SSv2 knows none: take every traffic-light regulatory element
+  // of the map (its id is the group id Autoware publishes).
+  for (const auto & element_ptr : headless::laneletMap()->regulatoryElementLayer) {
+    if (!std::dynamic_pointer_cast<const lanelet::TrafficLight>(element_ptr)) continue;
+    autoware_perception_msgs::msg::TrafficLightGroup message;
+    message.traffic_light_group_id = element_ptr->id();
+    TrafficLightElement element;
+    element.color = kind == "green" ? TrafficLightElement::GREEN : TrafficLightElement::UNKNOWN;
+    element.shape = TrafficLightElement::CIRCLE;
+    element.status = TrafficLightElement::SOLID_ON;
+    element.confidence = 1.0f;
+    message.elements.push_back(element);
+    array.traffic_light_groups.push_back(message);
+  }
+  return array;
 }
 
 builtin_interfaces::msg::Time to_stamp(Nanoseconds ros_time_ns)
@@ -713,6 +745,15 @@ int run(const Options & options)
       acceleration.header.frame_id = "base_link";
       acceleration.accel.accel.linear.x = state.longitudinal_acceleration;
       pending_odometry.push_back(odometry);
+      if (!options.test_signals.empty()) {
+        auto signals = std::make_shared<const TrafficLightGroupArray>(test_signals(options.test_signals, stamp));
+        if (frames == 0) {
+          std::cout << "test signals: " << signals->traffic_light_groups.size() << " groups, all "
+                    << options.test_signals << std::endl;
+        }
+        pending_signals.push_back(signals);
+        output.write(*signals, TOPIC_TRAFFIC_SIGNALS, t);
+      }
       pending_steering.push_back(steering);
       pending_turn.push_back(turn);
       output.write(*odometry, TOPIC_ODOMETRY, t);
