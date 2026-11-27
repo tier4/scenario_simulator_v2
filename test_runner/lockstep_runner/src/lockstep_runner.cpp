@@ -909,6 +909,45 @@ int run(const Options & options)
   timings.phase("map");
   std::cout << "threads after the planner: " << thread_names() << std::endl;
 
+  // The selector and map_based_prediction take the longest to build (each deserializes the map and
+  // builds routing graphs): they are built on threads of their own while the modifier and the control
+  // side are built here. Each has its own node and its own map; the map's lanelet ids are registered
+  // already (set_map above), so the order they register them in does not matter.
+  const auto seconds_since = [](std::chrono::steady_clock::time_point begin) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+  };
+  auto route = std::make_shared<LaneletRoute>(read_route(options.route, to_stamp(timeline.ros_time(start_ns))));
+  {
+    const auto initial = ego.read();
+    route->start_pose = to_odometry(initial, route->header.stamp).pose.pose;
+  }
+  auto selector_built = std::async(std::launch::async, [&] {
+    const auto begin = std::chrono::steady_clock::now();
+    auto stage = std::make_unique<lockstep_runner::TrajectorySelectorStage>(
+      lockstep_runner::selector_param_files(options.config, options.vehicle_info), map_bin, *route,
+      timeline.ros_time(start_ns));
+    return std::make_pair(std::move(stage), seconds_since(begin));
+  });
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+  struct PredictionStage
+  {
+    rclcpp::Node::SharedPtr node;  // outlives the prediction (members are destroyed in reverse order)
+    std::unique_ptr<lockstep_runner::Prediction> prediction;
+    double seconds = 0.0;
+  };
+  auto prediction_built = std::async(std::launch::async, [&] {
+    const auto begin = std::chrono::steady_clock::now();
+    PredictionStage stage;
+    // Its own node (it declares the node's parameters) and its own map from the bin.
+    stage.node = lockstep_runner::make_node(
+      "map_based_prediction", {options.config + "/perception/object_recognition/prediction/map_based_prediction.param.yaml"},
+      timeline.ros_time(start_ns));
+    stage.prediction = std::make_unique<lockstep_runner::Prediction>(*stage.node, map_bin);
+    stage.seconds = seconds_since(begin);
+    return stage;
+  });
+#endif
+
   // --- The trajectory modifier ---
   lockstep_runner::TrajectoryModifierStage modifier(
     lockstep_runner::modifier_param_files(options.config, options.simulator_model), map_bin,
@@ -980,11 +1019,11 @@ int run(const Options & options)
   timings.phase("gate+validator+mrm");
   std::cout << "threads after the control side: " << thread_names() << std::endl;
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
-  // --- map_based_prediction (its own node: it declares the node's parameters) ---
-  const auto prediction_node = lockstep_runner::make_node(
-    "map_based_prediction", {options.config + "/perception/object_recognition/prediction/map_based_prediction.param.yaml"},
-    timeline.ros_time(start_ns));
-  lockstep_runner::Prediction prediction(*prediction_node, map_bin);  // its own map from the bin
+  // --- map_based_prediction (built on its thread above) ---
+  const auto prediction_stage = prediction_built.get();
+  auto & prediction = *prediction_stage.prediction;
+  std::cout << "map_based_prediction: built in " << prediction_stage.seconds << " s (beside the modifier and the control side)"
+            << std::endl;
   const char * prediction_source = "map_based_prediction";
 #else
   const char * prediction_source = "none (empty PredictedObjects)";
@@ -992,19 +1031,14 @@ int run(const Options & options)
   timings.phase("prediction");
   std::cout << "predicted objects: " << prediction_source << "\nthreads after the prediction: " << thread_names() << std::endl;
   Output output(out / "scenario", options.trace, timeline);
-  auto route = std::make_shared<LaneletRoute>(read_route(options.route, to_stamp(timeline.ros_time(start_ns))));
-  {
-    const auto initial = ego.read();
-    route->start_pose = to_odometry(initial, route->header.stamp).pose.pose;
-  }
   output.write(*route, TOPIC_ROUTE, start_ns);
   timings.phase("output");
 
-  // --- The trajectory selector (needs the route, which it gets once, transient local) ---
-  lockstep_runner::TrajectorySelectorStage selector(
-    lockstep_runner::selector_param_files(options.config, options.vehicle_info), map_bin, *route,
-    timeline.ros_time(start_ns));
-  std::cout << "trajectory selector: fallback period " << selector.fallback_period_ns() << " ns" << std::endl;
+  // --- The trajectory selector (needs the route, which it gets once, transient local; built on its thread above) ---
+  const auto selector_stage = selector_built.get();
+  auto & selector = *selector_stage.first;
+  std::cout << "trajectory selector: built in " << selector_stage.second << " s (beside the modifier and the control side), fallback period "
+            << selector.fallback_period_ns() << " ns" << std::endl;
   timings.phase("selector");
   std::cout << "threads after the selector: " << thread_names() << std::endl;
 
