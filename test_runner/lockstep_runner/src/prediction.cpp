@@ -18,6 +18,7 @@
 // with it; lockstep_runner_prediction_check compares this against the node (parameters and output).
 
 #include "lockstep_runner/prediction.hpp"
+#include "lockstep_runner/signal_stop_predictor.hpp"
 
 #include <autoware/map_based_prediction/map_based_prediction_node/callbacks.hpp>
 #include <autoware/map_based_prediction/params.hpp>
@@ -27,6 +28,7 @@
 #include <rcl/time.h>
 
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -48,6 +50,7 @@ struct Prediction::Impl
   mbp::NodeState state;
   bool use_debug_markers{false};
   visualization_msgs::msg::MarkerArray debug_markers;
+  std::optional<SignalStopPredictor> stop_predictor;  // in place of state.priority_predictor
 
   explicit Impl(rclcpp::Node & n) : node(n) {}
 
@@ -145,8 +148,11 @@ struct Prediction::Impl
       n.declare_parameter<double>("priority_prediction.signal_retention_timeout");
     const double signal_observation_timeout =
       n.declare_parameter<double>("priority_prediction.signal_observation_timeout");
-    state.priority_predictor = std::make_shared<mbp::priority_predictor::TrafficSignalStopPredictor>();
-    state.priority_predictor->setParameters(priority_params, signal_observation_timeout);
+    // The runner's copy of TrafficSignalStopPredictor (signal_stop_predictor.hpp: the same output,
+    // a faster lanelet search). state.priority_predictor stays empty, so MapCallback does not build
+    // the library's one; the map is given to this one after MapCallback.
+    stop_predictor.emplace();
+    stop_predictor->setParameters(priority_params, signal_observation_timeout);
 
     // --- Deceleration-aware path cut (per class max deceleration) ---
     mbp::path_cut::MaxDecelerationParams max_decel_params;
@@ -154,7 +160,7 @@ struct Prediction::Impl
     max_decel_params.pedestrian = n.declare_parameter<double>("path_cut.max_deceleration.pedestrian");
     max_decel_params.bicycle = n.declare_parameter<double>("path_cut.max_deceleration.bicycle");
     max_decel_params.motorcycle = n.declare_parameter<double>("path_cut.max_deceleration.motorcycle");
-    state.priority_predictor->set_max_deceleration(max_decel_params);
+    stop_predictor->set_max_deceleration(max_decel_params);
 
     // --- VRU predictor ---
     state.predictor_vru = std::make_shared<PredictorVru>(n);
@@ -216,8 +222,8 @@ struct Prediction::Impl
     // ObjectsCallback::trafficSignalsCallback, called with the Latest-polled message.
     if (traffic_signals) {
       state.predictor_vru->setTrafficSignal(*traffic_signals);
-      if (state.priority_predictor) {
-        state.priority_predictor->setTrafficSignal(*traffic_signals, rclcpp::Time(traffic_signals->stamp));
+      if (stop_predictor) {
+        stop_predictor->setTrafficSignal(*traffic_signals, rclcpp::Time(traffic_signals->stamp));
       }
     }
 
@@ -284,9 +290,9 @@ struct Prediction::Impl
 
           if (
             predicted_object_opt && state.params.use_priority_prediction &&
-            state.priority_predictor) {
+            stop_predictor) {
             predicted_object_opt->kinematics.predicted_paths =
-              state.priority_predictor->addStopHypotheses(
+              stop_predictor->addStopHypotheses(
                 mbp::priority_predictor::ObjectPrediction{
                   transformed_object, predicted_object_opt->kinematics.predicted_paths},
                 rclcpp::Time(output.header.stamp));
@@ -327,6 +333,9 @@ Prediction::Prediction(rclcpp::Node & node, const autoware_map_msgs::msg::Lanele
   impl_->declare_parameters();
   mbp::MapCallback map_callback(&node, impl_->state);
   map_callback.mapCallback(std::make_shared<const autoware_map_msgs::msg::LaneletMapBin>(map));
+  if (impl_->stop_predictor) {
+    impl_->stop_predictor->setLaneletMap(impl_->state.lanelet_map_ptr);  // as MapCallback does
+  }
 }
 
 Prediction::~Prediction() = default;

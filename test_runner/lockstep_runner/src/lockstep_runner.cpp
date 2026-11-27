@@ -122,6 +122,7 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <future>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -505,39 +506,88 @@ public:
   template <typename Message>
   void write(const Message & message, const char * topic, Nanoseconds scenario_t)
   {
+    if (held_) {
+      held_output_.push_back([this, message, topic, scenario_t] { write(message, topic, scenario_t); });
+      return;
+    }
+    const auto begin = std::chrono::steady_clock::now();
     writer_.write(message, topic, rclcpp::Time(timeline_.ros_time(scenario_t), RCL_ROS_TIME));
+    write_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+    ++writes_;
   }
+
+  // Wall time spent in write (serialization and the mcap writer), for the timing report.
+  std::string write_timing() const { return std::to_string(write_ms_) + "/" + std::to_string(writes_); }
 
   // One line of the trace: a tag, the scenario time, then the values.
   void trace(const char * tag, Nanoseconds scenario_t, std::initializer_list<double> values)
   {
-    trace_ << tag << ' ' << scenario_t;
+    std::ostringstream line;
+    line << tag << ' ' << scenario_t;
     char text[64];
     for (const double value : values) {
       std::snprintf(text, sizeof(text), " %a", value);
-      trace_ << text;
+      line << text;
     }
-    trace_ << '\n';
+    line << '\n';
+    trace_line(line.str());
   }
 
   void trace_text(const char * tag, Nanoseconds scenario_t, const std::string & text)
   {
-    trace_ << tag << ' ' << scenario_t << ' ' << text << '\n';
+    std::ostringstream line;
+    line << tag << ' ' << scenario_t << ' ' << text << '\n';
+    trace_line(line.str());
   }
 
   void trace_hash(const char * tag, Nanoseconds scenario_t, std::initializer_list<std::uint64_t> values)
   {
-    trace_ << tag << ' ' << scenario_t;
+    std::ostringstream line;
+    line << tag << ' ' << scenario_t;
     for (const auto value : values) {
-      trace_ << ' ' << std::hex << value << std::dec;
+      line << ' ' << std::hex << value << std::dec;
     }
-    trace_ << '\n';
+    line << '\n';
+    trace_line(line.str());
+  }
+
+  // A place in the output for something that is computed later (the prediction, on its own
+  // thread): trace lines and messages written after hold() wait in memory until release(first),
+  // which writes first() and then them, in order. The output is then as if first() had been
+  // written at hold(). One hold at a time.
+  void hold()
+  {
+    if (held_) throw std::logic_error("Output::hold while held");
+    held_ = true;
+  }
+  template <typename F>
+  void release(F && first)
+  {
+    if (!held_) throw std::logic_error("Output::release without hold");
+    held_ = false;
+    first();
+    auto held = std::move(held_output_);
+    held_output_.clear();
+    for (auto & write_held : held) write_held();
   }
 
 private:
   Timeline timeline_;
   rosbag2_cpp::Writer writer_;
   std::ofstream trace_;
+  double write_ms_ = 0.0;
+  size_t writes_ = 0;
+  bool held_ = false;
+  std::vector<std::function<void()>> held_output_;
+
+  void trace_line(std::string line)
+  {
+    if (held_) {
+      held_output_.push_back([this, line = std::move(line)] { trace_ << line; });
+    } else {
+      trace_ << line;
+    }
+  }
 };
 
 Odometry to_odometry(const EgoState & ego, const builtin_interfaces::msg::Time & stamp)
@@ -785,8 +835,32 @@ int run(const Options & options)
             << " s, max sim " << max_sim_s << " s, objects: " << objects_source
             << std::endl;
 
+  timings.phase("inputs");
   // Where the threads of the process come from (nothing is spun; none should run callbacks).
   std::cout << "threads before SSv2: " << thread_names() << std::endl;
+
+  // The planner's engine and the vector map are made while SSv2 starts: the engine is TensorRT's (no
+  // lanelet, no ROS node), the map comes from a process of its own. What uses the map is built after
+  // SSv2, in the same order as before (they register lanelet ids in the process-wide counter).
+  autoware::ml_planner::MLPlannerCore core(planner_params, vehicle_info);
+  core.update_params(planner_params);
+  const auto model_path = (fs::path(planner_params.base_model_directory) / planner_params.onnx_model_filename).string();
+  auto engine_loaded = std::async(std::launch::async, [&core, &model_path] {
+    const auto metadata = autoware::ml_planner::utils::load_model_metadata(
+      autoware::ml_planner::utils::model_metadata_path(model_path));
+    const auto sha256 = autoware::ml_planner::utils::verify_model_sha256(metadata, model_path);
+    core.load_model();
+    return sha256;
+  });
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+  const auto map_config = lockstep_runner::read_map_loader_config(
+    options.config + "/map/lanelet2_map_loader.param.yaml", scenario_lanelet2_map(osc.string()));
+  auto map_made = std::async(std::launch::async, [&map_config, stamp = to_stamp(timeline.ros_time(0))] {
+    const auto begin = std::chrono::steady_clock::now();
+    auto bin = lockstep_runner::make_map_bin_in_child(map_config, stamp);
+    return std::make_pair(std::move(bin), std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count());
+  });
+#endif
 
   // --- The headless SSv2 ---
   lockstep_runner::declare_ego_parameters({options.vehicle_info, options.simulator_model});
@@ -838,14 +912,9 @@ int run(const Options & options)
   std::cout << "threads after SSv2: " << thread_names() << std::endl;
 
   // --- The planner ---
-  autoware::ml_planner::MLPlannerCore core(planner_params, vehicle_info);
-  core.update_params(planner_params);
   {
-    const auto model_path = (fs::path(planner_params.base_model_directory) / planner_params.onnx_model_filename).string();
-    const auto metadata = autoware::ml_planner::utils::load_model_metadata(
-      autoware::ml_planner::utils::model_metadata_path(model_path));
-    const auto sha256 = autoware::ml_planner::utils::verify_model_sha256(metadata, model_path);
-    core.load_model();
+    const auto sha256 = engine_loaded.get();
+    timings.phase("planner");
     // The line psim's launch.log has, which the leaderboard reads the model's identity from.
     std::cout << "Loaded model_path=" << model_path << " (sha256=" << sha256 << ")" << std::endl;
   }
@@ -853,13 +922,11 @@ int run(const Options & options)
   // lanelet id counter of this process has been used by SSv2's map). Every Autoware component gets a
   // map of its own from this bin, as each psim node deserializes the topic itself.
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
-  const auto map_begin = std::chrono::steady_clock::now();
-  const auto map_bin = lockstep_runner::make_map_bin_in_child(
-    lockstep_runner::read_map_loader_config(
-      options.config + "/map/lanelet2_map_loader.param.yaml", scenario_lanelet2_map(osc.string())),
-    to_stamp(timeline.ros_time(start_ns)));
-  std::cout << "vector map: as map_loader makes it, " << map_bin.data.size() << " bytes, "
-            << std::chrono::duration<double>(std::chrono::steady_clock::now() - map_begin).count() << " s" << std::endl;
+  const auto made_map = map_made.get();
+  const auto & map_bin = made_map.first;
+  std::cout << "vector map: as map_loader makes it, " << map_bin.data.size() << " bytes, " << made_map.second
+            << " s (made while SSv2 started)" << std::endl;
+  std::cout << "vector map bin fingerprint " << std::hex << fingerprint(map_bin) << std::dec << std::endl;
   core.set_map(lockstep_runner::map_from_bin(map_bin));
 #else
   const auto map_bin = lockstep_runner::make_headless_map_bin();
@@ -869,8 +936,47 @@ int run(const Options & options)
   // The node makes a random one; a fixed one keeps the output the same between runs.
   unique_identifier_msgs::msg::UUID generator_uuid{};
 
-  timings.phase("planner+map");
+  timings.phase("map");
   std::cout << "threads after the planner: " << thread_names() << std::endl;
+
+  // The selector and map_based_prediction take the longest to build (each deserializes the map and
+  // builds routing graphs): they are built on threads of their own while the modifier and the control
+  // side are built here. Each has its own node and its own map; the map's lanelet ids are registered
+  // already (set_map above), so the order they register them in does not matter.
+  const auto seconds_since = [](std::chrono::steady_clock::time_point begin) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+  };
+  auto route = std::make_shared<LaneletRoute>(read_route(options.route, to_stamp(timeline.ros_time(start_ns))));
+  {
+    const auto initial = ego.read();
+    route->start_pose = to_odometry(initial, route->header.stamp).pose.pose;
+  }
+  auto selector_built = std::async(std::launch::async, [&] {
+    const auto begin = std::chrono::steady_clock::now();
+    auto stage = std::make_unique<lockstep_runner::TrajectorySelectorStage>(
+      lockstep_runner::selector_param_files(options.config, options.vehicle_info), map_bin, *route,
+      timeline.ros_time(start_ns));
+    return std::make_pair(std::move(stage), seconds_since(begin));
+  });
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+  struct PredictionStage
+  {
+    rclcpp::Node::SharedPtr node;  // outlives the prediction (members are destroyed in reverse order)
+    std::unique_ptr<lockstep_runner::Prediction> prediction;
+    double seconds = 0.0;
+  };
+  auto prediction_built = std::async(std::launch::async, [&] {
+    const auto begin = std::chrono::steady_clock::now();
+    PredictionStage stage;
+    // Its own node (it declares the node's parameters) and its own map from the bin.
+    stage.node = lockstep_runner::make_node(
+      "map_based_prediction", {options.config + "/perception/object_recognition/prediction/map_based_prediction.param.yaml"},
+      timeline.ros_time(start_ns));
+    stage.prediction = std::make_unique<lockstep_runner::Prediction>(*stage.node, map_bin);
+    stage.seconds = seconds_since(begin);
+    return stage;
+  });
+#endif
 
   // --- The trajectory modifier ---
   lockstep_runner::TrajectoryModifierStage modifier(
@@ -943,11 +1049,11 @@ int run(const Options & options)
   timings.phase("gate+validator+mrm");
   std::cout << "threads after the control side: " << thread_names() << std::endl;
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
-  // --- map_based_prediction (its own node: it declares the node's parameters) ---
-  const auto prediction_node = lockstep_runner::make_node(
-    "map_based_prediction", {options.config + "/perception/object_recognition/prediction/map_based_prediction.param.yaml"},
-    timeline.ros_time(start_ns));
-  lockstep_runner::Prediction prediction(*prediction_node, map_bin);  // its own map from the bin
+  // --- map_based_prediction (built on its thread above) ---
+  const auto prediction_stage = prediction_built.get();
+  auto & prediction = *prediction_stage.prediction;
+  std::cout << "map_based_prediction: built in " << prediction_stage.seconds << " s (beside the modifier and the control side)"
+            << std::endl;
   const char * prediction_source = "map_based_prediction";
 #else
   const char * prediction_source = "none (empty PredictedObjects)";
@@ -955,22 +1061,27 @@ int run(const Options & options)
   timings.phase("prediction");
   std::cout << "predicted objects: " << prediction_source << "\nthreads after the prediction: " << thread_names() << std::endl;
   Output output(out / "scenario", options.trace, timeline);
-  auto route = std::make_shared<LaneletRoute>(read_route(options.route, to_stamp(timeline.ros_time(start_ns))));
-  {
-    const auto initial = ego.read();
-    route->start_pose = to_odometry(initial, route->header.stamp).pose.pose;
-  }
   output.write(*route, TOPIC_ROUTE, start_ns);
+  timings.phase("output");
 
-  // --- The trajectory selector (needs the route, which it gets once, transient local) ---
-  lockstep_runner::TrajectorySelectorStage selector(
-    lockstep_runner::selector_param_files(options.config, options.vehicle_info), map_bin, *route,
-    timeline.ros_time(start_ns));
-  std::cout << "trajectory selector: fallback period " << selector.fallback_period_ns() << " ns" << std::endl;
-  timings.phase("output+selector");
+  // --- The trajectory selector (needs the route, which it gets once, transient local; built on its thread above) ---
+  const auto selector_stage = selector_built.get();
+  auto & selector = *selector_stage.first;
+  std::cout << "trajectory selector: built in " << selector_stage.second << " s (beside the modifier and the control side), fallback period "
+            << selector.fallback_period_ns() << " ns" << std::endl;
+  timings.phase("selector");
   std::cout << "threads after the selector: " << thread_names() << std::endl;
 
   // --- State carried between ticks ---
+  // map_based_prediction runs on a thread of its own while the loop goes on: what it is given is
+  // fixed when it starts, and its result is needed only by the modifier and the selector (the
+  // planner does not read predicted objects). settle_prediction() waits for it before they run and
+  // before the next prediction (it is stateful, one call at a time). The output keeps its order
+  // (Output::hold).
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+  std::future<std::pair<autoware_perception_msgs::msg::PredictedObjects, double>> predicting;
+  Nanoseconds predicting_since = 0;
+#endif
   std::vector<std::shared_ptr<const Odometry>> pending_odometry;
   std::vector<std::shared_ptr<const TrackedObjects>> pending_objects;
   std::vector<std::shared_ptr<const TrafficLightGroupArray>> pending_signals;
@@ -1007,6 +1118,23 @@ int run(const Options & options)
     // The modifier and the selector poll the latest message only.
     planning_inputs.traffic_signals = shared;
   };
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+  const auto settle_prediction = [&] {
+    if (!predicting.valid()) return;
+    auto [predicted, work_ms] = timings.timed("prediction wait", [&] { return predicting.get(); });
+    auto & work = timings.parts["prediction"];
+    work.first += work_ms;
+    ++work.second;
+    const auto shared = std::make_shared<const autoware_perception_msgs::msg::PredictedObjects>(std::move(predicted));
+    output.release([&] {
+      output.trace_hash("R", predicting_since, {fingerprint(*shared)});
+      output.write(*shared, TOPIC_PREDICTED_OBJECTS, predicting_since);
+    });
+    planning_inputs.predicted_objects = shared;
+  };
+#else
+  const auto settle_prediction = [] {};
+#endif
   // The selector's fallback timer: due fallback_period after the last generative message, then every
   // period until the next one (rclcpp's timer reset in on_anchor_trajectories).
   std::optional<Nanoseconds> fallback_due;
@@ -1180,16 +1308,24 @@ int run(const Options & options)
         planning_inputs.tracked_objects = shared;
         // map_based_prediction runs on each tracked objects message, with the latest signals.
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
-        auto predicted = std::make_shared<autoware_perception_msgs::msg::PredictedObjects>(timings.timed("prediction", [&] {
-          return prediction.predict(*shared, planning_inputs.traffic_signals.get(), timeline.ros_time(t));
-        }));
+        settle_prediction();
+        output.hold();
+        predicting_since = t;
+        predicting = std::async(
+          std::launch::async,
+          [&prediction, objects = shared, signals = planning_inputs.traffic_signals, ros_time = timeline.ros_time(t)] {
+            const auto begin = std::chrono::steady_clock::now();
+            auto predicted = prediction.predict(*objects, signals.get(), ros_time);
+            return std::make_pair(
+              std::move(predicted), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
+          });
 #else
         auto predicted = std::make_shared<autoware_perception_msgs::msg::PredictedObjects>();
         predicted->header = shared->header;
-#endif
         output.trace_hash("R", t, {fingerprint(*predicted)});
         output.write(*predicted, TOPIC_PREDICTED_OBJECTS, t);
         planning_inputs.predicted_objects = predicted;
+#endif
       }
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
       // The reproducer's signals for this frame, after its objects (the sensor publishes them after the
@@ -1225,8 +1361,9 @@ int run(const Options & options)
       if (remap_unsupported_objects) {
         tracked = autoware::ml_planner::utils::remap_unsupported_objects_to_pedestrian(tracked);
       }
-      const auto buffer = core.update_buffer(
-        pending_odometry, tracked, pending_signals, pending_turn, pending_steering, route);
+      const auto buffer = timings.timed("planner update_buffer", [&] {
+        return core.update_buffer(pending_odometry, tracked, pending_signals, pending_turn, pending_steering, route);
+      });
       pending_odometry.clear();
       pending_objects.clear();
       pending_signals.clear();
@@ -1235,7 +1372,7 @@ int run(const Options & options)
       std::string skipped;
       if (!buffer) {
         skipped = "buffer: " + buffer.error();
-      } else if (auto input = core.create_input_data(buffer.value()); !input) {
+      } else if (auto input = timings.timed("planner input", [&] { return core.create_input_data(buffer.value()); }); !input) {
         skipped = "input: " + input.error();
       } else {
         auto input_map = std::move(input.value());
@@ -1250,15 +1387,16 @@ int run(const Options & options)
           std::cout << ", first traffic light on the route: group " << light.traffic_light_group_id << " with "
                     << light.elements.size() << " elements" << std::endl;
         }
-        autoware::ml_planner::preprocess::normalize_input_data(input_map);
-        if (!autoware::ml_planner::utils::check_input_map(input_map)) {
+        timings.timed("planner normalize", [&] { autoware::ml_planner::preprocess::normalize_input_data(input_map); });
+        if (!timings.timed("planner check", [&] { return autoware::ml_planner::utils::check_input_map(input_map); })) {
           skipped = "input contains invalid values";
-        } else if (const auto inference = core.run_inference(input_map); !inference) {
+        } else if (const auto inference = timings.timed("planner inference", [&] { return core.run_inference(input_map); }); !inference) {
           skipped = "inference: " + inference.error();
         } else {
           inference_ms.push_back(inference->inference_time_ms);
-          const auto result = core.create_planner_output(
-            *inference, frame_time, generator_uuid, core.current_steering_angle());
+          const auto result = timings.timed("planner output", [&] {
+            return core.create_planner_output(*inference, frame_time, generator_uuid, core.current_steering_angle());
+          });
           ++plans;
           if (result.raw_trajectory) {
             output.write(*result.raw_trajectory, TOPIC_RAW_TRAJECTORY, t);
@@ -1276,6 +1414,7 @@ int run(const Options & options)
           // modifier, whose output drives the selector (/planning/trajectory).
           if (!result.candidate_trajectories.candidate_trajectories.empty()) {
             output.write(result.candidate_trajectories, TOPIC_PLANNER_CANDIDATES, t);
+            settle_prediction();
             const auto modified = timings.timed("modifier", [&] {
               return modifier.process(result.candidate_trajectories, planning_inputs, timeline.ros_time(t));
             });
@@ -1339,6 +1478,7 @@ int run(const Options & options)
     // 3b. the selector's fallback timer: no generative message for a period
     if (fallback_due && t == *fallback_due) {
       ++fallbacks;
+      settle_prediction();
       handle_verdict(selector.on_fallback(planning_inputs, timeline.ros_time(t)), t);
       *fallback_due += selector.fallback_period_ns();
     }
@@ -1479,6 +1619,7 @@ int run(const Options & options)
       break;
     }
   }
+  settle_prediction();
 
   if (interpreter->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
     interpreter->deactivate();
@@ -1526,7 +1667,7 @@ int run(const Options & options)
             << "/" << percentile(planner_ms, 0.95) << ", control "
             << (control_ms.empty() ? 0.0 : std::accumulate(control_ms.begin(), control_ms.end(), 0.0) / control_ms.size())
             << "/" << percentile(control_ms, 0.95) << "\n"
-            << timings.report() << "\n"
+            << timings.report() << " mcap write " << output.write_timing() << "\n"
             << "threads " << thread_names() << std::endl;
   return exit_code;
 }
