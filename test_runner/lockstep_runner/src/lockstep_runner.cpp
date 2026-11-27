@@ -494,6 +494,10 @@ public:
   template <typename Message>
   void write(const Message & message, const char * topic, Nanoseconds scenario_t)
   {
+    if (held_) {
+      held_output_.push_back([this, message, topic, scenario_t] { write(message, topic, scenario_t); });
+      return;
+    }
     const auto begin = std::chrono::steady_clock::now();
     writer_.write(message, topic, rclcpp::Time(timeline_.ros_time(scenario_t), RCL_ROS_TIME));
     write_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
@@ -506,27 +510,53 @@ public:
   // One line of the trace: a tag, the scenario time, then the values.
   void trace(const char * tag, Nanoseconds scenario_t, std::initializer_list<double> values)
   {
-    trace_ << tag << ' ' << scenario_t;
+    std::ostringstream line;
+    line << tag << ' ' << scenario_t;
     char text[64];
     for (const double value : values) {
       std::snprintf(text, sizeof(text), " %a", value);
-      trace_ << text;
+      line << text;
     }
-    trace_ << '\n';
+    line << '\n';
+    trace_line(line.str());
   }
 
   void trace_text(const char * tag, Nanoseconds scenario_t, const std::string & text)
   {
-    trace_ << tag << ' ' << scenario_t << ' ' << text << '\n';
+    std::ostringstream line;
+    line << tag << ' ' << scenario_t << ' ' << text << '\n';
+    trace_line(line.str());
   }
 
   void trace_hash(const char * tag, Nanoseconds scenario_t, std::initializer_list<std::uint64_t> values)
   {
-    trace_ << tag << ' ' << scenario_t;
+    std::ostringstream line;
+    line << tag << ' ' << scenario_t;
     for (const auto value : values) {
-      trace_ << ' ' << std::hex << value << std::dec;
+      line << ' ' << std::hex << value << std::dec;
     }
-    trace_ << '\n';
+    line << '\n';
+    trace_line(line.str());
+  }
+
+  // A place in the output for something that is computed later (the prediction, on its own
+  // thread): trace lines and messages written after hold() wait in memory until release(first),
+  // which writes first() and then them, in order. The output is then as if first() had been
+  // written at hold(). One hold at a time.
+  void hold()
+  {
+    if (held_) throw std::logic_error("Output::hold while held");
+    held_ = true;
+  }
+  template <typename F>
+  void release(F && first)
+  {
+    if (!held_) throw std::logic_error("Output::release without hold");
+    held_ = false;
+    first();
+    auto held = std::move(held_output_);
+    held_output_.clear();
+    for (auto & write_held : held) write_held();
   }
 
 private:
@@ -535,6 +565,17 @@ private:
   std::ofstream trace_;
   double write_ms_ = 0.0;
   size_t writes_ = 0;
+  bool held_ = false;
+  std::vector<std::function<void()>> held_output_;
+
+  void trace_line(std::string line)
+  {
+    if (held_) {
+      held_output_.push_back([this, line = std::move(line)] { trace_ << line; });
+    } else {
+      trace_ << line;
+    }
+  }
 };
 
 Odometry to_odometry(const EgoState & ego, const builtin_interfaces::msg::Time & stamp)
@@ -968,6 +1009,15 @@ int run(const Options & options)
   std::cout << "threads after the selector: " << thread_names() << std::endl;
 
   // --- State carried between ticks ---
+  // map_based_prediction runs on a thread of its own while the loop goes on: what it is given is
+  // fixed when it starts, and its result is needed only by the modifier and the selector (the
+  // planner does not read predicted objects). settle_prediction() waits for it before they run and
+  // before the next prediction (it is stateful, one call at a time). The output keeps its order
+  // (Output::hold).
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+  std::future<std::pair<autoware_perception_msgs::msg::PredictedObjects, double>> predicting;
+  Nanoseconds predicting_since = 0;
+#endif
   std::vector<std::shared_ptr<const Odometry>> pending_odometry;
   std::vector<std::shared_ptr<const TrackedObjects>> pending_objects;
   std::vector<std::shared_ptr<const TrafficLightGroupArray>> pending_signals;
@@ -995,6 +1045,23 @@ int run(const Options & options)
   // The planning side after the planner: what the modifier and the selector poll, latest of each.
   lockstep_runner::PlanningInputs planning_inputs;
   planning_inputs.route = route;
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+  const auto settle_prediction = [&] {
+    if (!predicting.valid()) return;
+    auto [predicted, work_ms] = timings.timed("prediction wait", [&] { return predicting.get(); });
+    auto & work = timings.parts["prediction"];
+    work.first += work_ms;
+    ++work.second;
+    const auto shared = std::make_shared<const autoware_perception_msgs::msg::PredictedObjects>(std::move(predicted));
+    output.release([&] {
+      output.trace_hash("R", predicting_since, {fingerprint(*shared)});
+      output.write(*shared, TOPIC_PREDICTED_OBJECTS, predicting_since);
+    });
+    planning_inputs.predicted_objects = shared;
+  };
+#else
+  const auto settle_prediction = [] {};
+#endif
   // The selector's fallback timer: due fallback_period after the last generative message, then every
   // period until the next one (rclcpp's timer reset in on_anchor_trajectories).
   std::optional<Nanoseconds> fallback_due;
@@ -1157,16 +1224,24 @@ int run(const Options & options)
         planning_inputs.tracked_objects = shared;
         // map_based_prediction runs on each tracked objects message, with the latest signals.
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
-        auto predicted = std::make_shared<autoware_perception_msgs::msg::PredictedObjects>(timings.timed("prediction", [&] {
-          return prediction.predict(*shared, planning_inputs.traffic_signals.get(), timeline.ros_time(t));
-        }));
+        settle_prediction();
+        output.hold();
+        predicting_since = t;
+        predicting = std::async(
+          std::launch::async,
+          [&prediction, objects = shared, signals = planning_inputs.traffic_signals, ros_time = timeline.ros_time(t)] {
+            const auto begin = std::chrono::steady_clock::now();
+            auto predicted = prediction.predict(*objects, signals.get(), ros_time);
+            return std::make_pair(
+              std::move(predicted), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
+          });
 #else
         auto predicted = std::make_shared<autoware_perception_msgs::msg::PredictedObjects>();
         predicted->header = shared->header;
-#endif
         output.trace_hash("R", t, {fingerprint(*predicted)});
         output.write(*predicted, TOPIC_PREDICTED_OBJECTS, t);
         planning_inputs.predicted_objects = predicted;
+#endif
       }
     }
 
@@ -1248,6 +1323,7 @@ int run(const Options & options)
           // modifier, whose output drives the selector (/planning/trajectory).
           if (!result.candidate_trajectories.candidate_trajectories.empty()) {
             output.write(result.candidate_trajectories, TOPIC_PLANNER_CANDIDATES, t);
+            settle_prediction();
             const auto modified = timings.timed("modifier", [&] {
               return modifier.process(result.candidate_trajectories, planning_inputs, timeline.ros_time(t));
             });
@@ -1311,6 +1387,7 @@ int run(const Options & options)
     // 3b. the selector's fallback timer: no generative message for a period
     if (fallback_due && t == *fallback_due) {
       ++fallbacks;
+      settle_prediction();
       handle_verdict(selector.on_fallback(planning_inputs, timeline.ros_time(t)), t);
       *fallback_due += selector.fallback_period_ns();
     }
@@ -1451,6 +1528,7 @@ int run(const Options & options)
       break;
     }
   }
+  settle_prediction();
 
   if (interpreter->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
     interpreter->deactivate();
