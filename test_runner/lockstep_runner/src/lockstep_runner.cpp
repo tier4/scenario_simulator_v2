@@ -118,6 +118,7 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <future>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -767,6 +768,29 @@ int run(const Options & options)
   // Where the threads of the process come from (nothing is spun; none should run callbacks).
   std::cout << "threads before SSv2: " << thread_names() << std::endl;
 
+  // The planner's engine and the vector map are made while SSv2 starts: the engine is TensorRT's (no
+  // lanelet, no ROS node), the map comes from a process of its own. What uses the map is built after
+  // SSv2, in the same order as before (they register lanelet ids in the process-wide counter).
+  autoware::ml_planner::MLPlannerCore core(planner_params, vehicle_info);
+  core.update_params(planner_params);
+  const auto model_path = (fs::path(planner_params.base_model_directory) / planner_params.onnx_model_filename).string();
+  auto engine_loaded = std::async(std::launch::async, [&core, &model_path] {
+    const auto metadata = autoware::ml_planner::utils::load_model_metadata(
+      autoware::ml_planner::utils::model_metadata_path(model_path));
+    const auto sha256 = autoware::ml_planner::utils::verify_model_sha256(metadata, model_path);
+    core.load_model();
+    return sha256;
+  });
+#ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
+  const auto map_config = lockstep_runner::read_map_loader_config(
+    options.config + "/map/lanelet2_map_loader.param.yaml", scenario_lanelet2_map(osc.string()));
+  auto map_made = std::async(std::launch::async, [&map_config, stamp = to_stamp(timeline.ros_time(0))] {
+    const auto begin = std::chrono::steady_clock::now();
+    auto bin = lockstep_runner::make_map_bin_in_child(map_config, stamp);
+    return std::make_pair(std::move(bin), std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count());
+  });
+#endif
+
   // --- The headless SSv2 ---
   lockstep_runner::declare_ego_parameters({options.vehicle_info, options.simulator_model});
   rclcpp::NodeOptions interpreter_options;
@@ -817,14 +841,8 @@ int run(const Options & options)
   std::cout << "threads after SSv2: " << thread_names() << std::endl;
 
   // --- The planner ---
-  autoware::ml_planner::MLPlannerCore core(planner_params, vehicle_info);
-  core.update_params(planner_params);
   {
-    const auto model_path = (fs::path(planner_params.base_model_directory) / planner_params.onnx_model_filename).string();
-    const auto metadata = autoware::ml_planner::utils::load_model_metadata(
-      autoware::ml_planner::utils::model_metadata_path(model_path));
-    const auto sha256 = autoware::ml_planner::utils::verify_model_sha256(metadata, model_path);
-    core.load_model();
+    const auto sha256 = engine_loaded.get();
     timings.phase("planner");
     // The line psim's launch.log has, which the leaderboard reads the model's identity from.
     std::cout << "Loaded model_path=" << model_path << " (sha256=" << sha256 << ")" << std::endl;
@@ -833,13 +851,10 @@ int run(const Options & options)
   // lanelet id counter of this process has been used by SSv2's map). Every Autoware component gets a
   // map of its own from this bin, as each psim node deserializes the topic itself.
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
-  const auto map_begin = std::chrono::steady_clock::now();
-  const auto map_bin = lockstep_runner::make_map_bin_in_child(
-    lockstep_runner::read_map_loader_config(
-      options.config + "/map/lanelet2_map_loader.param.yaml", scenario_lanelet2_map(osc.string())),
-    to_stamp(timeline.ros_time(start_ns)));
-  std::cout << "vector map: as map_loader makes it, " << map_bin.data.size() << " bytes, "
-            << std::chrono::duration<double>(std::chrono::steady_clock::now() - map_begin).count() << " s" << std::endl;
+  const auto made_map = map_made.get();
+  const auto & map_bin = made_map.first;
+  std::cout << "vector map: as map_loader makes it, " << map_bin.data.size() << " bytes, " << made_map.second
+            << " s (made while SSv2 started)" << std::endl;
   std::cout << "vector map bin fingerprint " << std::hex << fingerprint(map_bin) << std::dec << std::endl;
   core.set_map(lockstep_runner::map_from_bin(map_bin));
 #else
