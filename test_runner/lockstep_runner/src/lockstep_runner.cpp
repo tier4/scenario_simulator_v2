@@ -493,8 +493,14 @@ public:
   template <typename Message>
   void write(const Message & message, const char * topic, Nanoseconds scenario_t)
   {
+    const auto begin = std::chrono::steady_clock::now();
     writer_.write(message, topic, rclcpp::Time(timeline_.ros_time(scenario_t), RCL_ROS_TIME));
+    write_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+    ++writes_;
   }
+
+  // Wall time spent in write (serialization and the mcap writer), for the timing report.
+  std::string write_timing() const { return std::to_string(write_ms_) + "/" + std::to_string(writes_); }
 
   // One line of the trace: a tag, the scenario time, then the values.
   void trace(const char * tag, Nanoseconds scenario_t, std::initializer_list<double> values)
@@ -526,6 +532,8 @@ private:
   Timeline timeline_;
   rosbag2_cpp::Writer writer_;
   std::ofstream trace_;
+  double write_ms_ = 0.0;
+  size_t writes_ = 0;
 };
 
 Odometry to_odometry(const EgoState & ego, const builtin_interfaces::msg::Time & stamp)
@@ -755,6 +763,7 @@ int run(const Options & options)
             << " s, max sim " << max_sim_s << " s, objects: " << objects_source
             << std::endl;
 
+  timings.phase("inputs");
   // Where the threads of the process come from (nothing is spun; none should run callbacks).
   std::cout << "threads before SSv2: " << thread_names() << std::endl;
 
@@ -816,6 +825,7 @@ int run(const Options & options)
       autoware::ml_planner::utils::model_metadata_path(model_path));
     const auto sha256 = autoware::ml_planner::utils::verify_model_sha256(metadata, model_path);
     core.load_model();
+    timings.phase("planner");
     // The line psim's launch.log has, which the leaderboard reads the model's identity from.
     std::cout << "Loaded model_path=" << model_path << " (sha256=" << sha256 << ")" << std::endl;
   }
@@ -830,6 +840,7 @@ int run(const Options & options)
     to_stamp(timeline.ros_time(start_ns)));
   std::cout << "vector map: as map_loader makes it, " << map_bin.data.size() << " bytes, "
             << std::chrono::duration<double>(std::chrono::steady_clock::now() - map_begin).count() << " s" << std::endl;
+  std::cout << "vector map bin fingerprint " << std::hex << fingerprint(map_bin) << std::dec << std::endl;
   core.set_map(lockstep_runner::map_from_bin(map_bin));
 #else
   const auto map_bin = lockstep_runner::make_headless_map_bin();
@@ -839,7 +850,7 @@ int run(const Options & options)
   // The node makes a random one; a fixed one keeps the output the same between runs.
   unique_identifier_msgs::msg::UUID generator_uuid{};
 
-  timings.phase("planner+map");
+  timings.phase("map");
   std::cout << "threads after the planner: " << thread_names() << std::endl;
 
   // --- The trajectory modifier ---
@@ -931,13 +942,14 @@ int run(const Options & options)
     route->start_pose = to_odometry(initial, route->header.stamp).pose.pose;
   }
   output.write(*route, TOPIC_ROUTE, start_ns);
+  timings.phase("output");
 
   // --- The trajectory selector (needs the route, which it gets once, transient local) ---
   lockstep_runner::TrajectorySelectorStage selector(
     lockstep_runner::selector_param_files(options.config, options.vehicle_info), map_bin, *route,
     timeline.ros_time(start_ns));
   std::cout << "trajectory selector: fallback period " << selector.fallback_period_ns() << " ns" << std::endl;
-  timings.phase("output+selector");
+  timings.phase("selector");
   std::cout << "threads after the selector: " << thread_names() << std::endl;
 
   // --- State carried between ticks ---
@@ -1168,8 +1180,9 @@ int run(const Options & options)
       if (remap_unsupported_objects) {
         tracked = autoware::ml_planner::utils::remap_unsupported_objects_to_pedestrian(tracked);
       }
-      const auto buffer = core.update_buffer(
-        pending_odometry, tracked, pending_signals, pending_turn, pending_steering, route);
+      const auto buffer = timings.timed("planner update_buffer", [&] {
+        return core.update_buffer(pending_odometry, tracked, pending_signals, pending_turn, pending_steering, route);
+      });
       pending_odometry.clear();
       pending_objects.clear();
       pending_signals.clear();
@@ -1178,7 +1191,7 @@ int run(const Options & options)
       std::string skipped;
       if (!buffer) {
         skipped = "buffer: " + buffer.error();
-      } else if (auto input = core.create_input_data(buffer.value()); !input) {
+      } else if (auto input = timings.timed("planner input", [&] { return core.create_input_data(buffer.value()); }); !input) {
         skipped = "input: " + input.error();
       } else {
         auto input_map = std::move(input.value());
@@ -1193,15 +1206,16 @@ int run(const Options & options)
           std::cout << ", first traffic light on the route: group " << light.traffic_light_group_id << " with "
                     << light.elements.size() << " elements" << std::endl;
         }
-        autoware::ml_planner::preprocess::normalize_input_data(input_map);
-        if (!autoware::ml_planner::utils::check_input_map(input_map)) {
+        timings.timed("planner normalize", [&] { autoware::ml_planner::preprocess::normalize_input_data(input_map); });
+        if (!timings.timed("planner check", [&] { return autoware::ml_planner::utils::check_input_map(input_map); })) {
           skipped = "input contains invalid values";
-        } else if (const auto inference = core.run_inference(input_map); !inference) {
+        } else if (const auto inference = timings.timed("planner inference", [&] { return core.run_inference(input_map); }); !inference) {
           skipped = "inference: " + inference.error();
         } else {
           inference_ms.push_back(inference->inference_time_ms);
-          const auto result = core.create_planner_output(
-            *inference, frame_time, generator_uuid, core.current_steering_angle());
+          const auto result = timings.timed("planner output", [&] {
+            return core.create_planner_output(*inference, frame_time, generator_uuid, core.current_steering_angle());
+          });
           ++plans;
           if (result.raw_trajectory) {
             output.write(*result.raw_trajectory, TOPIC_RAW_TRAJECTORY, t);
@@ -1469,7 +1483,7 @@ int run(const Options & options)
             << "/" << percentile(planner_ms, 0.95) << ", control "
             << (control_ms.empty() ? 0.0 : std::accumulate(control_ms.begin(), control_ms.end(), 0.0) / control_ms.size())
             << "/" << percentile(control_ms, 0.95) << "\n"
-            << timings.report() << "\n"
+            << timings.report() << " mcap write " << output.write_timing() << "\n"
             << "threads " << thread_names() << std::endl;
   return exit_code;
 }
