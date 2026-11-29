@@ -199,7 +199,8 @@ auto EgoEntitySimulation::setAutowareStatus() -> void
 
 void EgoEntitySimulation::requestSpeedChange(double value)
 {
-  Eigen::VectorXd v(vehicle_model_ptr_->getDimX());
+  // Start at zero, so anything the branches below do not set is zero and not garbage.
+  Eigen::VectorXd v = Eigen::VectorXd::Zero(vehicle_model_ptr_->getDimX());
 
   switch (vehicle_model_type_) {
     case VehicleModelType::DELAY_STEER_ACC:
@@ -267,7 +268,9 @@ auto EgoEntitySimulation::overwrite(
       return convertQuaternionToEulerAngle(relative_orientation).z;
     }();
 
-    switch (auto state = Eigen::VectorXd(vehicle_model_ptr_->getDimX()); vehicle_model_type_) {
+    // Start at zero, so anything the branches below do not set is zero and not garbage.
+    switch (Eigen::VectorXd state = Eigen::VectorXd::Zero(vehicle_model_ptr_->getDimX());
+            vehicle_model_type_) {
       case VehicleModelType::DELAY_STEER_ACC:
       case VehicleModelType::DELAY_STEER_ACC_GEARED:
       case VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD:
