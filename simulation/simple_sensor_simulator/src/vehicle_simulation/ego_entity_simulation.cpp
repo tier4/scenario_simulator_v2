@@ -149,6 +149,7 @@ auto toString(const VehicleModelType datum) -> std::string
     BOILERPLATE(DELAY_STEER_ACC_GEARED);
     BOILERPLATE(DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER);
     BOILERPLATE(DELAY_STEER_ACC_GEARED_WO_FALL_GUARD);
+    BOILERPLATE(DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE);
     BOILERPLATE(DELAY_STEER_MAP_ACC_GEARED);
     BOILERPLATE(DELAY_STEER_VEL);
     BOILERPLATE(EXTERNAL);
@@ -175,6 +176,8 @@ auto EgoEntitySimulation::getVehicleModelType() -> VehicleModelType
      VehicleModelType::DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER},
     {"DELAY_STEER_ACC_GEARED_WO_FALL_GUARD",
      VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD},
+    {"DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE",
+     VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE},
     {"DELAY_STEER_MAP_ACC_GEARED", VehicleModelType::DELAY_STEER_MAP_ACC_GEARED},
     {"DELAY_STEER_VEL", VehicleModelType::DELAY_STEER_VEL},
     {"EXTERNAL", VehicleModelType::EXTERNAL},
@@ -206,6 +209,9 @@ auto EgoEntitySimulation::makeSimulationModel(
   const auto k_us                       = common::getParameter("k_us",                       0.0);
   const auto debug_acc_scaling_factor   = common::getRequiredParameter<double     >("debug_acc_scaling_factor"   );
   const auto debug_steer_scaling_factor = common::getRequiredParameter<double     >("debug_steer_scaling_factor" );
+  const auto brake_time_constant        = common::getParameter("brake_time_constant",        acc_time_constant);
+  const auto brake_time_delay           = common::getParameter("brake_time_delay",           acc_time_delay);
+  const auto debug_brake_scaling_factor = common::getParameter("debug_brake_scaling_factor", debug_acc_scaling_factor);
   const auto steer_bias                 = common::getRequiredParameter<double     >("steer_bias"                 );
   const auto steer_dead_band            = common::getRequiredParameter<double     >("steer_dead_band"            );
   const auto steer_lim                  = common::getParameter("steer_lim",                 parameters.axles.front_axle.max_steering);
@@ -264,6 +270,14 @@ auto EgoEntitySimulation::makeSimulationModel(
         common::getParameter<double>(ns + "xy_heading_rate_coeff", 0.0),
         common::getParameter<bool>(ns + "use_rk4", false));
     }
+
+    case VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE:
+      return std::make_shared<autoware::simulator::simple_planning_simulator::
+                                SimModelDelaySteerAccGearedWoFallGuardSeparateBrake>(
+        vel_lim, steer_lim, vel_rate_lim, steer_rate_lim, wheel_base, step_time, acc_time_delay,
+        acc_time_constant, steer_time_delay, steer_time_constant, steer_dead_band, steer_bias,
+        debug_acc_scaling_factor, debug_steer_scaling_factor, k_us, brake_time_delay,
+        brake_time_constant, debug_brake_scaling_factor);
 
     case VehicleModelType::DELAY_STEER_MAP_ACC_GEARED:
       if (!std::filesystem::exists(acceleration_map_path)) {
@@ -335,6 +349,10 @@ void EgoEntitySimulation::requestSpeedChange(double value)
     case VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD:
     case VehicleModelType::DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER:
       v << 0, 0, 0, value, 0, 0, 0;
+      break;
+
+    case VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE:
+      v << 0, 0, 0, value, 0, 0, 0, 0;
       break;
 
     case VehicleModelType::IDEAL_STEER_ACC:
@@ -410,10 +428,20 @@ auto EgoEntitySimulation::overwrite(
             vehicle_model_type_) {
       case VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD:
       case VehicleModelType::DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER:
-        // state: [X, Y, YAW, VX, STEER, ACCX, PEDAL_ACCX]; seed the pedal acceleration
-        // state with the measured acceleration so the post-replay integration continues
-        // from the observed motion.
-        state(6) = status.action_status.accel.linear.x;
+      case VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE:
+        // Seed the pedal acceleration state(s) with the measured acceleration so the
+        // post-replay integration continues from the observed motion.
+        if (
+          vehicle_model_type_ ==
+          VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE) {
+          // state: [X, Y, YAW, VX, STEER, ACCX, ACCEL_ACCX, BRAKE_ACCX]; split it into the accel
+          // (>= 0) and brake (<= 0) channels in the same way as the model splits the pedal command.
+          state(6) = std::max(status.action_status.accel.linear.x, 0.0);
+          state(7) = std::min(status.action_status.accel.linear.x, 0.0);
+        } else {
+          // state: [X, Y, YAW, VX, STEER, ACCX, PEDAL_ACCX]
+          state(6) = status.action_status.accel.linear.x;
+        }
         [[fallthrough]];
 
       case VehicleModelType::DELAY_STEER_ACC:
@@ -574,6 +602,7 @@ void EgoEntitySimulation::update(
           break;
 
         case VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD:
+        case VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE:
         case VehicleModelType::DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER:
           input(0) = acceleration;
           input(1) = autoware->getGearCommand().command;
