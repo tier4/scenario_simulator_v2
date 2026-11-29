@@ -337,7 +337,8 @@ auto EgoEntitySimulation::setAutowareStatus() -> void
 
 void EgoEntitySimulation::requestSpeedChange(double value)
 {
-  Eigen::VectorXd v(vehicle_model_ptr_->getDimX());
+  // Start at zero, so anything the branches below do not set is zero and not garbage.
+  Eigen::VectorXd v = Eigen::VectorXd::Zero(vehicle_model_ptr_->getDimX());
 
   switch (vehicle_model_type_) {
     case VehicleModelType::DELAY_STEER_ACC:
