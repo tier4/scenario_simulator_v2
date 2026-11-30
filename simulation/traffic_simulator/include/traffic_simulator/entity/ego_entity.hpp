@@ -16,9 +16,8 @@
 #define TRAFFIC_SIMULATOR__ENTITY__EGO_ENTITY_HPP_
 
 #include <algorithm>
-#include <concealer/field_operator_application.hpp>
+#include <concealer/field_operator_application_engine.hpp>
 #include <filesystem>
-#include <get_parameter/get_parameter.hpp>
 #include <memory>
 #include <optional>
 #include <string>
@@ -31,7 +30,7 @@ namespace traffic_simulator
 {
 namespace entity
 {
-class EgoEntity : public VehicleEntity, private concealer::FieldOperatorApplication
+class EgoEntity : public VehicleEntity, private concealer::FieldOperatorApplicationEngine
 {
   bool is_controlled_by_simulator_{false};
   std::optional<double> target_speed_;

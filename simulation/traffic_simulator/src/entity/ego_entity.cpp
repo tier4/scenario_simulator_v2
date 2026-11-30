@@ -13,8 +13,6 @@
 // limitations under the License.
 
 #include <boost/lexical_cast.hpp>
-#include <concealer/field_operator_application.hpp>
-#include <concealer/launch.hpp>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -39,47 +37,8 @@ EgoEntity::EgoEntity(
   const traffic_simulator_msgs::msg::VehicleParameters & parameters,
   const Configuration & configuration,
   const rclcpp::node_interfaces::NodeParametersInterface::SharedPtr & node_parameters)
-: VehicleEntity(name, entity_status, parameters), FieldOperatorApplication([&]() {
-    if (const auto architecture_type = common::getParameter<std::string>(
-          node_parameters, "architecture_type", "awf/universe/20240605");
-        architecture_type.find("awf/universe") != std::string::npos) {
-      auto parameters =
-        common::getParameter<std::vector<std::string>>(node_parameters, "autoware.", {});
-      std::string vehicle_id;
-
-      try {
-        vehicle_id = common::getParameter<std::string>(node_parameters, "vehicle_id");
-      } catch (...) {
-        vehicle_id = std::to_string(common::getParameter<int>(node_parameters, "vehicle_id"));
-      }
-      if (vehicle_id != "default" && !vehicle_id.empty()) {
-        parameters.push_back("vehicle_id:=" + vehicle_id);
-      }
-      // clang-format off
-      parameters.push_back("map_path:=" + configuration.map_path.string());
-      parameters.push_back("lanelet2_map_file:=" + configuration.getLanelet2MapFile());
-      parameters.push_back("pointcloud_map_file:=" + configuration.getPointCloudMapFile());
-      parameters.push_back("sensor_model:=" + common::getParameter<std::string>(node_parameters, "sensor_model"));
-      parameters.push_back("vehicle_model:=" + common::getParameter<std::string>(node_parameters, "vehicle_model"));
-      parameters.push_back("rviz_config:=" + common::getParameter<std::string>(node_parameters, "rviz_config"));
-      parameters.push_back("scenario_simulation:=true");
-      parameters.push_back("use_foa:=false");
-      parameters.push_back("perception/enable_traffic_light:=" + std::string(architecture_type >= "awf/universe/20230906" ? "true" : "false"));
-      parameters.push_back("use_sim_time:=" + std::string(common::getParameter<bool>(node_parameters, "use_sim_time", false) ? "true" : "false"));
-      parameters.push_back("localization_sim_mode:=" + std::string(common::getParameter<bool>(node_parameters, "simulate_localization") ? "api" : "pose_twist_estimator"));
-      // clang-format on
-
-      return common::getParameter<bool>(node_parameters, "launch_autoware", true)
-               ? concealer::ros2_launch(
-                   common::getParameter<std::string>(node_parameters, "autoware_launch_package"),
-                   common::getParameter<std::string>(node_parameters, "autoware_launch_file"),
-                   parameters)
-               : 0;
-    } else {
-      throw common::SemanticError(
-        "Unexpected architecture_type ", std::quoted(architecture_type), " was given.");
-    }
-  }())
+: VehicleEntity(name, entity_status, parameters),
+  FieldOperatorApplicationEngine(configuration, node_parameters)
 {
 }
 
