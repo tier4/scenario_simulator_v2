@@ -84,6 +84,8 @@
 #include <autoware/trajectory_follower_base/lateral_controller_base.hpp>
 #include <autoware/trajectory_follower_base/longitudinal_controller_base.hpp>
 #include <diagnostic_updater/diagnostic_updater.hpp>
+
+#include "lockstep_runner/ros_compat.hpp"
 #include <get_parameter/get_parameter.hpp>
 #include <lifecycle_msgs/msg/state.hpp>
 #include <lockstep_runner/seams.hpp>
@@ -441,12 +443,12 @@ public:
     // Declared by the trajectory follower node before it builds the controllers, which read them.
     node_->declare_parameter<double>("ctrl_period");
     node_->declare_parameter<std::string>("trajectory_reference_mode", "spatial");
-    const auto diagnostics = std::make_shared<diagnostic_updater::Updater>(node_.get());
+    const auto diagnostics = lockstep_runner::compat::make_updater(*node_);
     lateral_ = std::make_shared<control::mpc_lateral_controller::MpcLateralController>(
-      *node_, diagnostics);
+      lockstep_runner::compat::for_control(*node_), diagnostics);
     longitudinal_ =
       std::make_shared<control::pid_longitudinal_controller::PidLongitudinalController>(
-        *node_, diagnostics);
+        lockstep_runner::compat::for_control(*node_), diagnostics);
   }
 
   std::optional<Control> run(Nanoseconds now_ns, const control::trajectory_follower::InputData & input)

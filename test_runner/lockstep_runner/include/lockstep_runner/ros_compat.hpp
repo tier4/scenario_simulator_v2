@@ -1,0 +1,128 @@
+// Copyright 2026 TIER IV, Inc.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Nodes for the Autoware components the runner calls as functions (map_based_prediction's predictors,
+// the MPC and PID controllers, control_validator), whichever API the underlay has.
+//
+// A later Autoware takes autoware::agnocast_wrapper::Node where an earlier one takes rclcpp::Node (and the
+// wrapper's own diagnostic Updater). In a build without Agnocast the wrapper owns an rclcpp::Node, which it
+// makes itself, so it cannot be put around a node made here. make_node therefore makes the wrapper and
+// hands out its rclcpp::Node, aliasing the wrapper's lifetime: everything that takes an rclcpp::Node (the
+// parameters, the clock the runner overrides, the intra-process tap, the publishers) is the same node as
+// before, and wrapper_of() gives the wrapper of such a node to the components that want it.
+// Which API the underlay has is read from its headers by CMakeLists.txt (LR_*_WRAPPER_NODE); nothing here
+// knows a workspace's name, and with neither definition this file is rclcpp::Node as it always was.
+
+#ifndef LOCKSTEP_RUNNER__ROS_COMPAT_HPP_
+#define LOCKSTEP_RUNNER__ROS_COMPAT_HPP_
+
+#include <rclcpp/rclcpp.hpp>
+
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+
+#if defined(LR_MBP_WRAPPER_NODE) || defined(LR_CTRL_WRAPPER_NODE) || defined(LR_CV_WRAPPER_NODE)
+#define LR_ANY_WRAPPER_NODE 1
+#include <autoware/agnocast_wrapper/diagnostic_updater.hpp>
+#include <autoware/agnocast_wrapper/node.hpp>
+#else
+#include <diagnostic_updater/diagnostic_updater.hpp>
+#endif
+
+namespace lockstep_runner::compat
+{
+#ifdef LR_ANY_WRAPPER_NODE
+using WrapperNode = autoware::agnocast_wrapper::Node;
+using WrapperUpdater = autoware::agnocast_wrapper::diagnostic_updater::Updater;
+
+namespace detail
+{
+struct Registry
+{
+  std::mutex mutex;
+  std::unordered_map<const rclcpp::Node *, std::weak_ptr<WrapperNode>> wrappers;
+};
+
+inline Registry & registry()
+{
+  static Registry r;
+  return r;
+}
+}  // namespace detail
+
+// The rclcpp::Node of a new wrapper node; the wrapper lives as long as the returned pointer (or a copy).
+inline rclcpp::Node::SharedPtr make_node(const std::string & name, const rclcpp::NodeOptions & options)
+{
+  auto wrapper = std::make_shared<WrapperNode>(name, options);
+  const std::shared_ptr<rclcpp::Node> inner = wrapper->get_rclcpp_node();
+  rclcpp::Node::SharedPtr node(wrapper, inner.get());
+  auto & r = detail::registry();
+  const std::lock_guard<std::mutex> lock(r.mutex);
+  r.wrappers[inner.get()] = wrapper;
+  return node;
+}
+
+// The wrapper of a node made by make_node (std::logic_error for any other node).
+inline WrapperNode & wrapper_of(rclcpp::Node & node)
+{
+  auto & r = detail::registry();
+  const std::lock_guard<std::mutex> lock(r.mutex);
+  const auto it = r.wrappers.find(&node);
+  const auto wrapper = it == r.wrappers.end() ? nullptr : it->second.lock();
+  if (!wrapper) {
+    throw std::logic_error(std::string("node ") + node.get_name() + " was not made by lockstep_runner::compat::make_node");
+  }
+  return *wrapper;
+}
+#else
+inline rclcpp::Node::SharedPtr make_node(const std::string & name, const rclcpp::NodeOptions & options)
+{
+  return std::make_shared<rclcpp::Node>(name, options);
+}
+#endif
+
+// What the component's constructor takes in its place of an rclcpp::Node.
+#ifdef LR_MBP_WRAPPER_NODE
+inline WrapperNode & for_prediction(rclcpp::Node & node) { return wrapper_of(node); }
+inline WrapperNode * for_prediction(rclcpp::Node * node) { return &wrapper_of(*node); }
+#else
+inline rclcpp::Node & for_prediction(rclcpp::Node & node) { return node; }
+inline rclcpp::Node * for_prediction(rclcpp::Node * node) { return node; }
+#endif
+
+#ifdef LR_CTRL_WRAPPER_NODE
+inline WrapperNode & for_control(rclcpp::Node & node) { return wrapper_of(node); }
+inline std::shared_ptr<WrapperUpdater> make_updater(rclcpp::Node & node)
+{
+  return std::make_shared<WrapperUpdater>(&wrapper_of(node));
+}
+#else
+inline rclcpp::Node & for_control(rclcpp::Node & node) { return node; }
+inline std::shared_ptr<::diagnostic_updater::Updater> make_updater(rclcpp::Node & node)
+{
+  return std::make_shared<::diagnostic_updater::Updater>(&node);
+}
+#endif
+
+#ifdef LR_CV_WRAPPER_NODE
+inline WrapperNode & for_control_validator(rclcpp::Node & node) { return wrapper_of(node); }
+#else
+inline rclcpp::Node & for_control_validator(rclcpp::Node & node) { return node; }
+#endif
+}  // namespace lockstep_runner::compat
+
+#endif  // LOCKSTEP_RUNNER__ROS_COMPAT_HPP_

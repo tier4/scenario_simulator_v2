@@ -37,6 +37,8 @@
 #include <autoware_utils_debug/time_keeper.hpp>
 #include <class_loader/class_loader.hpp>
 #include <diagnostic_updater/diagnostic_updater.hpp>
+
+#include "lockstep_runner/ros_compat.hpp"
 #include <lifecycle_msgs/msg/state.hpp>
 #include <openscenario_interpreter/headless_bridge.hpp>
 #include <openscenario_interpreter/openscenario_interpreter.hpp>
@@ -245,14 +247,14 @@ int main(int argc, char ** argv)
       now_ns);
     node->declare_parameter<double>("ctrl_period");
     node->declare_parameter<std::string>("trajectory_reference_mode", "spatial");
-    const auto diagnostics = std::make_shared<diagnostic_updater::Updater>(node.get());
+    const auto diagnostics = lockstep_runner::compat::make_updater(*node);
     std::shared_ptr<autoware::motion::control::trajectory_follower::LateralControllerBase> lateral =
       std::make_shared<autoware::motion::control::mpc_lateral_controller::MpcLateralController>(
-        *node, diagnostics);
+        lockstep_runner::compat::for_control(*node), diagnostics);
     std::shared_ptr<autoware::motion::control::trajectory_follower::LongitudinalControllerBase>
       longitudinal = std::make_shared<
         autoware::motion::control::pid_longitudinal_controller::PidLongitudinalController>(
-        *node, diagnostics);
+        lockstep_runner::compat::for_control(*node), diagnostics);
     return std::string("MPC and PID constructed, vehicle_model_type=") +
            node->get_parameter("vehicle_model_type").as_string();
   });

@@ -16,23 +16,42 @@
 // (universe dce04b89): src/map_based_prediction_node.cpp (MapBasedPredictionNode's constructor) and
 // lib/map_based_prediction_node/callbacks.cpp (ObjectsCallback::objectsCallback). Keep them in step
 // with it; lockstep_runner_prediction_check compares this against the node (parameters and output).
+//
+// The same file builds against an underlay whose map_based_prediction differs (CMakeLists.txt reads
+// which, as the LR_MBP_* definitions): one without the priority predictor, the path cut and the label
+// remap declares and calls what its own node does (universe e2b59f1 is one: its predictors take
+// agnocast_wrapper::Node, it has behavior_model.object_deceleration.* and
+// lane_change_path_suppression.* instead, and its crosswalk predictor takes no debug markers).
 
 #include "lockstep_runner/prediction.hpp"
+#include "lockstep_runner/ros_compat.hpp"
+#ifdef LR_MBP_PRIORITY
 #include "lockstep_runner/signal_stop_predictor.hpp"
+#endif
 
 #include <autoware/map_based_prediction/map_based_prediction_node/callbacks.hpp>
 #include <autoware/map_based_prediction/params.hpp>
+#ifdef LR_MBP_PATH_CUT
 #include <autoware/map_based_prediction/path_cut/path_cut_utils.hpp>
+#endif
 #include <autoware/map_based_prediction/utils.hpp>
 #include <autoware/object_recognition_utils/object_recognition_utils.hpp>
 #include <rcl/time.h>
+#include <rcl_interfaces/msg/floating_point_range.hpp>
+#include <rcl_interfaces/msg/parameter_descriptor.hpp>
 
+#include <cmath>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
+
+#if defined(LR_MBP_PRIORITY) && !defined(LR_MBP_PATH_CUT)
+#error "the runner's priority predictor copy needs the path cut (signal_stop_predictor.hpp includes it)"
+#endif
 
 namespace lockstep_runner
 {
@@ -44,13 +63,82 @@ using autoware_perception_msgs::msg::TrackedObject;
 using autoware_perception_msgs::msg::TrackedObjects;
 using autoware_perception_msgs::msg::TrafficLightGroupArray;
 
+#ifdef LR_MBP_OBJECT_DECEL
+namespace
+{
+// Every class defined in ObjectClassification, as the node names them.
+const std::vector<std::pair<ObjectClassification::_label_type, std::string>> object_label_names = {
+  {ObjectClassification::UNKNOWN, "unknown"},
+  {ObjectClassification::CAR, "car"},
+  {ObjectClassification::TRUCK, "truck"},
+  {ObjectClassification::BUS, "bus"},
+  {ObjectClassification::TRAILER, "trailer"},
+  {ObjectClassification::MOTORCYCLE, "motorcycle"},
+  {ObjectClassification::BICYCLE, "bicycle"},
+  {ObjectClassification::PEDESTRIAN, "pedestrian"},
+  {ObjectClassification::ANIMAL, "animal"},
+  {ObjectClassification::HAZARD, "hazard"},
+  {ObjectClassification::OVER_DRIVABLE, "over_drivable"},
+  {ObjectClassification::UNDER_DRIVABLE, "under_drivable"}};
+
+// autoware_utils::get_or_declare_parameter
+template <typename T>
+T get_or_declare(rclcpp::Node & node, const std::string & name)
+{
+  return node.has_parameter(name) ? node.get_parameter(name).get_value<T>()
+                                  : node.declare_parameter<T>(name);
+}
+
+// declare_object_deceleration_params of the node: the deceleration of every class, defaulting to the
+// base value for the classes the parameter file does not list.
+mbp::utils::ObjectDecelerationParams declare_object_deceleration_params(
+  rclcpp::Node & node, const std::string & ns)
+{
+  const double base = get_or_declare<double>(node, ns + "base");
+  mbp::utils::ObjectDecelerationParams params;
+  for (const auto & [label, object_label] : object_label_names) {
+    params.per_label.emplace(label, node.declare_parameter<double>(ns + object_label, base));
+  }
+  return params;
+}
+}  // namespace
+#endif
+
+#ifdef LR_MBP_LC_SUPPRESSION
+namespace
+{
+// declare_lane_change_path_suppression_params of the node, on the node that holds the parameters.
+void declare_lane_change_path_suppression_params(rclcpp::Node & node, mbp::PathProcessor::Params & params)
+{
+  params.lane_change_path_suppression_enable =
+    node.declare_parameter<bool>("lane_change_path_suppression.enable");
+  params.lane_change_path_suppression_keep_when_lane_ends =
+    node.declare_parameter<bool>("lane_change_path_suppression.keep_when_lane_ends");
+  rcl_interfaces::msg::ParameterDescriptor rescue_descriptor;
+  rcl_interfaces::msg::FloatingPointRange rescue_range;
+  rescue_range.from_value = 0.0;
+  rescue_range.to_value = std::numeric_limits<double>::max();
+  rescue_descriptor.floating_point_range.push_back(rescue_range);
+  params.lane_change_path_suppression_lane_end_rescue_time_horizon = node.declare_parameter<double>(
+    "lane_change_path_suppression.lane_end_rescue_time_horizon", 5.0, rescue_descriptor);
+  if (
+    !std::isfinite(params.lane_change_path_suppression_lane_end_rescue_time_horizon) ||
+    params.lane_change_path_suppression_lane_end_rescue_time_horizon < 0.0) {
+    throw std::invalid_argument("lane_end_rescue_time_horizon must be finite and nonnegative");
+  }
+}
+}  // namespace
+#endif
+
 struct Prediction::Impl
 {
   rclcpp::Node & node;
   mbp::NodeState state;
   bool use_debug_markers{false};
   visualization_msgs::msg::MarkerArray debug_markers;
+#ifdef LR_MBP_PRIORITY
   std::optional<SignalStopPredictor> stop_predictor;  // in place of state.priority_predictor
+#endif
 
   explicit Impl(rclcpp::Node & n) : node(n) {}
 
@@ -131,12 +219,16 @@ struct Prediction::Impl
       pp.speed_limit_multiplier = n.declare_parameter<double>("speed_limit_multiplier");
       pp.acceleration_exponential_half_life =
         n.declare_parameter<double>("acceleration_exponential_half_life");
+#ifdef LR_MBP_LC_SUPPRESSION
+      declare_lane_change_path_suppression_params(n, pp);
+#endif
       pp.consider_only_routable_neighbours =
         n.declare_parameter<bool>("lane_change_detection.consider_only_routable_neighbours");
     }
-    state.predictor_vehicle = std::make_shared<PredictorVehicle>(n);
+    state.predictor_vehicle = std::make_shared<PredictorVehicle>(compat::for_prediction(n));
     state.predictor_vehicle->setParams(vehicle_params);
 
+#ifdef LR_MBP_PRIORITY
     // --- Priority prediction (traffic-signal stop hypotheses) ---
     state.params.use_priority_prediction = n.declare_parameter<bool>("priority_prediction.enable");
     mbp::priority_predictor::PriorityPredictionParams priority_params;
@@ -153,17 +245,22 @@ struct Prediction::Impl
     // the library's one; the map is given to this one after MapCallback.
     stop_predictor.emplace();
     stop_predictor->setParameters(priority_params, signal_observation_timeout);
+#endif
 
+#ifdef LR_MBP_PATH_CUT
     // --- Deceleration-aware path cut (per class max deceleration) ---
     mbp::path_cut::MaxDecelerationParams max_decel_params;
     max_decel_params.vehicle = n.declare_parameter<double>("path_cut.max_deceleration.vehicle");
     max_decel_params.pedestrian = n.declare_parameter<double>("path_cut.max_deceleration.pedestrian");
     max_decel_params.bicycle = n.declare_parameter<double>("path_cut.max_deceleration.bicycle");
     max_decel_params.motorcycle = n.declare_parameter<double>("path_cut.max_deceleration.motorcycle");
+#ifdef LR_MBP_PRIORITY
     stop_predictor->set_max_deceleration(max_decel_params);
+#endif
+#endif
 
     // --- VRU predictor ---
-    state.predictor_vru = std::make_shared<PredictorVru>(n);
+    state.predictor_vru = std::make_shared<PredictorVru>(compat::for_prediction(n));
     {
       PredictorVru::Params vru_params;
       vru_params.prediction_time_horizon = time_horizon.pedestrian;
@@ -175,7 +272,13 @@ struct Prediction::Impl
         n.declare_parameter<double>("max_crosswalk_user_on_road_distance");
       vru_params.use_crosswalk_signal =
         n.declare_parameter<bool>("crosswalk_with_signal.use_crosswalk_signal");
+#ifdef LR_MBP_PATH_CUT
       vru_params.max_deceleration = max_decel_params;
+#endif
+#ifdef LR_MBP_OBJECT_DECEL
+      vru_params.object_deceleration =
+        declare_object_deceleration_params(n, "behavior_model.object_deceleration.");
+#endif
       vru_params.traffic_signal.threshold_velocity_assumed_as_stopping =
         n.declare_parameter<double>("crosswalk_with_signal.threshold_velocity_assumed_as_stopping");
       vru_params.traffic_signal.distance_set_for_no_intention_to_walk =
@@ -201,8 +304,10 @@ struct Prediction::Impl
     state.params.remember_lost_crosswalk_users =
       n.declare_parameter<bool>("use_crosswalk_user_history.remember_lost_users");
     state.params.prediction_time_horizon_unknown = time_horizon.unknown;
+#ifdef LR_MBP_REMAP_LABELS
     state.params.remap_unsupported_labels_to_unknown =
       n.declare_parameter<bool>("remap_unsupported_labels_to_unknown");
+#endif
 
     // --- Debug parameters: only the markers change what is computed (they are built, not
     // published); the processing-time publishers and the TimeKeeper are left out. ---
@@ -222,9 +327,11 @@ struct Prediction::Impl
     // ObjectsCallback::trafficSignalsCallback, called with the Latest-polled message.
     if (traffic_signals) {
       state.predictor_vru->setTrafficSignal(*traffic_signals);
+#ifdef LR_MBP_PRIORITY
       if (stop_predictor) {
         stop_predictor->setTrafficSignal(*traffic_signals, rclcpp::Time(traffic_signals->stamp));
       }
+#endif
     }
 
     if (in_objects.header.frame_id != "map") {
@@ -245,7 +352,7 @@ struct Prediction::Impl
     output.header.frame_id = "map";
 
     debug_markers = visualization_msgs::msg::MarkerArray{};
-    auto * const markers = use_debug_markers ? &debug_markers : nullptr;
+    [[maybe_unused]] auto * const markers = use_debug_markers ? &debug_markers : nullptr;
 
     state.predictor_vru->loadCurrentCrosswalkUsers(in_objects);
 
@@ -255,6 +362,7 @@ struct Prediction::Impl
       auto label_ =
         autoware::object_recognition_utils::getHighestProbLabel(transformed_object.classification);
 
+#ifdef LR_MBP_REMAP_LABELS
       const bool is_known_label =
         label_ == ObjectClassification::CAR || label_ == ObjectClassification::BUS ||
         label_ == ObjectClassification::TRUCK || label_ == ObjectClassification::TRAILER ||
@@ -270,14 +378,19 @@ struct Prediction::Impl
         transformed_object.classification = {unknown_classification};
         label_ = ObjectClassification::UNKNOWN;
       }
+#endif
 
       const auto label = mbp::utils::changeVRULabelForPrediction(label_, object, state.lanelet_map_ptr);
 
       switch (label) {
         case ObjectClassification::PEDESTRIAN:
         case ObjectClassification::BICYCLE: {
+#ifdef LR_MBP_VRU_MARKERS
           output.objects.emplace_back(
             state.predictor_vru->predict(output.header, transformed_object, markers));
+#else
+          output.objects.emplace_back(state.predictor_vru->predict(output.header, transformed_object));
+#endif
           break;
         }
         case ObjectClassification::CAR:
@@ -288,6 +401,7 @@ struct Prediction::Impl
           auto predicted_object_opt = state.predictor_vehicle->predict(
             output.header, transformed_object, objects_detected_time, markers);
 
+#ifdef LR_MBP_PRIORITY
           if (
             predicted_object_opt && state.params.use_priority_prediction &&
             stop_predictor) {
@@ -297,6 +411,7 @@ struct Prediction::Impl
                   transformed_object, predicted_object_opt->kinematics.predicted_paths},
                 rclcpp::Time(output.header.stamp));
           }
+#endif
 
           if (predicted_object_opt) output.objects.push_back(predicted_object_opt.value());
           break;
@@ -314,8 +429,12 @@ struct Prediction::Impl
     }
 
     if (state.params.remember_lost_crosswalk_users) {
+#ifdef LR_MBP_VRU_MARKERS
       PredictedObjects retrieved_objects = state.predictor_vru->retrieveUndetectedObjects(
         rclcpp::Time(in_objects.header.stamp), markers);
+#else
+      PredictedObjects retrieved_objects = state.predictor_vru->retrieveUndetectedObjects();
+#endif
       output.objects.insert(
         output.objects.end(), retrieved_objects.objects.begin(), retrieved_objects.objects.end());
     }
@@ -331,11 +450,13 @@ Prediction::Prediction(rclcpp::Node & node, const autoware_map_msgs::msg::Lanele
     throw std::runtime_error(std::string("failed to override the clock of ") + node.get_name());
   }
   impl_->declare_parameters();
-  mbp::MapCallback map_callback(&node, impl_->state);
+  mbp::MapCallback map_callback(compat::for_prediction(&node), impl_->state);
   map_callback.mapCallback(std::make_shared<const autoware_map_msgs::msg::LaneletMapBin>(map));
+#ifdef LR_MBP_PRIORITY
   if (impl_->stop_predictor) {
     impl_->stop_predictor->setLaneletMap(impl_->state.lanelet_map_ptr);  // as MapCallback does
   }
+#endif
 }
 
 Prediction::~Prediction() = default;

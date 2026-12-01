@@ -26,6 +26,8 @@
 #include <autoware/pid_longitudinal_controller/pid_longitudinal_controller.hpp>
 #include <autoware/trajectory_follower_base/input_data.hpp>
 #include <diagnostic_updater/diagnostic_updater.hpp>
+
+#include "lockstep_runner/ros_compat.hpp"
 #include <tf2/LinearMath/Quaternion.h>
 
 #include <autoware_adapi_v1_msgs/msg/operation_mode_state.hpp>
@@ -625,16 +627,16 @@ int main(int argc, char ** argv)
       intra_process ? "controller" : "controller_dds", controller_files, epoch, intra_process);
     node->declare_parameter<double>("ctrl_period");
     node->declare_parameter<std::string>("trajectory_reference_mode", "spatial");
-    const auto diagnostics = std::make_shared<diagnostic_updater::Updater>(node.get());
+    const auto diagnostics = lockstep_runner::compat::make_updater(*node);
     // run() and isReady() are public through the base class only, as the runner holds them.
     std::shared_ptr<autoware::motion::control::trajectory_follower::LateralControllerBase> mpc =
       std::make_shared<autoware::motion::control::mpc_lateral_controller::MpcLateralController>(
-        *node, diagnostics);
+        lockstep_runner::compat::for_control(*node), diagnostics);
     // The PID controller on the same node, as the runner's TrajectoryFollower holds both: the
     // intra-process node must accept every publisher both create.
     const auto pid =
       std::make_shared<autoware::motion::control::pid_longitudinal_controller::PidLongitudinalController>(
-        *node, diagnostics);
+        lockstep_runner::compat::for_control(*node), diagnostics);
     lockstep_runner::PredictedTrajectoryTap tap(*node);
     expect(tap.intra_process() == intra_process, "mode");
     autoware::motion::control::trajectory_follower::InputData input;

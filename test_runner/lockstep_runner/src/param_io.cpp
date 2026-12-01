@@ -14,6 +14,8 @@
 
 #include "param_io.hpp"
 
+#include "lockstep_runner/ros_compat.hpp"
+
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <rcl_yaml_param_parser/parser.h>
 
@@ -162,7 +164,7 @@ rclcpp::Node::SharedPtr make_node(
   // The process takes no global ROS arguments (rclcpp::init gets none), so only these files reach
   // the node.
   options.use_global_arguments(false);
-  auto node = std::make_shared<rclcpp::Node>(name, options);
+  auto node = compat::make_node(name, options);
   if (rcl_enable_ros_time_override(node->get_clock()->get_clock_handle()) != RCL_RET_OK) {
     throw std::runtime_error("failed to override the clock of " + name);
   }

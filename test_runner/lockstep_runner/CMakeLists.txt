@@ -7,6 +7,112 @@ endif()
 
 find_package(ament_cmake_auto REQUIRED)
 
+# --- Which Autoware API the underlay carries ---------------------------------------------------------
+# The runner copies pieces of Autoware (map_based_prediction, control_validator) and drives its
+# controllers, and workspaces differ in those: the underlay of a later branch takes
+# autoware::agnocast_wrapper::Node where an earlier one takes rclcpp::Node, and lacks the priority
+# predictor and the hazard warnings the earlier one has. Each difference is read from the installed
+# headers (never from a workspace's name) and becomes a compile definition, so that one commit builds
+# against both; the code written for the earlier underlay is the one under the #if.
+#   LR_MBP_WRAPPER_NODE  map_based_prediction's predictors and callbacks take agnocast_wrapper::Node
+#   LR_MBP_PRIORITY      map_based_prediction has the priority predictor (traffic-signal stop hypotheses)
+#   LR_MBP_PATH_CUT      ... and the path cut with per-class max deceleration (path_cut/)
+#   LR_MBP_OBJECT_DECEL  ... or, instead, behavior_model.object_deceleration (utils::ObjectDecelerationParams)
+#   LR_MBP_REMAP_LABELS  its objects callback remaps unsupported labels to UNKNOWN (a parameter)
+#   LR_MBP_VRU_MARKERS   PredictorVru::predict / retrieveUndetectedObjects take debug markers and a stamp
+#   LR_MBP_LC_SUPPRESSION map_based_prediction declares lane_change_path_suppression.*
+#   LR_CTRL_WRAPPER_NODE the MPC and PID controllers take agnocast_wrapper::Node and its diagnostic Updater
+#   LR_CV_WRAPPER_NODE   control_validator's LatencyValidator takes agnocast_wrapper::Node
+#   LR_CV_HAZARD         control_validator has hazard_warning (the boundary validator takes its sources)
+function(lr_find_header out pkg rel)
+  set(dirs ${${pkg}_INCLUDE_DIRS})
+  if(${pkg}_DIR)
+    get_filename_component(prefix "${${pkg}_DIR}/../../.." ABSOLUTE)
+    file(GLOB more LIST_DIRECTORIES true "${prefix}/include/*")
+    list(APPEND dirs "${prefix}/include" ${more})
+  endif()
+  set(found "")
+  foreach(dir IN LISTS dirs)
+    if(EXISTS "${dir}/${rel}")
+      set(found "${dir}/${rel}")
+      break()
+    endif()
+  endforeach()
+  set(${out} "${found}" PARENT_SCOPE)
+endfunction()
+
+function(lr_header_mentions out pkg rel needle)
+  lr_find_header(path ${pkg} ${rel})
+  set(result 0)
+  if(path)
+    file(READ "${path}" content)
+    string(FIND "${content}" "${needle}" pos)
+    if(NOT pos EQUAL -1)
+      set(result 1)
+    endif()
+  endif()
+  set(${out} ${result} PARENT_SCOPE)
+endfunction()
+
+function(lr_header_exists out pkg rel)
+  lr_find_header(path ${pkg} ${rel})
+  if(path)
+    set(${out} 1 PARENT_SCOPE)
+  else()
+    set(${out} 0 PARENT_SCOPE)
+  endif()
+endfunction()
+
+set(LR_MBP_WRAPPER_NODE 0)
+set(LR_MBP_PRIORITY 0)
+set(LR_MBP_PATH_CUT 0)
+set(LR_MBP_OBJECT_DECEL 0)
+set(LR_MBP_REMAP_LABELS 0)
+set(LR_MBP_VRU_MARKERS 0)
+set(LR_MBP_LC_SUPPRESSION 0)
+set(LR_CTRL_WRAPPER_NODE 0)
+set(LR_CV_WRAPPER_NODE 0)
+set(LR_CV_HAZARD 0)
+find_package(autoware_map_based_prediction QUIET)
+if(autoware_map_based_prediction_FOUND)
+  lr_header_mentions(LR_MBP_WRAPPER_NODE autoware_map_based_prediction
+    autoware/map_based_prediction/predictor_vehicle/predictor_vehicle.hpp "agnocast_wrapper::Node")
+  lr_header_exists(LR_MBP_PRIORITY autoware_map_based_prediction
+    autoware/map_based_prediction/priority_predictor/traffic_signal_stop_predictor.hpp)
+  lr_header_exists(LR_MBP_PATH_CUT autoware_map_based_prediction
+    autoware/map_based_prediction/path_cut/path_cut_utils.hpp)
+  lr_header_mentions(LR_MBP_OBJECT_DECEL autoware_map_based_prediction
+    autoware/map_based_prediction/utils.hpp "ObjectDecelerationParams")
+  lr_header_mentions(LR_MBP_REMAP_LABELS autoware_map_based_prediction
+    autoware/map_based_prediction/params.hpp "remap_unsupported_labels_to_unknown")
+  lr_header_mentions(LR_MBP_VRU_MARKERS autoware_map_based_prediction
+    autoware/map_based_prediction/predictor_vru/predictor_vru.hpp "debug_markers")
+  lr_header_exists(LR_MBP_LC_SUPPRESSION autoware_map_based_prediction
+    autoware/map_based_prediction/predictor_vehicle/lane_change_path_suppression.hpp)
+endif()
+find_package(autoware_mpc_lateral_controller QUIET)
+if(autoware_mpc_lateral_controller_FOUND)
+  lr_header_mentions(LR_CTRL_WRAPPER_NODE autoware_mpc_lateral_controller
+    autoware/mpc_lateral_controller/mpc_lateral_controller.hpp "agnocast_wrapper::Node")
+endif()
+find_package(autoware_control_validator QUIET)
+if(autoware_control_validator_FOUND)
+  lr_header_mentions(LR_CV_WRAPPER_NODE autoware_control_validator
+    autoware/control_validator/control_validator.hpp "autoware::agnocast_wrapper::Node & node")
+  lr_header_exists(LR_CV_HAZARD autoware_control_validator
+    autoware/control_validator/hazard_warning/hazard_warning_sources.hpp)
+endif()
+foreach(feature LR_MBP_WRAPPER_NODE LR_MBP_PRIORITY LR_MBP_PATH_CUT LR_MBP_OBJECT_DECEL LR_MBP_REMAP_LABELS
+                LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_CTRL_WRAPPER_NODE LR_CV_WRAPPER_NODE LR_CV_HAZARD)
+  if(${feature})
+    add_compile_definitions(${feature}=1)
+  endif()
+endforeach()
+message(STATUS "lockstep_runner: MBP wrapper node=${LR_MBP_WRAPPER_NODE} priority=${LR_MBP_PRIORITY} "
+  "path cut=${LR_MBP_PATH_CUT} object decel=${LR_MBP_OBJECT_DECEL} remap=${LR_MBP_REMAP_LABELS} "
+  "vru markers=${LR_MBP_VRU_MARKERS} lc suppression=${LR_MBP_LC_SUPPRESSION}; control wrapper node=${LR_CTRL_WRAPPER_NODE}; "
+  "control_validator wrapper node=${LR_CV_WRAPPER_NODE} hazard=${LR_CV_HAZARD}")
+
 # The runner drives the in-process headless ego, which exists only in SSV2_HEADLESS_EGO builds
 # (a PUBLIC definition of traffic_simulator: full and headless builds exclude each other across
 # the workspace). When OFF this package builds nothing, so the ROS build is unaffected.
@@ -59,7 +165,12 @@ if(TARGET lockstep_runner_replay)
   find_package(ament_index_cpp REQUIRED)
   find_package(class_loader REQUIRED)
   find_package(rclcpp_components REQUIRED)
-  add_library(lockstep_runner_prediction STATIC src/prediction.cpp src/signal_stop_predictor.cpp)
+  # The runner's copy of the priority predictor only where the underlay's map_based_prediction has one.
+  set(lockstep_prediction_sources src/prediction.cpp)
+  if(LR_MBP_PRIORITY)
+    list(APPEND lockstep_prediction_sources src/signal_stop_predictor.cpp)
+  endif()
+  add_library(lockstep_runner_prediction STATIC ${lockstep_prediction_sources})
   target_include_directories(lockstep_runner_prediction PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
   ament_target_dependencies(lockstep_runner_prediction PUBLIC

@@ -16,6 +16,7 @@
 // MRM side is in control_mrm.cpp.
 
 #include "lockstep_runner/control.hpp"
+#include "lockstep_runner/ros_compat.hpp"
 
 #include <autoware/control_validator/control_validator.hpp>
 #include <autoware_vehicle_info_utils/vehicle_info_utils.hpp>
@@ -45,7 +46,7 @@ rclcpp::Node::SharedPtr make_component_node(
   options.arguments(arguments);
   options.use_global_arguments(false);
   options.use_intra_process_comms(intra_process);
-  auto node = std::make_shared<rclcpp::Node>(name, options);
+  auto node = compat::make_node(name, options);
   if (rcl_enable_ros_time_override(node->get_clock()->get_clock_handle()) != RCL_RET_OK) {
     throw std::runtime_error("failed to override the clock of " + name);
   }
@@ -452,15 +453,21 @@ bool ControlValidation::validate(Nanoseconds now, const ControlValidationInputs 
   auto & s = m.status;
   s.stamp = to_stamp(now);
 
-  m.latency.validate(s, in.control_cmd, *m.node);
+  m.latency.validate(s, in.control_cmd, compat::for_control_validator(*m.node));
   m.lateral_jerk.validate(s, in.kinematics, in.control_cmd, m.vehicle_info.wheel_base_m);
   if (in.predicted->points.size() >= 2) {
     m.trajectory.validate(s, *in.predicted, *in.reference);
     visualization_msgs::msg::MarkerArray markers;
+#ifdef LR_CV_HAZARD
     cv::HazardWarningSources hazard_sources;
     m.boundary.validate(
       s, *in.predicted, in.kinematics, in.acceleration, m.lanelet_map, m.vehicle_info, markers,
       hazard_sources);
+#else
+    // An underlay without hazard warnings: the boundary validator has no sources to fill.
+    m.boundary.validate(
+      s, *in.predicted, in.kinematics, in.acceleration, m.lanelet_map, m.vehicle_info, markers);
+#endif
   }
   m.acceleration.validate(s, in.kinematics, in.control_cmd, in.acceleration);
   m.velocity.validate(s, *in.reference, in.kinematics);
