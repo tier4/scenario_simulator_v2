@@ -2,6 +2,98 @@
 Changelog for package behavior_tree_plugin
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.0.0 (2026-12-01)
+-------------------
+* Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint
+  Fix the failures of the CI
+* Remove `ament_cmake_clang_format` from the test dependencies
+  The repository stops checking the code style with ament_clang_format.
+  `ament_lint_auto` registers only the linters that the manifest lists, so
+  removing the dependency removes the test.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/include-cstdint
+* Merge branch 'develop' into fix/random-test-runner-localization-timeout
+* Merge pull request `#1869 <https://github.com/tier4/scenario_simulator_v2/issues/1869>`_ from tier4/perf/skip-distant-entity-collision-checks
+  skip distant trajectory entities before polygon creation
+* Merge pull request `#1900 <https://github.com/tier4/scenario_simulator_v2/issues/1900>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1868 <https://github.com/tier4/scenario_simulator_v2/issues/1868>`_ from tier4/perf/share-entity-statuses
+  share entity status snapshots through owning read-only views
+* Merge remote-tracking branch 'origin/develop' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/develop' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/develop' into perf/precompute-lanelet-topology
+* Merge remote-tracking branch 'origin/develop' into perf/skip-distant-entity-collision-checks
+* Merge remote-tracking branch 'origin/develop' into perf/share-entity-statuses
+* Merge pull request `#1867 <https://github.com/tier4/scenario_simulator_v2/issues/1867>`_ from tier4/perf/trajectory-collision-bounds
+  prefilter trajectory collisions with axis-aligned bounds
+* Merge branch 'develop' into fix/time-contrained-acceleration
+* Merge pull request `#1871 <https://github.com/tier4/scenario_simulator_v2/issues/1871>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1877 <https://github.com/tier4/scenario_simulator_v2/issues/1877>`_ from tier4/replace-code-owners
+  Replace code owners
+* Replace maintainers of all packages with code owners
+* share entity status snapshots through owning read-only views
+* skip distant trajectory entities before polygon creation
+* prefilter trajectory collisions with axis-aligned bounds
+* Merge pull request `#1864 <https://github.com/tier4/scenario_simulator_v2/issues/1864>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge branch 'develop' into fix/jazzy-home-ubuntu-traversal
+* Merge pull request `#1859 <https://github.com/tier4/scenario_simulator_v2/issues/1859>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1858 <https://github.com/tier4/scenario_simulator_v2/issues/1858>`_ from tier4/fix/distance_to_stop
+  Fix distance to stop
+* Fix wrong calculation of distance to crossing entity in stop line
+* Fix wrong calculation of distance to stop line
+* Fix wrong calculation of distance to objects that ego yields to
+* Fix wrong calculation of distance to traffic light
+* Fix wrong calculation of distance to stop line
+* Merge branch 'develop' into refactor/vehicle_model_param
+* Merge branch 'develop' into fix/launch_archtecture_type
+* Merge branch 'develop' into load_check
+* Merge pull request `#1851 <https://github.com/tier4/scenario_simulator_v2/issues/1851>`_ from tier4/fix/lane-change-action
+  Fix/lane change action
+* fix: restore missing state cleanup on lane change completion in LaneChangeAction
+* revert: restore control flow and waypoints calculation in LaneChangeAction::doAction
+* Merge branch 'master' into load_check
+* Merge remote-tracking branch 'origin/master' into fix/lane-change-action
+* Cleanup
+* Fix `LaneChangeAction::doAction` to set the second part of the `laneChangeTrajectory` return value at the end
+* Merge branch 'master' into refactor/vehicle_model_param
+* Split `laneChangeTrajectory` into `v1::` and `v2::` for backward compatibility
+* Cleanup `LaneChangeAction::doAction`
+* Cleanup `LaneChangeAction::doAction`
+* Cleanup `LaneChangeAction::doAction`
+* Cleanup `LaneChangeAction::doAction`
+* Cleanup `LaneChangeAction::doAction`
+* Cleanup `LaneChangeAction::doAction`
+* Update `LaneChangeAction` to handle distance constraints that exceed the length of the Lanelet
+* Update `laneChangeTrajectory` to return `CanonicalizedLaneletPose`
+* Merge branch 'master' into load_check
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/parameter_value_distribution_1' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/master' into fix/time-contrained-acceleration
+* Contributors: Kota Tominaga, Kotaro Yoshimoto, Piotr Zyskowski, Shota Minami, Tatsuya Yamasaki, abco20, yamacir-kit, ぐるぐる
+
 25.0.22 (2026-07-17)
 --------------------
 
