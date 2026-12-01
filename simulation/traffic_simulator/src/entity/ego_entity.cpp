@@ -73,18 +73,7 @@ auto EgoEntity::getEmergencyStateName() const -> std::string { return minimum_ri
 
 auto EgoEntity::getTurnIndicatorsCommandName() const -> std::string
 {
-  switch (getTurnIndicatorsCommand().command) {
-    case autoware_vehicle_msgs::msg::TurnIndicatorsCommand::DISABLE:
-      return "DISABLE";
-    case autoware_vehicle_msgs::msg::TurnIndicatorsCommand::ENABLE_LEFT:
-      return "ENABLE_LEFT";
-    case autoware_vehicle_msgs::msg::TurnIndicatorsCommand::ENABLE_RIGHT:
-      return "ENABLE_RIGHT";
-    case autoware_vehicle_msgs::msg::TurnIndicatorsCommand::NO_COMMAND:
-      return "NO_COMMAND";
-    default:
-      return "";
-  }
+  return FieldOperatorApplicationEngine::getTurnIndicatorsCommandName();
 }
 
 auto EgoEntity::getCurrentAction() const -> std::string { return getLegacyAutowareState(); }
