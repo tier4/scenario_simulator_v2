@@ -65,6 +65,7 @@
 #include <autoware_perception_msgs/msg/traffic_light_group_array.hpp>
 #include <autoware_planning_msgs/msg/lanelet_route.hpp>
 #include <autoware_planning_msgs/msg/trajectory.hpp>
+#include <geometry_msgs/msg/accel_with_covariance_stamped.hpp>
 #include <autoware_vehicle_msgs/msg/steering_report.hpp>
 #include <autoware_vehicle_msgs/msg/turn_indicators_report.hpp>
 #include <nav_msgs/msg/odometry.hpp>
@@ -91,6 +92,9 @@ using autoware_perception_msgs::msg::TrafficLightGroupArray;
 using autoware_planning_msgs::msg::LaneletRoute;
 using autoware_planning_msgs::msg::Trajectory;
 using autoware_vehicle_msgs::msg::SteeringReport;
+#ifdef LR_ML_PLANNER_ACCEL
+using geometry_msgs::msg::AccelWithCovarianceStamped;
+#endif
 using autoware_vehicle_msgs::msg::TurnIndicatorsReport;
 using nav_msgs::msg::Odometry;
 
@@ -104,6 +108,10 @@ const std::string t_out = P + "output/trajectory", t_raw = P + "debug/optimizati
                   t_route = "/planning/mission_planning/route", t_map = "/map/vector_map",
                   t_tl_debug = "/planning/scenario_planning/lane_driving/behavior_planning/debug/traffic_signal",
                   t_pred = P + "output/predicted_objects";
+#ifdef LR_ML_PLANNER_ACCEL
+// The node's postprocessing takes the measured acceleration: the last one it received.
+const std::string t_acc = "/localization/acceleration";
+#endif
 
 template <typename T>
 T deserialize(const rclcpp::SerializedMessage & serialized)
@@ -213,6 +221,9 @@ int main(int argc, char ** argv)
   reader.open(bag);
   rosbag2_storage::StorageFilter filter;
   filter.topics = {t_out, t_raw, t_pt, t_cand, t_kin, t_obj, t_steer, t_turn, t_tl, t_route, t_map, t_tl_debug, t_pred};
+#ifdef LR_ML_PLANNER_ACCEL
+  filter.topics.push_back(t_acc);
+#endif
   reader.set_filter(filter);
   std::optional<Nanoseconds> origin;
   std::vector<Input> inputs;
@@ -260,6 +271,9 @@ int main(int argc, char ** argv)
         else if (topic == t_turn) key = ns(deserialize<TurnIndicatorsReport>(*serialized).stamp);
         else if (topic == t_tl) key = ns(deserialize<TrafficLightGroupArray>(*serialized).stamp);
         else if (topic == t_route) key = ns(deserialize<LaneletRoute>(*serialized).header.stamp);
+#ifdef LR_ML_PLANNER_ACCEL
+        else if (topic == t_acc) key = ns(deserialize<AccelWithCovarianceStamped>(*serialized).header.stamp);
+#endif
       }
       inputs.push_back({key, topic, serialized});
     }
@@ -371,6 +385,9 @@ int main(int argc, char ** argv)
   std::vector<std::shared_ptr<const TurnIndicatorsReport>> turns;
   std::vector<std::shared_ptr<const SteeringReport>> steering;
   LaneletRoute::ConstSharedPtr route;
+#ifdef LR_ML_PLANNER_ACCEL
+  double acceleration_mps2 = 0.0;  // the last one received, 0 before there is one
+#endif
   std::map<Nanoseconds, bool> ours_frames;
   for (const auto tick : ticks) {
     while (next < inputs.size() && inputs[next].key <= tick) {
@@ -381,6 +398,9 @@ int main(int argc, char ** argv)
       else if (in.topic == t_turn) turns.push_back(std::make_shared<const TurnIndicatorsReport>(deserialize<TurnIndicatorsReport>(*in.message)));
       else if (in.topic == t_steer) steering.push_back(std::make_shared<const SteeringReport>(deserialize<SteeringReport>(*in.message)));
       else if (in.topic == t_route) route = std::make_shared<const LaneletRoute>(deserialize<LaneletRoute>(*in.message));
+#ifdef LR_ML_PLANNER_ACCEL
+      else if (in.topic == t_acc) acceleration_mps2 = deserialize<AccelWithCovarianceStamped>(*in.message).accel.accel.linear.x;
+#endif
     }
     if (queue == "latest") {
       // keep last 1 (traffic signals: 10)
@@ -435,7 +455,12 @@ int main(int argc, char ** argv)
             repeat_diff = -1.0;
           }
         }
+#ifdef LR_ML_PLANNER_ACCEL
+        result = core.create_planner_output(
+          *inference, frame_time, generator_uuid, core.current_steering_angle(), acceleration_mps2);
+#else
         result = core.create_planner_output(*inference, frame_time, generator_uuid, core.current_steering_angle());
+#endif
       }
     }
     if (!skip.empty()) {

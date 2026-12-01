@@ -24,6 +24,7 @@ find_package(ament_cmake_auto REQUIRED)
 #   LR_CTRL_WRAPPER_NODE the MPC and PID controllers take agnocast_wrapper::Node and its diagnostic Updater
 #   LR_CV_WRAPPER_NODE   control_validator's LatencyValidator takes agnocast_wrapper::Node
 #   LR_CV_HAZARD         control_validator has hazard_warning (the boundary validator takes its sources)
+#   LR_ML_PLANNER_ACCEL  MLPlannerCore::create_planner_output takes the measured acceleration
 function(lr_find_header out pkg rel)
   set(dirs ${${pkg}_INCLUDE_DIRS})
   if(${pkg}_DIR)
@@ -73,6 +74,7 @@ set(LR_MBP_LC_SUPPRESSION 0)
 set(LR_CTRL_WRAPPER_NODE 0)
 set(LR_CV_WRAPPER_NODE 0)
 set(LR_CV_HAZARD 0)
+set(LR_ML_PLANNER_ACCEL 0)
 find_package(autoware_map_based_prediction QUIET)
 if(autoware_map_based_prediction_FOUND)
   lr_header_mentions(LR_MBP_WRAPPER_NODE autoware_map_based_prediction
@@ -102,8 +104,13 @@ if(autoware_control_validator_FOUND)
   lr_header_exists(LR_CV_HAZARD autoware_control_validator
     autoware/control_validator/hazard_warning/hazard_warning_sources.hpp)
 endif()
+find_package(autoware_ml_planner QUIET)
+if(autoware_ml_planner_FOUND)
+  lr_header_mentions(LR_ML_PLANNER_ACCEL autoware_ml_planner
+    autoware/ml_planner/ml_planner_core.hpp "current_acceleration_mps2")
+endif()
 foreach(feature LR_MBP_WRAPPER_NODE LR_MBP_PRIORITY LR_MBP_PATH_CUT LR_MBP_OBJECT_DECEL LR_MBP_REMAP_LABELS
-                LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_CTRL_WRAPPER_NODE LR_CV_WRAPPER_NODE LR_CV_HAZARD)
+                LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_CTRL_WRAPPER_NODE LR_CV_WRAPPER_NODE LR_CV_HAZARD LR_ML_PLANNER_ACCEL)
   if(${feature})
     add_compile_definitions(${feature}=1)
   endif()
@@ -111,7 +118,7 @@ endforeach()
 message(STATUS "lockstep_runner: MBP wrapper node=${LR_MBP_WRAPPER_NODE} priority=${LR_MBP_PRIORITY} "
   "path cut=${LR_MBP_PATH_CUT} object decel=${LR_MBP_OBJECT_DECEL} remap=${LR_MBP_REMAP_LABELS} "
   "vru markers=${LR_MBP_VRU_MARKERS} lc suppression=${LR_MBP_LC_SUPPRESSION}; control wrapper node=${LR_CTRL_WRAPPER_NODE}; "
-  "control_validator wrapper node=${LR_CV_WRAPPER_NODE} hazard=${LR_CV_HAZARD}")
+  "control_validator wrapper node=${LR_CV_WRAPPER_NODE} hazard=${LR_CV_HAZARD}; planner acceleration=${LR_ML_PLANNER_ACCEL}")
 
 # The runner drives the in-process headless ego, which exists only in SSV2_HEADLESS_EGO builds
 # (a PUBLIC definition of traffic_simulator: full and headless builds exclude each other across
@@ -290,6 +297,14 @@ if(SSV2_HEADLESS_EGO)
     target_compile_definitions(${target} PRIVATE SSV2_HEADLESS_EGO AUTOWARE_ML_PLANNER_USE_ACADOS)
     target_include_directories(${target} PRIVATE src)
     ament_target_dependencies(${target} ${autoware_deps})
+    # autoware_trajectory_validator installs autoware/trajectory_validator/ under include/ but exports only
+    # include/autoware_trajectory_validator in some workspaces: planning.cpp includes the former.
+    if(autoware_trajectory_validator_DIR)
+      get_filename_component(tv_include "${autoware_trajectory_validator_DIR}/../../../include" ABSOLUTE)
+      if(EXISTS "${tv_include}/autoware/trajectory_validator/detail/diagnostic.hpp")
+        target_include_directories(${target} SYSTEM PRIVATE "${tv_include}")
+      endif()
+    endif()
     target_link_libraries(${target} ${acados_libraries})
   endfunction()
 

@@ -1397,7 +1397,15 @@ int run(const Options & options)
         } else {
           inference_ms.push_back(inference->inference_time_ms);
           const auto result = timings.timed("planner output", [&] {
+#ifdef LR_ML_PLANNER_ACCEL
+            // The node's postprocessing takes the measured acceleration (the last /localization/acceleration it
+            // received, 0 before there is one), the jerk model's initial state.
+            return core.create_planner_output(
+              *inference, frame_time, generator_uuid, core.current_steering_angle(),
+              planning_inputs.acceleration ? planning_inputs.acceleration->accel.accel.linear.x : 0.0);
+#else
             return core.create_planner_output(*inference, frame_time, generator_uuid, core.current_steering_angle());
+#endif
           });
           ++plans;
           if (result.raw_trajectory) {
