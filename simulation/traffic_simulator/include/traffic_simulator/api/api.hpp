@@ -17,6 +17,7 @@
 
 #include <simulation_interface/simulation_api_schema.pb.h>
 
+#include <concealer/field_operator_application_engine.hpp>
 #include <simulation_interface/conversions.hpp>
 #include <simulation_interface/zmq_multi_client.hpp>
 #include <std_msgs/msg/float64.hpp>
@@ -113,8 +114,9 @@ public:
     auto register_to_entity_manager = [&]() -> entity::EntityBase & {
       if constexpr (std::is_same_v<ParamsType, VehicleParameters>) {
         if (behavior == VehicleBehavior::autoware()) {
-          return entity_manager_ptr_->spawnEntity<entity::EgoEntity>(
-            name, pose, parameters, getCurrentTime(), configuration_, node_parameters_);
+          return entity_manager_ptr_
+            ->spawnEntity<entity::BasicEgoEntity<concealer::FieldOperatorApplicationEngine>>(
+              name, pose, parameters, getCurrentTime(), configuration_, node_parameters_);
         } else {
           return entity_manager_ptr_->spawnEntity<entity::VehicleEntity>(
             name, pose, parameters, getCurrentTime(),
