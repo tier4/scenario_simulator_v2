@@ -211,27 +211,15 @@ void EgoEntity::requestAssignRoute(
   const traffic_simulator::RouteOption & option)
 {
   if (option.use_lane_ids_for_routing) {
-    concealer::FieldOperatorApplication::RouteOption route_option;
-    route_option.allow_goal_modification = option.allow_goal_modification;
-
     assert(not route.empty());
 
     auto goal = static_cast<geometry_msgs::msg::Pose>(route.back());
-    using autoware_adapi_v1_msgs::msg::RouteSegment;
-    auto make_segment = [](const int64_t id) {
-      RouteSegment segment;
-      segment.preferred.id = id;
-      segment.preferred.type = "lane";
-      // NOTE: If traffic_simulator supports to the overlap of lanelet pose,
-      //       the second and subsequent lanelet pose are packed into segment.alternatives.
-      return segment;
-    };
 
-    std::vector<RouteSegment> route_segments;
+    lanelet::Ids route_lanelets;
     traffic_simulator::RoutingConfiguration routing_configuration;
     routing_configuration.allow_lane_change = true;
     if (auto current_lanelet_pose = getCanonicalizedLaneletPose()) {
-      route_segments.push_back(make_segment(current_lanelet_pose->getLaneletId()));
+      route_lanelets.push_back(current_lanelet_pose->getLaneletId());
     } else {
       throw common::Error(
         "Failed to get current lanelet of ego entity. (", __FILE__, ":", __LINE__, ")");
@@ -240,29 +228,22 @@ void EgoEntity::requestAssignRoute(
     for (const auto & route_point : route) {
       // NOTE: Interpolating between lanelets because set route API requires continuous lanelet ids on lanelet graph
       auto segment_route = route::routeFromGraph(
-        route_segments.back().preferred.id, route_point.getLaneletId(), routing_configuration);
-      std::transform(
-        segment_route.begin(), segment_route.end(), std::back_inserter(route_segments),
-        [make_segment](const int64_t & lanelet_id) { return make_segment(lanelet_id); });
+        route_lanelets.back(), route_point.getLaneletId(), routing_configuration);
+      route_lanelets.insert(route_lanelets.end(), segment_route.begin(), segment_route.end());
     }
 
     // NOTE: Make the lanelet IDs unique, because set route API recognizes duplicate IDs as loops and does not accept.
-    route_segments.erase(
-      std::unique(
-        route_segments.begin(), route_segments.end(),
-        [](const RouteSegment & a, const RouteSegment & b) {
-          return a.preferred.id == b.preferred.id;
-        }),
-      route_segments.end());
+    route_lanelets.erase(
+      std::unique(route_lanelets.begin(), route_lanelets.end()), route_lanelets.end());
 
     requestClearRoute();
 
     if (not initialized) {
       initialize(getMapPose());
-      plan(goal, route_segments, route_option);
+      plan(goal, route_lanelets, option.allow_goal_modification);
       // NOTE: engage() will be executed at simulation-time 0.
     } else {
-      plan(goal, route_segments, route_option);
+      plan(goal, route_lanelets, option.allow_goal_modification);
       FieldOperatorApplication::engage();
     }
   } else {
@@ -289,9 +270,6 @@ void EgoEntity::requestAssignRoute(
   } else {
     requestClearRoute();
 
-    concealer::FieldOperatorApplication::RouteOption route_option;
-    route_option.allow_goal_modification = option.allow_goal_modification;
-
     assert(not route.empty());
 
     auto goal = route.back();
@@ -302,10 +280,10 @@ void EgoEntity::requestAssignRoute(
 
     if (not initialized) {
       initialize(getMapPose());
-      plan(goal, waypoints, route_option);
+      plan(goal, waypoints, option.allow_goal_modification);
       // NOTE: engage() will be executed at simulation-time 0.
     } else {
-      plan(goal, waypoints, route_option);
+      plan(goal, waypoints, option.allow_goal_modification);
       FieldOperatorApplication::engage();
     }
   }
@@ -366,8 +344,6 @@ auto EgoEntity::requestReplanRoute(
       The developers should consider manual override simulation to determine whether support it or not.
    */
   {
-    concealer::FieldOperatorApplication::RouteOption route_option;
-    route_option.allow_goal_modification = allow_goal_modification;
     assert(not route.empty());
     std::vector<geometry_msgs::msg::Pose> waypoints;
     if (route.size() > 1) {
@@ -375,7 +351,7 @@ auto EgoEntity::requestReplanRoute(
         route.begin(), route.end() - 1, waypoints.begin(),
         [](const geometry_msgs::msg::PoseStamped & pose) { return pose.pose; });
     }
-    plan(route.back().pose, waypoints, route_option);
+    plan(route.back().pose, waypoints, allow_goal_modification);
   }
   enableAutowareControl();
   FieldOperatorApplication::engage();

@@ -17,6 +17,7 @@
 
 #include <concealer/field_operator_application.hpp>
 #include <concealer/launch.hpp>
+#include <cstdint>
 #include <get_parameter/get_parameter.hpp>
 #include <iomanip>
 #include <scenario_simulator_exception/exception.hpp>
@@ -82,6 +83,36 @@ struct FieldOperatorApplicationEngine : public FieldOperatorApplication
       }
     }())
   {
+  }
+
+  auto plan(
+    const geometry_msgs::msg::Pose & goal, const std::vector<std::int64_t> & route,
+    const bool allow_goal_modification) -> void
+  {
+    RouteOption route_option;
+    route_option.allow_goal_modification = allow_goal_modification;
+
+    std::vector<autoware_adapi_v1_msgs::msg::RouteSegment> route_segments;
+    for (const auto id : route) {
+      autoware_adapi_v1_msgs::msg::RouteSegment segment;
+      segment.preferred.id = id;
+      segment.preferred.type = "lane";
+      // NOTE: If traffic_simulator supports to the overlap of lanelet pose,
+      //       the second and subsequent lanelet pose are packed into segment.alternatives.
+      route_segments.push_back(segment);
+    }
+
+    FieldOperatorApplication::plan(goal, route_segments, route_option);
+  }
+
+  auto plan(
+    const geometry_msgs::msg::Pose & goal, const std::vector<geometry_msgs::msg::Pose> & waypoints,
+    const bool allow_goal_modification) -> void
+  {
+    RouteOption route_option;
+    route_option.allow_goal_modification = allow_goal_modification;
+
+    FieldOperatorApplication::plan(goal, waypoints, route_option);
   }
 };
 }  // namespace concealer
