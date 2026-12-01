@@ -35,10 +35,12 @@
 #include <string>
 #include <unordered_map>
 
-#if defined(LR_MBP_WRAPPER_NODE) || defined(LR_CTRL_WRAPPER_NODE) || defined(LR_CV_WRAPPER_NODE)
+#if defined(LR_MBP_WRAPPER_NODE) || defined(LR_CTRL_WRAPPER_NODE) || defined(LR_CV_WRAPPER_NODE) || \
+  defined(LR_PLANNING_WRAPPER_NODE)
 #define LR_ANY_WRAPPER_NODE 1
 #include <autoware/agnocast_wrapper/diagnostic_updater.hpp>
 #include <autoware/agnocast_wrapper/node.hpp>
+#include <autoware/agnocast_wrapper/runtime.hpp>
 #else
 #include <diagnostic_updater/diagnostic_updater.hpp>
 #endif
@@ -67,6 +69,12 @@ inline Registry & registry()
 // The rclcpp::Node of a new wrapper node; the wrapper lives as long as the returned pointer (or a copy).
 inline rclcpp::Node::SharedPtr make_node(const std::string & name, const rclcpp::NodeOptions & options)
 {
+  // The wrapper of a workspace built with ENABLE_AGNOCAST=1 picks its backend from ENABLE_AGNOCAST at run
+  // time; only the rclcpp one hands out an rclcpp::Node (psim's in_image.sh runs with ENABLE_AGNOCAST=0).
+  if (autoware::agnocast_wrapper::use_agnocast()) {
+    throw std::runtime_error(
+      "lockstep_runner needs the rclcpp backend of autoware_agnocast_wrapper: run it with ENABLE_AGNOCAST=0");
+  }
   auto wrapper = std::make_shared<WrapperNode>(name, options);
   const std::shared_ptr<rclcpp::Node> inner = wrapper->get_rclcpp_node();
   rclcpp::Node::SharedPtr node(wrapper, inner.get());
@@ -116,6 +124,12 @@ inline std::shared_ptr<::diagnostic_updater::Updater> make_updater(rclcpp::Node 
 {
   return std::make_shared<::diagnostic_updater::Updater>(&node);
 }
+#endif
+
+#ifdef LR_PLANNING_WRAPPER_NODE
+inline WrapperNode & for_planning(rclcpp::Node & node) { return wrapper_of(node); }
+#else
+inline rclcpp::Node & for_planning(rclcpp::Node & node) { return node; }
 #endif
 
 #ifdef LR_CV_WRAPPER_NODE

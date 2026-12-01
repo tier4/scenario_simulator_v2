@@ -32,6 +32,8 @@
 #include <autoware/trajectory_modifier/trajectory_modifier_plugin_base.hpp>
 #include <autoware/trajectory_modifier/utils.hpp>
 #include <autoware/trajectory_ranker/trajectory_ranker_wrapper.hpp>
+#include "lockstep_runner/ros_compat.hpp"
+
 #include <autoware/trajectory_validator/detail/diagnostic.hpp>
 #include <autoware/trajectory_validator/detail/risk_action.hpp>
 #include <autoware/trajectory_validator/trajectory_validator_wrapper.hpp>
@@ -329,12 +331,13 @@ TrajectorySelectorStage::TrajectorySelectorStage(
   s.route_handler = std::make_shared<autoware::route_handler::RouteHandler>();
   const auto vehicle_info = autoware::vehicle_info_utils::VehicleInfoUtils(*s.node).getVehicleInfo();
   s.concatenator = std::make_unique<autoware::trajectory_concatenator::TrajectoryConcatenatorWrapper>(
-    *s.node, s.node->get_node_parameters_interface());
+    compat::for_planning(*s.node), s.node->get_node_parameters_interface());
   s.validator = std::make_unique<validator::TrajectoryValidatorWrapper>(
-    *s.node, s.node->get_node_parameters_interface(), vehicle_info, s.time_keeper);
+    compat::for_planning(*s.node), s.node->get_node_parameters_interface(), vehicle_info, s.time_keeper);
   s.ranker = std::make_unique<ranker::TrajectoryRankerWrapper>(
-    *s.node, s.node->get_node_parameters_interface(), vehicle_info, s.time_keeper);
-  s.adapter = std::make_unique<autoware::trajectory_adapter::TrajectoryAdapterWrapper>(*s.node, s.time_keeper);
+    compat::for_planning(*s.node), s.node->get_node_parameters_interface(), vehicle_info, s.time_keeper);
+  s.adapter = std::make_unique<autoware::trajectory_adapter::TrajectoryAdapterWrapper>(
+    compat::for_planning(*s.node), s.time_keeper);
   // selector::Params (generator_name_prefixes, fallback_period_ms), read as the node's listener reads them.
   s.generator_name_prefixes = s.node->declare_parameter<std::vector<std::string>>("generator_name_prefixes");
   s.fallback_period_ns = s.node->declare_parameter<std::int64_t>("fallback_period_ms") * 1'000'000;
