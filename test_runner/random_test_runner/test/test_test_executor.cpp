@@ -112,6 +112,12 @@ public:
     field_operator_application_mock =
       std::make_shared<::testing::StrictMock<MockFieldOperatorApplication>>();
 
+  template <typename EgoEntityType, typename... Ts>
+  auto spawn(Ts &&... xs)
+  {
+    return spawn(std::forward<decltype(xs)>(xs)...);
+  }
+
   MOCK_METHOD(bool, updateFrame, (), ());
   MOCK_METHOD(
     bool, spawn,
