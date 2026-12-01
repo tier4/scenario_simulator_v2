@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <cstdint>
 #include <openscenario_interpreter/reader/attribute.hpp>
 #include <openscenario_interpreter/reader/element.hpp>
 #include <openscenario_interpreter/simulator_core.hpp>
@@ -51,7 +52,7 @@ LanePosition::operator NativeLanePosition() const
 
 LanePosition::operator NativeWorldPosition() const
 {
-  return convert<NativeWorldPosition>(static_cast<NativeLanePosition>(*this));
+  return toNativeWorldPosition(static_cast<NativeLanePosition>(*this));
 }
 }  // namespace syntax
 }  // namespace openscenario_interpreter
