@@ -321,6 +321,9 @@ if(SSV2_HEADLESS_EGO)
     ament_target_dependencies(${target} ${autoware_deps})
     # autoware_trajectory_validator installs autoware/trajectory_validator/ under include/ but exports only
     # include/autoware_trajectory_validator in some workspaces: planning.cpp includes the former.
+    # And when it carries messages (a later version), ament_target_dependencies' target mode drops its
+    # libraries (autoware_trajectory_validator_lib holds TrajectoryValidatorWrapper): link them explicitly.
+    target_link_libraries(${target} ${autoware_trajectory_validator_LIBRARIES})
     if(autoware_trajectory_validator_DIR)
       get_filename_component(tv_include "${autoware_trajectory_validator_DIR}/../../../include" ABSOLUTE)
       if(EXISTS "${tv_include}/autoware/trajectory_validator/detail/diagnostic.hpp")
