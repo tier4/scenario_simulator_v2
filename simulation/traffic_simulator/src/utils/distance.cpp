@@ -422,22 +422,9 @@ auto distanceToYieldStop(
   return std::nullopt;
 }
 
-static auto statusReference(const CanonicalizedEntityStatus & status)
-  -> const CanonicalizedEntityStatus &
-{
-  return status;
-}
-
-static auto statusReference(const OtherEntityStatuses::value_type & entry)
-  -> const CanonicalizedEntityStatus &
-{
-  return entry.second;
-}
-
-template <typename StatusRange>
 static auto distanceToCrossingTraffic(
   const lanelet::Ids & following_lanelets, const math::geometry::CatmullRomSplineInterface & spline,
-  const CanonicalizedEntityStatus & from_status, const StatusRange & other_statuses)
+  const CanonicalizedEntityStatus & from_status, const OtherEntityStatuses & other_statuses)
   -> std::optional<double>
 {
   constexpr auto required_gap = 5.0;
@@ -545,8 +532,7 @@ static auto distanceToCrossingTraffic(
         const auto crossing_s =
           lanelet_wrapper::lanelet_map::centerPointsSpline(id)->getCollisionPointIn2D(
             lanelet_wrapper::lanelet_map::laneletPolygon(crossed_id), true)) {
-        for (const auto & entry : other_statuses) {
-          const auto & status = statusReference(entry);
+        for (const auto & [name, status] : other_statuses) {
           if (const auto & pose = status.getCanonicalizedLaneletPose()) {
             if (const auto distance = lanelet_wrapper::distance::longitudinalDistance(
                   static_cast<LaneletPose>(pose.value()),
@@ -581,10 +567,9 @@ static auto distanceToCrossingTraffic(
   return min_distance;
 }
 
-template <typename StatusRange>
-static auto distanceToNearestConflictingPoseImpl(
+auto distanceToNearestConflictingPose(
   const lanelet::Ids & following_lanelets, const math::geometry::CatmullRomSplineInterface & spline,
-  const CanonicalizedEntityStatus & from_status, const StatusRange & other_statuses)
+  const CanonicalizedEntityStatus & from_status, const OtherEntityStatuses & other_statuses)
   -> std::optional<double>
 {
   if (not from_status.isInLanelet()) {
@@ -600,8 +585,7 @@ static auto distanceToNearestConflictingPoseImpl(
 
   const auto crosswalk_ids =
     lanelet_wrapper::lanelet_map::conflictingCrosswalkIds(following_lanelets);
-  for (const auto & entry : other_statuses) {
-    const auto & status = statusReference(entry);
+  for (const auto & [name, status] : other_statuses) {
     if (
       not status.isInLanelet() or
       std::find(crosswalk_ids.cbegin(), crosswalk_ids.cend(), status.getLaneletId()) ==
@@ -616,8 +600,7 @@ static auto distanceToNearestConflictingPoseImpl(
   }
 
   const auto lane_ids = lanelet_wrapper::lanelet_map::conflictingLaneIds(following_lanelets);
-  for (const auto & entry : other_statuses) {
-    const auto & status = statusReference(entry);
+  for (const auto & [name, status] : other_statuses) {
     if (
       not status.isInLanelet() or
       std::find(lane_ids.cbegin(), lane_ids.cend(), status.getLaneletId()) == lane_ids.cend()) {
@@ -640,24 +623,6 @@ static auto distanceToNearestConflictingPoseImpl(
   }
 
   return min_distance;
-}
-
-auto distanceToNearestConflictingPose(
-  const lanelet::Ids & following_lanelets, const math::geometry::CatmullRomSplineInterface & spline,
-  const CanonicalizedEntityStatus & from_status,
-  const std::vector<CanonicalizedEntityStatus> & other_statuses) -> std::optional<double>
-{
-  return distanceToNearestConflictingPoseImpl(
-    following_lanelets, spline, from_status, other_statuses);
-}
-
-auto distanceToNearestConflictingPose(
-  const lanelet::Ids & following_lanelets, const math::geometry::CatmullRomSplineInterface & spline,
-  const CanonicalizedEntityStatus & from_status, const OtherEntityStatuses & other_statuses)
-  -> std::optional<double>
-{
-  return distanceToNearestConflictingPoseImpl(
-    following_lanelets, spline, from_status, other_statuses);
 }
 
 auto distanceToSpline(
