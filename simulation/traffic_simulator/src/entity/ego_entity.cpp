@@ -62,7 +62,9 @@ EgoEntity::EgoEntity(
       // clang-format off
       parameters.push_back("map_path:=" + configuration.map_path.string());
       parameters.push_back("lanelet2_map_file:=" + configuration.getLanelet2MapFile());
-      parameters.push_back("pointcloud_map_file:=" + configuration.getPointCloudMapFile());
+      if (configuration.hasPointCloudMap()) {
+        parameters.push_back("pointcloud_map_file:=" + configuration.getPointCloudMapFile());
+      }
       parameters.push_back("sensor_model:=" + common::getParameter<std::string>(node_parameters, "sensor_model"));
       parameters.push_back("vehicle_model:=" + common::getParameter<std::string>(node_parameters, "vehicle_model"));
       parameters.push_back("rviz_config:=" + common::getParameter<std::string>(node_parameters, "rviz_config"));

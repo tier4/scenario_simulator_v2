@@ -52,7 +52,9 @@ struct Configuration
    *  This setting comes from the argument of the same name (= `map_path`) in
    *  the launch file of ArchitectureProposal. In general, Autoware expects
    *  this argument to be given the path to the directory containing the two HD
-   *  maps, lanelet_map.osm and pointcloud_map.pcd.
+   *  maps, lanelet_map.osm and pointcloud_map.pcd. The pointcloud_map.pcd is
+   *  optional here: without one, pointcloud_map_file is empty
+   *  (hasPointCloudMap() is false) and Autoware is not given the argument.
    *
    *  Depending on your map file, you may need to include additional files in
    *  this directory. For example, Autoware.Auto (at the time this comment was
@@ -101,9 +103,9 @@ struct Configuration
         "The map_path must be a directory (given an ", std::quoted(map_path.string()), ")");
     } else if (not contains(map_path, ".osm")) {
       throw common::SimulationError("The map_path must contain at least one *.osm file");
-    } else if (not contains(map_path, ".pcd")) {
-      throw common::SimulationError("The map_path must contain at least one *.pcd file");
     } else {
+      // A *.pcd is not required: the point cloud map is only for Autoware's localization and perception, which a
+      // headless ego does not start, and the sensors of a scenario are simulated. See hasPointCloudMap().
       return map_path;
     }
   }
@@ -140,6 +142,8 @@ struct Configuration
       throw common::SimulationError("The map_path must contain at least one *.osm file");
     }
   }
+
+  auto hasPointCloudMap() const -> bool { return not pointcloud_map_file.empty(); }
 
   auto getPointCloudMapFile() const -> const auto &
   {
