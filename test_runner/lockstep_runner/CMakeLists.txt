@@ -116,6 +116,28 @@ if(autoware_ml_planner_FOUND)
   lr_header_mentions(LR_ML_PLANNER_ACCEL autoware_ml_planner
     autoware/ml_planner/ml_planner_core.hpp "current_acceleration_mps2")
 endif()
+# The copied headers of src/vendor must be those of the sources the installed library was built from (see
+# src/vendor/README.md): a Graph the library constructs that is larger than the header says writes past the
+# object the runner allocated. The library says which one it is: a later diagnostic_graph_aggregator has
+# Graph::set_override (and the member node_dict_ that goes with it); src/vendor/graph_with_override holds its
+# headers, src/vendor/autoware_diagnostic_graph_aggregator the earlier ones.
+set(LR_GRAPH_VENDOR ${CMAKE_CURRENT_SOURCE_DIR}/src/vendor/autoware_diagnostic_graph_aggregator)
+set(LR_GRAPH_WITH_OVERRIDE 0)
+find_package(autoware_diagnostic_graph_aggregator QUIET)
+if(autoware_diagnostic_graph_aggregator_FOUND AND autoware_diagnostic_graph_aggregator_DIR)
+  get_filename_component(dga_prefix "${autoware_diagnostic_graph_aggregator_DIR}/../../.." ABSOLUTE)
+  file(GLOB dga_libs "${dga_prefix}/lib/libautoware_diagnostic_graph_aggregator*.so")
+  foreach(dga_lib IN LISTS dga_libs)
+    execute_process(COMMAND nm -D --defined-only -C "${dga_lib}" OUTPUT_VARIABLE dga_symbols ERROR_QUIET)
+    if(dga_symbols MATCHES "Graph::set_override")
+      set(LR_GRAPH_WITH_OVERRIDE 1)
+    endif()
+  endforeach()
+endif()
+if(LR_GRAPH_WITH_OVERRIDE)
+  set(LR_GRAPH_VENDOR ${CMAKE_CURRENT_SOURCE_DIR}/src/vendor/graph_with_override/autoware_diagnostic_graph_aggregator)
+endif()
+message(STATUS "lockstep_runner: diagnostic_graph_aggregator headers from ${LR_GRAPH_VENDOR}")
 foreach(feature LR_MBP_WRAPPER_NODE LR_MBP_PRIORITY LR_MBP_PATH_CUT LR_MBP_OBJECT_DECEL LR_MBP_REMAP_LABELS
                 LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_CTRL_WRAPPER_NODE LR_CV_WRAPPER_NODE LR_CV_HAZARD LR_ML_PLANNER_ACCEL LR_PLANNING_WRAPPER_NODE)
   if(${feature})
@@ -396,7 +418,7 @@ if(SSV2_HEADLESS_EGO)
       $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
       $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/vendor/autoware_vehicle_cmd_gate>
     PRIVATE
-      ${CMAKE_CURRENT_SOURCE_DIR}/src/vendor/autoware_diagnostic_graph_aggregator)
+      ${LR_GRAPH_VENDOR})
   # Packages that carry messages put ament_target_dependencies in its target mode, which drops their
   # _INCLUDE_DIRS / _LIBRARIES (the component libraries): pass them explicitly (as the selector does).
   foreach(dep IN LISTS lockstep_control_deps)

@@ -19,3 +19,13 @@ Source: autoware universe `dce04b89ecf7d36efeff8b597560cb3a83f4e21c` (the psim w
 Only `Graph`'s own members are used (its constructor, `update`, `create_struct_msg`,
 `create_status_msg`); the node and leaf classes are read through those messages, so their headers
 are not copied.
+
+## A second set: Graph with `set_override`
+
+A later `autoware_diagnostic_graph_aggregator` has `Graph::set_override` and the member `node_dict_`; the
+header above would give a `Graph` smaller than the one the library constructs (a heap overflow the first time
+it is built). `graph_with_override/autoware_diagnostic_graph_aggregator/` holds that version's four headers,
+copied from `system/system/autoware_diagnostic_graph_aggregator/src/common/` of the psim workspace
+`pilot-auto.x2.exp-at-20261201` (pilot-auto.x2 `exp_AT/2026_11_31/from_6.3.0-alpha`, `bbcbd87`). CMakeLists.txt
+picks the set by looking for `Graph::set_override` among the installed library's symbols; the status line
+"diagnostic_graph_aggregator headers from ..." says which.
