@@ -80,12 +80,34 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace
 {
 namespace fs = std::filesystem;
 using Nanoseconds = std::int64_t;
+
+// rosbag2_storage::SerializedBagMessage::time_stamp (Humble) is recv_timestamp from Jazzy on, as in
+// recorded_objects.cpp.
+template <typename T, typename = void>
+struct has_recv_timestamp : std::false_type
+{
+};
+template <typename T>
+struct has_recv_timestamp<T, std::void_t<decltype(std::declval<T>().recv_timestamp)>>
+: std::true_type
+{
+};
+template <typename T>
+Nanoseconds log_time(const T & message)
+{
+  if constexpr (has_recv_timestamp<T>::value) {
+    return message.recv_timestamp;
+  } else {
+    return message.time_stamp;
+  }
+}
 using autoware_internal_planning_msgs::msg::CandidateTrajectories;
 using autoware_perception_msgs::msg::TrackedObjects;
 using autoware_perception_msgs::msg::TrafficLightGroupArray;
@@ -237,7 +259,7 @@ int main(int argc, char ** argv)
   Nanoseconds last_log = 0;
   while (reader.has_next()) {
     const auto m = reader.read_next();
-    const Nanoseconds log = m->time_stamp;
+    const Nanoseconds log = log_time(*m);
     if (!origin) origin = log;
     last_log = log;
     auto serialized = std::make_shared<rclcpp::SerializedMessage>(*m->serialized_data);

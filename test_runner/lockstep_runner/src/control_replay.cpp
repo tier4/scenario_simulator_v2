@@ -76,12 +76,34 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace
 {
 using lockstep_runner::Nanoseconds;
+
+// rosbag2_storage::SerializedBagMessage::time_stamp (Humble) is recv_timestamp from Jazzy on, as in
+// recorded_objects.cpp.
+template <typename T, typename = void>
+struct has_recv_timestamp : std::false_type
+{
+};
+template <typename T>
+struct has_recv_timestamp<T, std::void_t<decltype(std::declval<T>().recv_timestamp)>>
+: std::true_type
+{
+};
+template <typename T>
+Nanoseconds log_time(const T & message)
+{
+  if constexpr (has_recv_timestamp<T>::value) {
+    return message.recv_timestamp;
+  } else {
+    return message.time_stamp;
+  }
+}
 using Status = autoware_control_validator::msg::ControlValidatorStatus;
 using autoware_adapi_v1_msgs::msg::OperationModeState;
 
@@ -159,7 +181,7 @@ std::vector<BagMessage> read_all(const std::string & bag, const std::vector<std:
   std::vector<BagMessage> out;
   while (reader.has_next()) {
     auto m = reader.read_next();
-    out.push_back({m->time_stamp, m->topic_name, m});
+    out.push_back({log_time(*m), m->topic_name, m});
   }
   return out;
 }
@@ -617,7 +639,7 @@ int main(int argc, char ** argv)
 
   while (reader.has_next()) {
     const auto m = reader.read_next();
-    const Nanoseconds now = m->time_stamp;
+    const Nanoseconds now = log_time(*m);
     if (!origin) origin = now;
     const double t = static_cast<double>(now - *origin) * 1e-9;
     const auto & topic = m->topic_name;

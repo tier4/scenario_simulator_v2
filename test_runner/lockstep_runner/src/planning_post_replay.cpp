@@ -64,11 +64,33 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace
 {
 using Nanoseconds = std::int64_t;
+
+// rosbag2_storage::SerializedBagMessage::time_stamp (Humble) is recv_timestamp from Jazzy on, as in
+// recorded_objects.cpp.
+template <typename T, typename = void>
+struct has_recv_timestamp : std::false_type
+{
+};
+template <typename T>
+struct has_recv_timestamp<T, std::void_t<decltype(std::declval<T>().recv_timestamp)>>
+: std::true_type
+{
+};
+template <typename T>
+Nanoseconds log_time(const T & message)
+{
+  if constexpr (has_recv_timestamp<T>::value) {
+    return message.recv_timestamp;
+  } else {
+    return message.time_stamp;
+  }
+}
 using autoware_internal_planning_msgs::msg::CandidateTrajectories;
 using autoware_planning_msgs::msg::Trajectory;
 using autoware_planning_msgs::msg::TrajectoryPoint;
@@ -185,7 +207,7 @@ int main(int argc, char ** argv)
       map_bin = deserialize<autoware_map_msgs::msg::LaneletMapBin>(*data);
       continue;
     }
-    Nanoseconds key = m->time_stamp;
+    Nanoseconds key = log_time(*m);
     const bool is_input = m->topic_name == t_kin || m->topic_name == t_acc || m->topic_name == t_steer ||
                           m->topic_name == t_pred || m->topic_name == t_obj || m->topic_name == t_tl ||
                           m->topic_name == t_route;
