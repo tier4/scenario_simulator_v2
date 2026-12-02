@@ -19,7 +19,7 @@
 #include <boost/geometry/geometries/linestring.hpp>
 #include <boost/geometry/geometries/point_xy.hpp>
 #include <geometry/bounding_box.hpp>
-#include <geometry/intersection/collision.hpp>
+#include <traffic_simulator/utils/collision.hpp>
 
 namespace math
 {

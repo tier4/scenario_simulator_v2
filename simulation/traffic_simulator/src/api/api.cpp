@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <geometry/intersection/collision.hpp>
 #include <traffic_simulator/api/api.hpp>
+#include <traffic_simulator/utils/collision.hpp>
 
 namespace traffic_simulator
 {
