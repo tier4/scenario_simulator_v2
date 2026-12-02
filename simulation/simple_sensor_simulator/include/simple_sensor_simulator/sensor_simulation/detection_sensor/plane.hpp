@@ -12,16 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef GEOMETRY__PLANE_HPP_
-#define GEOMETRY__PLANE_HPP_
+#ifndef SIMPLE_SENSOR_SIMULATOR__SENSOR_SIMULATION__DETECTION_SENSOR__PLANE_HPP_
+#define SIMPLE_SENSOR_SIMULATOR__SENSOR_SIMULATION__DETECTION_SENSOR__PLANE_HPP_
 
 #include <geometry_msgs/msg/point.hpp>
 #include <geometry_msgs/msg/vector3.hpp>
 #include <optional>
 
-namespace math
-{
-namespace geometry
+namespace simple_sensor_simulator
 {
 
 /// @class Plane
@@ -40,6 +38,5 @@ struct Plane
   const geometry_msgs::msg::Vector3 normal_;
   const double d_;
 };
-}  // namespace geometry
-}  // namespace math
-#endif  // GEOMETRY__PLANE_HPP_
+}  // namespace simple_sensor_simulator
+#endif  // SIMPLE_SENSOR_SIMULATOR__SENSOR_SIMULATION__DETECTION_SENSOR__PLANE_HPP_

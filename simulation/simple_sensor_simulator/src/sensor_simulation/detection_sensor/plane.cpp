@@ -17,9 +17,7 @@
 #include <scenario_simulator_exception/exception.hpp>
 #include <simple_sensor_simulator/sensor_simulation/detection_sensor/plane.hpp>
 
-namespace math
-{
-namespace geometry
+namespace simple_sensor_simulator
 {
 Plane::Plane(const geometry_msgs::msg::Point & point, const geometry_msgs::msg::Vector3 & normal)
 : normal_(normal), d_(-(normal.x * point.x + normal.y * point.y + normal.z * point.z))
@@ -35,5 +33,4 @@ auto Plane::offset(const geometry_msgs::msg::Point & point) const -> double
 {
   return normal_.x * point.x + normal_.y * point.y + normal_.z * point.z + d_;
 }
-}  // namespace geometry
-}  // namespace math
+}  // namespace simple_sensor_simulator

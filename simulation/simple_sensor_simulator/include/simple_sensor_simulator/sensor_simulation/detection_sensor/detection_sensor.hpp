@@ -67,7 +67,7 @@ public:
     const std::vector<std::string> & lidar_detected_entities) = 0;
 
 private:
-  std::optional<math::geometry::Plane> ego_plane_opt_{std::nullopt};
+  std::optional<Plane> ego_plane_opt_{std::nullopt};
   std::optional<geometry_msgs::msg::Pose> ego_plane_pose_opt_{std::nullopt};
 };
 
