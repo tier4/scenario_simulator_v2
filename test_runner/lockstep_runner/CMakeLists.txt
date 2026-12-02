@@ -128,13 +128,19 @@ endforeach()
 if(LR_MBP_WRAPPER_NODE OR LR_CTRL_WRAPPER_NODE OR LR_CV_WRAPPER_NODE OR LR_PLANNING_WRAPPER_NODE)
   find_package(autoware_agnocast_wrapper REQUIRED)
   include_directories(SYSTEM ${autoware_agnocast_wrapper_INCLUDE_DIRS})
-  link_libraries(${autoware_agnocast_wrapper_LIBRARIES})
+  set(LR_WRAPPER_LIBS ${autoware_agnocast_wrapper_LIBRARIES})
   if(DEFINED ENV{ENABLE_AGNOCAST} AND "$ENV{ENABLE_AGNOCAST}" STREQUAL "1")
     find_package(agnocastlib REQUIRED)
     include_directories(SYSTEM ${agnocastlib_INCLUDE_DIRS})
-    link_libraries(${agnocastlib_LIBRARIES})
+    list(APPEND LR_WRAPPER_LIBS ${agnocastlib_LIBRARIES})
     add_compile_definitions(USE_AGNOCAST_ENABLED)
   endif()
+  # The packages' _LIBRARIES lists carry their whole dependency closure, each library many times over
+  # (agnocastlib's runs to some 1900 entries): linked into every executable they made the link of the
+  # replay tools, which need none of it, take longer than the compile. Only what makes nodes through
+  # ros_compat.hpp links them (lockstep_runner_prediction, lockstep_runner_control, lockstep_runner_target),
+  # and without the repeats.
+  list(REMOVE_DUPLICATES LR_WRAPPER_LIBS)
 endif()
 message(STATUS "lockstep_runner: MBP wrapper node=${LR_MBP_WRAPPER_NODE} priority=${LR_MBP_PRIORITY} "
   "path cut=${LR_MBP_PATH_CUT} object decel=${LR_MBP_OBJECT_DECEL} remap=${LR_MBP_REMAP_LABELS} "
@@ -200,6 +206,9 @@ if(TARGET lockstep_runner_replay)
     list(APPEND lockstep_prediction_sources src/signal_stop_predictor.cpp)
   endif()
   add_library(lockstep_runner_prediction STATIC ${lockstep_prediction_sources})
+  if(LR_WRAPPER_LIBS)
+    target_link_libraries(lockstep_runner_prediction PUBLIC ${LR_WRAPPER_LIBS})
+  endif()
   target_include_directories(lockstep_runner_prediction PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
   ament_target_dependencies(lockstep_runner_prediction PUBLIC
@@ -324,6 +333,9 @@ if(SSV2_HEADLESS_EGO)
     # And when it carries messages (a later version), ament_target_dependencies' target mode drops its
     # libraries (autoware_trajectory_validator_lib holds TrajectoryValidatorWrapper): link them explicitly.
     target_link_libraries(${target} ${autoware_trajectory_validator_LIBRARIES})
+    if(LR_WRAPPER_LIBS)
+      target_link_libraries(${target} ${LR_WRAPPER_LIBS})
+    endif()
     if(autoware_trajectory_validator_DIR)
       get_filename_component(tv_include "${autoware_trajectory_validator_DIR}/../../../include" ABSOLUTE)
       if(EXISTS "${tv_include}/autoware/trajectory_validator/detail/diagnostic.hpp")
@@ -376,6 +388,9 @@ if(SSV2_HEADLESS_EGO)
   endforeach()
   add_library(lockstep_runner_control STATIC src/control.cpp src/control_mrm.cpp)
   set_target_properties(lockstep_runner_control PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  if(LR_WRAPPER_LIBS)
+    target_link_libraries(lockstep_runner_control PUBLIC ${LR_WRAPPER_LIBS})
+  endif()
   target_include_directories(lockstep_runner_control
     PUBLIC
       $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
