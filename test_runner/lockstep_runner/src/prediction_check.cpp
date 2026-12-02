@@ -59,6 +59,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 #include <iostream>
 #include <iterator>
 #include <map>
@@ -313,8 +314,15 @@ public:
     dispatch(*node_, "/map_based_prediction/input/objects", objects);
     PredictedObjects predicted;
     rclcpp::MessageInfo info;
-    if (!output_->take(predicted, info)) {
-      throw std::runtime_error("the node's output was not read back by take()");
+    // The node publishes on its own publisher and this peer reads it through the middleware: the message is
+    // normally there at once, but not always (a node that makes its output through the agnocast wrapper's
+    // publisher sometimes needs a few ms), so wait for it rather than call it a failure at the first miss.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!output_->take(predicted, info)) {
+      if (std::chrono::steady_clock::now() > deadline) {
+        throw std::runtime_error("the node's output was not read back by take() within 5 s");
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     PredictedObjects extra;
     if (output_->take(extra, info)) throw std::runtime_error("more than one output for one input");
