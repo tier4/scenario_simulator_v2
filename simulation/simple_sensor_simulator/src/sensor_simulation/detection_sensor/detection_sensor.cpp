@@ -20,6 +20,7 @@
 #include <boost/uuid/uuid.hpp>
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
+#include <cmath>
 #include <geometry/bounding_box.hpp>
 #include <geometry/quaternion/get_angle_difference.hpp>
 #include <geometry/quaternion/get_normal_vector.hpp>
@@ -106,15 +107,32 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
     // update ego plane if needed
     geometry_msgs::msg::Pose ego_pose_ros;
     simulation_interface::toMsg(ego_pose, ego_pose_ros);
-    if (!ego_plane_opt_ || !ego_plane_pose_opt_ || hasEgoOrientationChanged(ego_pose_ros)) {
-      ego_plane_opt_.emplace(
-        ego_pose_ros.position, math::geometry::getNormalVector(ego_pose_ros.orientation));
+    if (!ego_plane_pose_opt_ || hasEgoOrientationChanged(ego_pose_ros)) {
+      if (const auto normal = math::geometry::getNormalVector(ego_pose_ros.orientation);
+          normal.x == 0.0 && normal.y == 0.0 && normal.z == 0.0) {
+        THROW_SIMULATION_ERROR("Plane cannot be created using zero normal vector.");
+      } else if (
+        std::isnan(ego_pose_ros.position.x) || std::isnan(ego_pose_ros.position.y) ||
+        std::isnan(ego_pose_ros.position.z)) {
+        THROW_SIMULATION_ERROR("Plane cannot be created using point with NaN value.");
+      }
       ego_plane_pose_opt_ = ego_pose_ros;
     }
 
     geometry_msgs::msg::Pose entity_pose_ros;
     simulation_interface::toMsg(entity_pose, entity_pose_ros);
-    return ego_plane_opt_->offset(entity_pose_ros.position) >= 0.0;
+
+    /*
+       The ego plane passes through the position of ego_plane_pose_opt_ and is perpendicular to
+       the z-axis of its orientation. The entity is on or above the plane if the value of the
+       equation of the plane at the position of the entity is not negative.
+    */
+    const auto normal = math::geometry::getNormalVector(ego_plane_pose_opt_->orientation);
+    const auto & origin = ego_plane_pose_opt_->position;
+    const auto & point = entity_pose_ros.position;
+    return normal.x * point.x + normal.y * point.y + normal.z * point.z -
+             (normal.x * origin.x + normal.y * origin.y + normal.z * origin.z) >=
+           0.0;
   }
 }
 
