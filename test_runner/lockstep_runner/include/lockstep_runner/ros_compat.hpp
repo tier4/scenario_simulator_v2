@@ -105,6 +105,18 @@ inline rclcpp::Node::SharedPtr make_node(const std::string & name, const rclcpp:
 }
 #endif
 
+// The rclcpp::Node of a component the factory made (rclcpp_components::NodeInstanceWrapper::get_node_instance()):
+// the component derives from agnocast_wrapper::Node where the underlay's nodes do, from rclcpp::Node otherwise.
+inline rclcpp::Node::SharedPtr component_node(const std::shared_ptr<void> & instance)
+{
+#ifdef LR_MBP_WRAPPER_NODE
+  const auto wrapper = std::static_pointer_cast<WrapperNode>(instance);
+  return rclcpp::Node::SharedPtr(wrapper, wrapper->get_rclcpp_node().get());
+#else
+  return std::static_pointer_cast<rclcpp::Node>(instance);
+#endif
+}
+
 // A read-only shared message as the underlay's callbacks and data take it: autoware_agnocast_wrapper's
 // message_ptr where the workspace was built with ENABLE_AGNOCAST=1 (AUTOWARE_MESSAGE_CONST_SHARED_PTR), else
 // the std::shared_ptr it always was.

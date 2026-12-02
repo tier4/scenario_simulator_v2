@@ -31,6 +31,7 @@
 // stderr: timings.
 
 #include "lockstep_runner/prediction.hpp"
+#include "lockstep_runner/ros_compat.hpp"
 #include "lockstep_runner/seams.hpp"
 
 #include <ament_index_cpp/get_package_prefix.hpp>
@@ -260,7 +261,7 @@ class Rebuilt : public Predictor
 {
 public:
   Rebuilt(const Options & o, const LaneletMapBin & map)
-  : node_(std::make_shared<rclcpp::Node>("map_based_prediction", node_options(o))),
+  : node_(lockstep_runner::compat::make_node("map_based_prediction", node_options(o))),
     prediction_(*node_, map)
   {
     if (!o.params_out.empty()) write_params(*node_, o.params_out);
@@ -294,7 +295,7 @@ public:
     auto factory = loader_->createInstance<rclcpp_components::NodeFactory>(
       "rclcpp_components::NodeFactoryTemplate<" + class_name + ">");
     wrapper_ = std::make_unique<rclcpp_components::NodeInstanceWrapper>(factory->create_node_instance(node_options(o)));
-    node_ = std::static_pointer_cast<rclcpp::Node>(wrapper_->get_node_instance());
+    node_ = lockstep_runner::compat::component_node(wrapper_->get_node_instance());
     if (rcl_enable_ros_time_override(node_->get_clock()->get_clock_handle()) != RCL_RET_OK) {
       throw std::runtime_error("failed to override the clock of the node");
     }
