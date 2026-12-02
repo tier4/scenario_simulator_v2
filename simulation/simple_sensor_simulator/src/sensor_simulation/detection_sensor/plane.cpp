@@ -13,9 +13,9 @@
 // limitations under the License.
 
 #include <cmath>
-#include <geometry/plane.hpp>
 #include <geometry/quaternion/operator.hpp>
 #include <scenario_simulator_exception/exception.hpp>
+#include <simple_sensor_simulator/sensor_simulation/detection_sensor/plane.hpp>
 
 namespace math
 {

@@ -18,7 +18,6 @@
 #include <simulation_interface/simulation_api_schema.pb.h>
 
 #include <autoware_perception_msgs/msg/tracked_objects.hpp>
-#include <geometry/plane.hpp>
 #include <geometry_msgs/msg/pose.hpp>
 #include <get_parameter/get_parameter.hpp>
 #include <memory>
@@ -27,6 +26,7 @@
 #include <random>
 #include <rclcpp/rclcpp.hpp>
 #include <scenario_simulator_exception/exception.hpp>
+#include <simple_sensor_simulator/sensor_simulation/detection_sensor/plane.hpp>
 #include <string>
 #include <unordered_map>
 #include <utility>
