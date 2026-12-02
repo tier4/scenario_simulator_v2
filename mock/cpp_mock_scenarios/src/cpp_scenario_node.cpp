@@ -165,7 +165,7 @@ void CppScenarioNode::checkConfiguration(const traffic_simulator::Configuration 
 {
   try {
     configuration.getLanelet2MapFile();
-    configuration.getPointCloudMapFile();
+    // A point cloud map is optional (configuration.hasPointCloudMap()).
   } catch (const common::SimulationError &) {
     stop(Result::FAILURE);
   }
