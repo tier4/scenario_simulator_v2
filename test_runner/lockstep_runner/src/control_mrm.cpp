@@ -18,6 +18,8 @@
 #include "graph/graph.hpp"  // the copy in src/vendor/autoware_diagnostic_graph_aggregator
 #include "lockstep_runner/control.hpp"
 
+#include <iterator>
+#include <fstream>
 #include <autoware_adapi_v1_msgs/msg/operation_mode_state.hpp>
 
 #include <algorithm>
@@ -103,9 +105,16 @@ struct MrmChain::Graph
 MrmChain::MrmChain(const MrmConfig & config) : graph_(std::make_unique<Graph>())
 {
   auto & g = *graph_;
-  // AggregatorNode: graph_vars is empty in psim (system.launch.xml).
-  g.graph = std::make_unique<agg::Graph>(
-    config.graph_file, "lockstep_runner", nullptr, std::make_shared<agg::VariablesMap>());
+  // AggregatorNode: graph_vars is empty in psim (system.launch.xml) -- or, in a launcher whose graph asks for it
+  // (autoware-main-e2e.yaml: "Requires diagnostic_graph_aggregator graph_vars diag_module_prefix"), the one
+  // variable the launcher sets for a level-4 vehicle, diag_module_prefix: "" (level 2 would be "level2/").
+  auto variables = std::make_shared<agg::VariablesMap>();
+  {
+    std::ifstream graph_text(config.graph_file);
+    const std::string text((std::istreambuf_iterator<char>(graph_text)), std::istreambuf_iterator<char>());
+    if (text.find("diag_module_prefix") != std::string::npos) (*variables)["diag_module_prefix"] = "";
+  }
+  g.graph = std::make_unique<agg::Graph>(config.graph_file, "lockstep_runner", nullptr, variables);
   const auto structure = g.graph->create_struct_msg(rclcpp::Time(0, 0, RCL_ROS_TIME));
   for (size_t i = 0; i < structure.nodes.size(); ++i) {
     g.node_index[structure.nodes[i].path] = i;
