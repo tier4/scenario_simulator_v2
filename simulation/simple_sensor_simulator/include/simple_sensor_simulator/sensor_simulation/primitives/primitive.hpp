@@ -59,13 +59,11 @@ public:
 
 protected:
   std::vector<Vertex> transform() const;
-  std::vector<Vertex> transform(const geometry_msgs::msg::Pose & sensor_pose) const;
   std::vector<Vertex> vertices_;
   std::vector<Triangle> triangles_;
 
 private:
   Vertex transform(const Vertex & v) const;
-  Vertex transform(const Vertex & v, const geometry_msgs::msg::Pose & sensor_pose) const;
 };
 }  // namespace primitives
 }  // namespace simple_sensor_simulator

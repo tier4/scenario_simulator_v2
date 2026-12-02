@@ -73,25 +73,11 @@ Vertex Primitive::transform(const Vertex & v) const
   return toVertex(math::geometry::transformPoint(pose, toPoint(v)));
 }
 
-Vertex Primitive::transform(const Vertex & v, const geometry_msgs::msg::Pose & sensor_pose) const
-{
-  return toVertex(math::geometry::transformPoint(pose, sensor_pose, toPoint(v)));
-}
-
 std::vector<Vertex> Primitive::transform() const
 {
   std::vector<Vertex> ret;
   for (auto & v : vertices_) {
     ret.emplace_back(transform(v));
-  }
-  return ret;
-}
-
-std::vector<Vertex> Primitive::transform(const geometry_msgs::msg::Pose & sensor_pose) const
-{
-  std::vector<Vertex> ret;
-  for (auto & v : vertices_) {
-    ret.emplace_back(transform(v, sensor_pose));
   }
   return ret;
 }
