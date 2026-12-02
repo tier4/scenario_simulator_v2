@@ -20,7 +20,6 @@
 #include <boost/geometry/geometries/point_xy.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/intersection/collision.hpp>
-#include <vector>
 
 namespace math
 {
@@ -47,16 +46,6 @@ bool checkCollision2D(
     return false;
   }
   return true;
-}
-
-bool contains(
-  const std::vector<geometry_msgs::msg::Point> & polygon, const geometry_msgs::msg::Point & point)
-{
-  boost_polygon poly;
-  for (const auto & p : polygon) {
-    boost::geometry::exterior_ring(poly).push_back(boost_point(p.x, p.y));
-  }
-  return boost::geometry::within(boost_point(point.x, point.y), poly);
 }
 }  // namespace geometry
 }  // namespace math
