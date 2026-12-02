@@ -202,7 +202,7 @@ TrajectoryModifierStage::Result TrajectoryModifierStage::process(
   data.route = inputs.route;
   data.traffic_light_signals = inputs.traffic_signals;
   data.lanelet_map = m.lanelet_map;
-  data.lanelet_map_bin = m.lanelet_map_bin;
+  data.lanelet_map_bin = compat::const_message<autoware_map_msgs::msg::LaneletMapBin>(m.lanelet_map_bin);
   if (!data.current_odometry || !data.current_acceleration) {
     result.skipped = "Data is not ready: odometry or acceleration is not set";
     return result;

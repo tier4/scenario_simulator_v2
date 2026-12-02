@@ -34,10 +34,12 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #if defined(LR_MBP_WRAPPER_NODE) || defined(LR_CTRL_WRAPPER_NODE) || defined(LR_CV_WRAPPER_NODE) || \
   defined(LR_PLANNING_WRAPPER_NODE)
 #define LR_ANY_WRAPPER_NODE 1
+#include <autoware/agnocast_wrapper/autoware_agnocast_wrapper.hpp>
 #include <autoware/agnocast_wrapper/diagnostic_updater.hpp>
 #include <autoware/agnocast_wrapper/node.hpp>
 #include <autoware/agnocast_wrapper/runtime.hpp>
@@ -100,6 +102,23 @@ inline WrapperNode & wrapper_of(rclcpp::Node & node)
 inline rclcpp::Node::SharedPtr make_node(const std::string & name, const rclcpp::NodeOptions & options)
 {
   return std::make_shared<rclcpp::Node>(name, options);
+}
+#endif
+
+// A read-only shared message as the underlay's callbacks and data take it: autoware_agnocast_wrapper's
+// message_ptr where the workspace was built with ENABLE_AGNOCAST=1 (AUTOWARE_MESSAGE_CONST_SHARED_PTR), else
+// the std::shared_ptr it always was.
+#ifdef LR_ANY_WRAPPER_NODE
+template <typename T>
+AUTOWARE_MESSAGE_CONST_SHARED_PTR(T) const_message(std::shared_ptr<const T> message)
+{
+  return AUTOWARE_MESSAGE_CONST_SHARED_PTR(T)(std::move(message));
+}
+#else
+template <typename T>
+std::shared_ptr<const T> const_message(std::shared_ptr<const T> message)
+{
+  return message;
 }
 #endif
 

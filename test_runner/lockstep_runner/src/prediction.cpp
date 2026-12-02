@@ -451,7 +451,9 @@ Prediction::Prediction(rclcpp::Node & node, const autoware_map_msgs::msg::Lanele
   }
   impl_->declare_parameters();
   mbp::MapCallback map_callback(compat::for_prediction(&node), impl_->state);
-  map_callback.mapCallback(std::make_shared<const autoware_map_msgs::msg::LaneletMapBin>(map));
+  map_callback.mapCallback(
+    compat::const_message<autoware_map_msgs::msg::LaneletMapBin>(
+      std::make_shared<const autoware_map_msgs::msg::LaneletMapBin>(map)));
 #ifdef LR_MBP_PRIORITY
   if (impl_->stop_predictor) {
     impl_->stop_predictor->setLaneletMap(impl_->state.lanelet_map_ptr);  // as MapCallback does
