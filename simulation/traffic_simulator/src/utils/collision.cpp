@@ -12,11 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <boost/assert.hpp>
-#include <boost/assign/list_of.hpp>
-#include <boost/geometry.hpp>
-#include <boost/geometry/geometries/linestring.hpp>
-#include <geometry/bounding_box.hpp>
+#include <cmath>
 #include <traffic_simulator/utils/collision.hpp>
 
 namespace traffic_simulator

@@ -14,7 +14,6 @@
 
 #include <gtest/gtest.h>
 
-#include <scenario_simulator_exception/exception.hpp>
 #include <traffic_simulator/utils/collision.hpp>
 
 #include "../helper_functions.hpp"
