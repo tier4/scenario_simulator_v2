@@ -22,7 +22,7 @@ from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
 
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction, SetEnvironmentVariable
 
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import FrontendLaunchDescriptionSource
@@ -81,6 +81,7 @@ def default_rviz_config_file():
 
 def launch_setup(context, *args, **kwargs):
     # fmt: off
+    allow_vehicle_specific_mrm_behavior         = LaunchConfiguration("allow_vehicle_specific_mrm_behavior",         default=False)
     architecture_type                           = LaunchConfiguration("architecture_type",                           default="awf/universe/20240605")
     autoware_launch_file                        = LaunchConfiguration("autoware_launch_file",                        default=default_autoware_launch_file_of(architecture_type.perform(context)))
     autoware_launch_package                     = LaunchConfiguration("autoware_launch_package",                     default=default_autoware_launch_package_of(architecture_type.perform(context)))
@@ -115,6 +116,7 @@ def launch_setup(context, *args, **kwargs):
     rviz_config                                 = LaunchConfiguration("rviz_config",                                 default=default_rviz_config_file())
     scenario                                    = LaunchConfiguration("scenario",                                    default=Path("/dev/null"))
     sensor_model                                = LaunchConfiguration("sensor_model",                                default="")
+    simulator_core_shutdown_threshold           = LaunchConfiguration("simulator_core_shutdown_threshold",           default=30)
     sigterm_timeout                             = LaunchConfiguration("sigterm_timeout",                             default=30)
     simulate_localization                       = LaunchConfiguration("simulate_localization",                       default=True)
     speed_condition                             = LaunchConfiguration("speed_condition",                             default="legacy")
@@ -178,6 +180,7 @@ def launch_setup(context, *args, **kwargs):
         else:
             raise FileNotFoundError(f'Executable "{godot_executable_path}" could not be resolved from PATH.')
 
+    print(f"allow_vehicle_specific_mrm_behavior         := {allow_vehicle_specific_mrm_behavior.perform(context)}")
     print(f"architecture_type                           := {architecture_type.perform(context)}")
     print(f"autoware_launch_file                        := {autoware_launch_file.perform(context)}")
     print(f"autoware_launch_package                     := {autoware_launch_package.perform(context)}")
@@ -211,6 +214,7 @@ def launch_setup(context, *args, **kwargs):
     print(f"rviz_config                                 := {rviz_config.perform(context)}")
     print(f"scenario                                    := {scenario.perform(context)}")
     print(f"sensor_model                                := {sensor_model.perform(context)}")
+    print(f"simulator_core_shutdown_threshold           := {simulator_core_shutdown_threshold.perform(context)}")
     print(f"sigterm_timeout                             := {sigterm_timeout.perform(context)}")
     print(f"simulate_localization                       := {simulate_localization.perform(context)}")
     print(f"speed_condition                             := {speed_condition.perform(context)}")
@@ -255,6 +259,7 @@ def launch_setup(context, *args, **kwargs):
 
     def make_parameters():
         parameters = [
+            {"allow_vehicle_specific_mrm_behavior": allow_vehicle_specific_mrm_behavior},
             {"architecture_type": architecture_type},
             {"autoware_launch_file": autoware_launch_file},
             {"autoware_launch_package": autoware_launch_package},
@@ -275,6 +280,7 @@ def launch_setup(context, *args, **kwargs):
             {"post_process_timeout": post_process_timeout},
             {"rviz_config": rviz_config},
             {"sensor_model": sensor_model},
+            {"simulator_core_shutdown_threshold": simulator_core_shutdown_threshold},
             {"simulate_localization": simulate_localization},
             {"speed_condition": speed_condition},
             {"status_monitor_threshold": status_monitor_threshold},
@@ -390,6 +396,7 @@ def launch_setup(context, *args, **kwargs):
 
     return [
         # fmt: off
+        DeclareLaunchArgument("allow_vehicle_specific_mrm_behavior",         default_value=allow_vehicle_specific_mrm_behavior        ),
         DeclareLaunchArgument("architecture_type",                           default_value=architecture_type                          ),
         DeclareLaunchArgument("autoware_launch_file",                        default_value=autoware_launch_file                       ),
         DeclareLaunchArgument("autoware_launch_package",                     default_value=autoware_launch_package                    ),
@@ -417,6 +424,7 @@ def launch_setup(context, *args, **kwargs):
         DeclareLaunchArgument("rviz_config",                                 default_value=rviz_config                                ),
         DeclareLaunchArgument("scenario",                                    default_value=scenario                                   ),
         DeclareLaunchArgument("sensor_model",                                default_value=sensor_model                               ),
+        DeclareLaunchArgument("simulator_core_shutdown_threshold",           default_value=simulator_core_shutdown_threshold          ),
         DeclareLaunchArgument("sigterm_timeout",                             default_value=sigterm_timeout                            ),
         DeclareLaunchArgument("simulate_localization",                       default_value=simulate_localization                      ),
         DeclareLaunchArgument("speed_condition",                             default_value=speed_condition                            ),
@@ -605,5 +613,23 @@ def launch_setup(context, *args, **kwargs):
     )
 
 
+def set_ros_domain_id(context, *args, **kwargs):
+    # If ros_domain_id is given, run the simulator (and Autoware, which inherits this environment via
+    # execvp) in that ROS domain. e.g. the redundant Autoware setup requires Main ECU in domain 1,
+    # because Sub ECU (domain 2) and Main MRM (domain 3) are bridged to domain 1.
+    # If it is empty (default), ROS_DOMAIN_ID is inherited from the caller as before.
+    ros_domain_id = LaunchConfiguration("ros_domain_id").perform(context)
+    if ros_domain_id:
+        print(f"ros_domain_id                               := {ros_domain_id}")
+        return [SetEnvironmentVariable("ROS_DOMAIN_ID", ros_domain_id)]
+    return []
+
+
 def generate_launch_description():
-    return LaunchDescription([OpaqueFunction(function=launch_setup)])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument("ros_domain_id", default_value=""),
+            OpaqueFunction(function=set_ros_domain_id),
+            OpaqueFunction(function=launch_setup),
+        ]
+    )
