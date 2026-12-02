@@ -58,8 +58,6 @@ public:
   std::vector<Vertex> getVertex() const;
   std::vector<Triangle> getTriangles() const;
   std::vector<geometry_msgs::msg::Point> get2DConvexHull() const;
-  std::vector<geometry_msgs::msg::Point> get2DConvexHull(
-    const geometry_msgs::msg::Pose & sensor_pose) const;
   std::optional<double> getMax(const math::geometry::Axis & axis) const;
   std::optional<double> getMin(const math::geometry::Axis & axis) const;
   std::optional<double> getMax(

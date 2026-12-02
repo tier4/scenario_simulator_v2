@@ -101,12 +101,6 @@ std::vector<Vertex> Primitive::getVertex() const { return transform(); }
 
 std::vector<Triangle> Primitive::getTriangles() const { return triangles_; }
 
-std::vector<geometry_msgs::msg::Point> Primitive::get2DConvexHull(
-  const geometry_msgs::msg::Pose & sensor_pose) const
-{
-  return math::geometry::get2DConvexHull(toPoints(transform(sensor_pose)));
-}
-
 std::vector<geometry_msgs::msg::Point> Primitive::get2DConvexHull() const
 {
   return math::geometry::get2DConvexHull(toPoints(transform()));

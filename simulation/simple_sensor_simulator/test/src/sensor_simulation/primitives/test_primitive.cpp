@@ -157,28 +157,6 @@ TEST_F(PrimitiveTest, get2DConvexHull_normal)
 }
 
 /**
- * @note Test basic functionality. Test conversion to a convex hull of some concave primitive with
- * an additional sensor pose transformation - the goal is to test the transformation of convex hull.
- */
-TEST_F(PrimitiveTest, get2DConvexHull_withTransform)
-{
-  const std::vector<geometry_msgs::msg::Point> expected_hull = {
-    utils::makePoint(-1.0, 0.0, 0.0), utils::makePoint(-1.0, 2.0, 0.0),
-    utils::makePoint(1.0, 2.0, 0.0), utils::makePoint(1.0, 0.0, 0.0),
-    utils::makePoint(-1.0, 0.0, 0.0)};
-
-  const auto sensor_pose = utils::makePose(1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0);
-
-  const auto hull = primitive_->get2DConvexHull(sensor_pose);
-
-  EXPECT_GT(hull.size(), 0);
-  ASSERT_EQ(hull.size(), expected_hull.size());
-  for (size_t i = 0; i < hull.size(); ++i) {
-    EXPECT_POINT_NEAR(hull[i], expected_hull[i], std::numeric_limits<double>::epsilon())
-  }
-}
-
-/**
  * @note Test basic functionality. Test min value obtaining in a given axis with a sample primitive.
  */
 TEST_F(PrimitiveTest, getMin)
