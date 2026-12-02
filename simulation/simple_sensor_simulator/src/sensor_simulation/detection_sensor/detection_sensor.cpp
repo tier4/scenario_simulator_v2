@@ -27,6 +27,8 @@
 #include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/transform.hpp>
 #include <geometry/vector3/hypot.hpp>
+#include <geometry/vector3/inner_product.hpp>
+#include <geometry/vector3/norm.hpp>
 #include <iomanip>
 #include <memory>
 #include <random>
@@ -108,8 +110,7 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
     geometry_msgs::msg::Pose ego_pose_ros;
     simulation_interface::toMsg(ego_pose, ego_pose_ros);
     if (!ego_plane_pose_opt_ || hasEgoOrientationChanged(ego_pose_ros)) {
-      if (const auto normal = math::geometry::getNormalVector(ego_pose_ros.orientation);
-          normal.x == 0.0 && normal.y == 0.0 && normal.z == 0.0) {
+      if (math::geometry::norm(math::geometry::getNormalVector(ego_pose_ros.orientation)) == 0.0) {
         THROW_SIMULATION_ERROR("Plane cannot be created using zero normal vector.");
       } else if (
         std::isnan(ego_pose_ros.position.x) || std::isnan(ego_pose_ros.position.y) ||
@@ -128,10 +129,8 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
        equation of the plane at the position of the entity is not negative.
     */
     const auto normal = math::geometry::getNormalVector(ego_plane_pose_opt_->orientation);
-    const auto & origin = ego_plane_pose_opt_->position;
-    const auto & point = entity_pose_ros.position;
-    return normal.x * point.x + normal.y * point.y + normal.z * point.z -
-             (normal.x * origin.x + normal.y * origin.y + normal.z * origin.z) >=
+    return math::geometry::innerProduct(normal, entity_pose_ros.position) -
+             math::geometry::innerProduct(normal, ego_plane_pose_opt_->position) >=
            0.0;
   }
 }
