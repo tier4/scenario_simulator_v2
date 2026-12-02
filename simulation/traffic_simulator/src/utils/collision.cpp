@@ -15,17 +15,12 @@
 #include <boost/assert.hpp>
 #include <boost/assign/list_of.hpp>
 #include <boost/geometry.hpp>
-#include <boost/geometry/algorithms/disjoint.hpp>
 #include <boost/geometry/geometries/linestring.hpp>
-#include <boost/geometry/geometries/point_xy.hpp>
 #include <geometry/bounding_box.hpp>
 #include <traffic_simulator/utils/collision.hpp>
 
 namespace traffic_simulator
 {
-using boost_point = boost::geometry::model::d2::point_xy<double>;
-using boost_polygon = boost::geometry::model::polygon<boost_point>;
-
 bool checkCollision2D(
   const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
   const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1)
@@ -35,14 +30,7 @@ bool checkCollision2D(
     (std::abs(bbox0.dimensions.z + bbox1.dimensions.z) * 0.5)) {
     return false;
   }
-  const boost_polygon poly0 = math::geometry::toPolygon2D(pose0, bbox0);
-  const boost_polygon poly1 = math::geometry::toPolygon2D(pose1, bbox1);
-  if (boost::geometry::intersects(poly0, poly1)) {
-    return true;
-  }
-  if (boost::geometry::disjoint(poly0, poly1)) {
-    return false;
-  }
-  return true;
+  return boost::geometry::intersects(
+    math::geometry::toPolygon2D(pose0, bbox0), math::geometry::toPolygon2D(pose1, bbox1));
 }
 }  // namespace traffic_simulator
