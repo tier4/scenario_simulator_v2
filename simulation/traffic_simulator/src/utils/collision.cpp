@@ -21,9 +21,7 @@
 #include <geometry/bounding_box.hpp>
 #include <traffic_simulator/utils/collision.hpp>
 
-namespace math
-{
-namespace geometry
+namespace traffic_simulator
 {
 using boost_point = boost::geometry::model::d2::point_xy<double>;
 using boost_polygon = boost::geometry::model::polygon<boost_point>;
@@ -47,5 +45,4 @@ bool checkCollision2D(
   }
   return true;
 }
-}  // namespace geometry
-}  // namespace math
+}  // namespace traffic_simulator
