@@ -29,11 +29,25 @@ Controller::Controller(const pugi::xml_node & node, Scope & scope)
     readElement<ParameterDeclarations>("ParameterDeclarations", node, local())),
   properties(readElement<Properties>("Properties", node, local()))
 {
+  startsAtPlanning();  // Validate the extension before launching Autoware.
 }
 
 auto Controller::isAutoware() const & -> bool
 {
   return properties.get<Boolean>("isEgo") or name == traffic_simulator::VehicleBehavior::autoware();
+}
+
+auto Controller::startsAtPlanning() const -> bool
+{
+  const auto mode = properties.get<std::string>("scenarioStartMode", "after_engage");
+  if (mode != "after_engage" && mode != "PLANNING") {
+    throw SyntaxError(
+      "Invalid scenarioStartMode: ", mode, ". Expected after_engage or PLANNING.");
+  }
+  if (properties.contains("scenarioStartMode") && !isAutoware()) {
+    throw SyntaxError("scenarioStartMode is only supported for an Autoware controller.");
+  }
+  return mode == "PLANNING";
 }
 }  // namespace syntax
 }  // namespace openscenario_interpreter
