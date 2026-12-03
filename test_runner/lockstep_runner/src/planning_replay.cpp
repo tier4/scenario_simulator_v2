@@ -43,6 +43,7 @@
 // --repeat runs the inference twice on each input and reports the largest difference of the two model
 // outputs (the engine's own run-to-run determinism).
 
+#include "lockstep_runner/bag_time.hpp"
 #include "param_io.hpp"
 
 #include <autoware/lanelet2_utils/conversion.hpp>
@@ -237,7 +238,7 @@ int main(int argc, char ** argv)
   Nanoseconds last_log = 0;
   while (reader.has_next()) {
     const auto m = reader.read_next();
-    const Nanoseconds log = m->time_stamp;
+    const Nanoseconds log = lockstep_runner::bag_log_time(*m);
     if (!origin) origin = log;
     last_log = log;
     auto serialized = std::make_shared<rclcpp::SerializedMessage>(*m->serialized_data);

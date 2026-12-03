@@ -34,6 +34,7 @@
 // (within 30 ms), and the level of each status it reports with the level psim's /diagnostics carried
 // for "trajectory_selector_node: <status>" just after that output.
 
+#include "lockstep_runner/bag_time.hpp"
 #include "param_io.hpp"
 #include "planning.hpp"
 
@@ -185,7 +186,7 @@ int main(int argc, char ** argv)
       map_bin = deserialize<autoware_map_msgs::msg::LaneletMapBin>(*data);
       continue;
     }
-    Nanoseconds key = m->time_stamp;
+    Nanoseconds key = lockstep_runner::bag_log_time(*m);
     const bool is_input = m->topic_name == t_kin || m->topic_name == t_acc || m->topic_name == t_steer ||
                           m->topic_name == t_pred || m->topic_name == t_obj || m->topic_name == t_tl ||
                           m->topic_name == t_route;

@@ -47,6 +47,7 @@
 // --predicted-offset shifts every predicted trajectory point to its left by that many metres: with
 // the real map, it shows the boundary departure check firing.
 
+#include "lockstep_runner/bag_time.hpp"
 #include "lockstep_runner/control.hpp"
 
 #include <autoware/lanelet2_utils/conversion.hpp>
@@ -159,7 +160,7 @@ std::vector<BagMessage> read_all(const std::string & bag, const std::vector<std:
   std::vector<BagMessage> out;
   while (reader.has_next()) {
     auto m = reader.read_next();
-    out.push_back({m->time_stamp, m->topic_name, m});
+    out.push_back({lockstep_runner::bag_log_time(*m), m->topic_name, m});
   }
   return out;
 }
@@ -617,7 +618,7 @@ int main(int argc, char ** argv)
 
   while (reader.has_next()) {
     const auto m = reader.read_next();
-    const Nanoseconds now = m->time_stamp;
+    const Nanoseconds now = lockstep_runner::bag_log_time(*m);
     if (!origin) origin = now;
     const double t = static_cast<double>(now - *origin) * 1e-9;
     const auto & topic = m->topic_name;
