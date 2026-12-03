@@ -43,8 +43,11 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -275,6 +278,85 @@ LaneletMapBin make_map_bin_in_child(const MapLoaderConfig & config, const builti
   raw.buffer_length = bytes.size();
   LaneletMapBin bin;
   rclcpp::Serialization<LaneletMapBin>().deserialize_message(&serialized, &bin);
+  return bin;
+}
+
+namespace
+{
+std::string map_cache_key(const MapLoaderConfig & config)
+{
+  std::error_code ec;
+  const auto map_p = std::filesystem::weakly_canonical(config.lanelet2_map_path, ec);
+  const std::string map_str = ec ? config.lanelet2_map_path : map_p.string();
+  const auto proj_str = config.map_projector_info_path.empty()
+                          ? (std::filesystem::path(map_str).parent_path() / "map_projector_info.yaml").string()
+                          : config.map_projector_info_path;
+  auto stat_sig = [](const std::string & p) -> std::string {
+    std::error_code e;
+    if (!std::filesystem::exists(p, e)) return "missing";
+    const auto sz = std::filesystem::file_size(p, e);
+    const auto mt = std::filesystem::last_write_time(p, e).time_since_epoch().count();
+    return std::to_string(sz) + ":" + std::to_string(mt);
+  };
+  std::ostringstream raw;
+  raw.precision(17);
+  raw << map_str << '|' << stat_sig(map_str) << '|' << proj_str << '|' << stat_sig(proj_str) << '|'
+      << config.center_line_resolution << '|' << (config.use_waypoints ? 1 : 0) << '|'
+      << (config.allow_unsupported_version ? 1 : 0);
+  std::uint64_t hash = 1469598103934665603ULL;
+  for (unsigned char c : raw.str()) {
+    hash = (hash ^ c) * 1099511628211ULL;
+  }
+  std::ostringstream hex;
+  hex << std::hex << std::setw(16) << std::setfill('0') << hash;
+  return hex.str();
+}
+}  // namespace
+
+LaneletMapBin make_map_bin_cached(
+  const MapLoaderConfig & config, const builtin_interfaces::msg::Time & stamp,
+  const std::string & cache_dir)
+{
+  if (cache_dir.empty()) {
+    return make_map_bin_in_child(config, stamp);
+  }
+  const std::filesystem::path dir(cache_dir);
+  const std::filesystem::path cache_file = dir / ("map_" + map_cache_key(config) + ".bin");
+  {
+    std::ifstream in(cache_file, std::ios::binary | std::ios::ate);
+    if (in) {
+      const auto sz = static_cast<size_t>(in.tellg());
+      if (sz > 0) {
+        std::vector<uint8_t> bytes(sz);
+        in.seekg(0);
+        if (in.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(sz))) {
+          rclcpp::SerializedMessage serialized(bytes.size());
+          auto & raw = serialized.get_rcl_serialized_message();
+          std::memcpy(raw.buffer, bytes.data(), bytes.size());
+          raw.buffer_length = bytes.size();
+          LaneletMapBin bin;
+          rclcpp::Serialization<LaneletMapBin>().deserialize_message(&serialized, &bin);
+          bin.header.stamp = stamp;
+          return bin;
+        }
+      }
+    }
+  }
+  auto bin = make_map_bin_in_child(config, stamp);
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  if (!ec) {
+    rclcpp::SerializedMessage serialized;
+    rclcpp::Serialization<LaneletMapBin>().serialize_message(&bin, &serialized);
+    const auto & raw = serialized.get_rcl_serialized_message();
+    const auto tmp = dir / (".map_" + map_cache_key(config) + "." + std::to_string(::getpid()) + ".tmp");
+    std::ofstream out(tmp, std::ios::binary);
+    if (out && out.write(reinterpret_cast<const char *>(raw.buffer), static_cast<std::streamsize>(raw.buffer_length))) {
+      out.close();
+      std::filesystem::rename(tmp, cache_file, ec);
+      if (ec) std::filesystem::remove(tmp, ec);
+    }
+  }
   return bin;
 }
 

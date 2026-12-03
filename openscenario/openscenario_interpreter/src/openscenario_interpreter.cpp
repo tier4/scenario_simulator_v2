@@ -382,7 +382,9 @@ auto Interpreter::on_activate(const rclcpp_lifecycle::State &) -> Result
           throw Error("No script evaluable.");
         }
 
-        timer = create_wall_timer(currentLocalFrameRate(), evaluate_storyboard);
+        if (not common::getParameter<bool>(get_node_parameters_interface(), "headless", false)) {
+          timer = create_wall_timer(currentLocalFrameRate(), evaluate_storyboard);
+        }
 
         return Interpreter::Result::SUCCESS;  // => Active
       });

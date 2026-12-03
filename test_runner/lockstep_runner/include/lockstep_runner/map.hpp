@@ -66,6 +66,11 @@ autoware_map_msgs::msg::LaneletMapBin make_map_bin(
 autoware_map_msgs::msg::LaneletMapBin make_map_bin_in_child(
   const MapLoaderConfig & config, const builtin_interfaces::msg::Time & stamp);
 
+// Like make_map_bin_in_child, with an optional disk cache directory for serialized LaneletMapBin.
+autoware_map_msgs::msg::LaneletMapBin make_map_bin_cached(
+  const MapLoaderConfig & config, const builtin_interfaces::msg::Time & stamp,
+  const std::string & cache_dir);
+
 // What each node does with /map/vector_map (lanelet2_utils::from_autoware_map_msgs): a map of its own.
 lanelet::LaneletMapPtr map_from_bin(const autoware_map_msgs::msg::LaneletMapBin & bin);
 }  // namespace lockstep_runner

@@ -118,10 +118,14 @@
 #include <traffic_simulator_msgs/msg/entity_status_with_trajectory_array.hpp>
 #include <unique_identifier_msgs/msg/uuid.hpp>
 
+#include <fcntl.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cinttypes>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <deque>
 #include <future>
@@ -132,11 +136,14 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <numeric>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <vector>
 
 namespace
@@ -227,6 +234,9 @@ struct Options
   bool test_planner_queue_all = false;
   std::string test_planner_signals;
   std::string objects_mode = "replayer";  // replayer | reproducer (section.json's perception_mode)
+  std::string mcap_profile = "full";      // full | eval
+  std::string map_cache_dir;
+  bool no_trace = false;
 };
 
 Options parse(int argc, char ** argv)
@@ -234,6 +244,10 @@ Options parse(int argc, char ** argv)
   Options o;
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
+    if (arg == "--no-trace") {
+      o.no_trace = true;
+      continue;
+    }
     if (i + 1 >= argc) {
       throw std::runtime_error("no value for " + arg);
     }
@@ -263,6 +277,8 @@ Options parse(int argc, char ** argv)
     else if (arg == "--test-planner-queue") o.test_planner_queue_all = value == "all";
     else if (arg == "--test-planner-signals") o.test_planner_signals = value;
     else if (arg == "--objects") o.objects_mode = value;
+    else if (arg == "--mcap-profile") o.mcap_profile = value;
+    else if (arg == "--map-cache-dir") o.map_cache_dir = value;
     else throw std::runtime_error("unknown option " + arg);
   }
   for (const auto & [name, value] :
@@ -285,7 +301,10 @@ Options parse(int argc, char ** argv)
   if (!o.test_signals.empty() && o.test_signals != "green" && o.test_signals != "unknown") {
     throw std::runtime_error("--test-signals takes green or unknown");
   }
-  if (o.trace.empty()) {
+  if (o.mcap_profile != "full" && o.mcap_profile != "eval") {
+    throw std::runtime_error("--mcap-profile takes full or eval");
+  }
+  if (!o.no_trace && o.trace.empty()) {
     o.trace = (fs::path(o.out) / "lockstep_trace.txt").string();
   }
   return o;
@@ -491,8 +510,10 @@ private:
 class Output
 {
 public:
-  Output(const fs::path & bag_folder, const std::string & trace_path, const Timeline & timeline)
-  : timeline_(timeline), trace_(trace_path)
+  Output(
+    const fs::path & bag_folder, const std::string & trace_path, const Timeline & timeline,
+    bool eval_only = false, bool trace_enabled = true)
+  : timeline_(timeline), eval_only_(eval_only), trace_enabled_(trace_enabled)
   {
     if (fs::exists(bag_folder)) {
       throw std::runtime_error(bag_folder.string() + " exists already");
@@ -500,22 +521,59 @@ public:
     writer_.open(
       rosbag2_storage::StorageOptions{bag_folder.string(), "mcap"},
       rosbag2_cpp::ConverterOptions{"cdr", "cdr"});
-    if (!trace_) {
-      throw std::runtime_error("cannot write " + trace_path);
+    if (trace_enabled_) {
+      trace_.open(trace_path);
+      if (!trace_) {
+        throw std::runtime_error("cannot write " + trace_path);
+      }
     }
+    worker_thread_ = std::thread([this] { run_writer(); });
+  }
+
+  ~Output() { finish(); }
+
+  void finish()
+  {
+    {
+      std::lock_guard<std::mutex> lock(mtx_);
+      if (finished_) return;
+      finished_ = true;
+    }
+    cv_.notify_one();
+    if (worker_thread_.joinable()) {
+      worker_thread_.join();
+    }
+  }
+
+  bool trace_enabled() const { return trace_enabled_; }
+
+  static bool is_eval_topic(const char * topic)
+  {
+    const std::string_view sv(topic);
+    return sv == TOPIC_ODOMETRY || sv == TOPIC_ACCELERATION || sv == TOPIC_TRACKED_OBJECTS ||
+           sv == TOPIC_TRAFFIC_SIGNALS || sv == TOPIC_ROUTE || sv == TOPIC_PLANNER_TRAJECTORY ||
+           sv == TOPIC_TRAJECTORY || sv == TOPIC_TURN_INDICATORS_COMMAND || sv == TOPIC_STEERING ||
+           sv == TOPIC_TURN_INDICATORS || sv == TOPIC_MRM_STATE || sv == TOPIC_DIAGNOSTICS ||
+           sv == TOPIC_ENTITY_STATUS;
   }
 
   template <typename Message>
   void write(const Message & message, const char * topic, Nanoseconds scenario_t)
   {
+    if (eval_only_ && !is_eval_topic(topic)) return;
+    auto task = [this, message, topic, scenario_t] {
+      const auto begin = std::chrono::steady_clock::now();
+      writer_.write(message, topic, rclcpp::Time(timeline_.ros_time(scenario_t), RCL_ROS_TIME));
+      write_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+      ++writes_;
+    };
     if (held_) {
-      held_output_.push_back([this, message, topic, scenario_t] { write(message, topic, scenario_t); });
+      held_output_.push_back(std::move(task));
       return;
     }
-    const auto begin = std::chrono::steady_clock::now();
-    writer_.write(message, topic, rclcpp::Time(timeline_.ros_time(scenario_t), RCL_ROS_TIME));
-    write_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
-    ++writes_;
+    std::lock_guard<std::mutex> lock(mtx_);
+    write_queue_.push_back(std::move(task));
+    cv_.notify_one();
   }
 
   // Wall time spent in write (serialization and the mcap writer), for the timing report.
@@ -524,6 +582,7 @@ public:
   // One line of the trace: a tag, the scenario time, then the values.
   void trace(const char * tag, Nanoseconds scenario_t, std::initializer_list<double> values)
   {
+    if (!trace_enabled_) return;
     std::ostringstream line;
     line << tag << ' ' << scenario_t;
     char text[64];
@@ -537,6 +596,7 @@ public:
 
   void trace_text(const char * tag, Nanoseconds scenario_t, const std::string & text)
   {
+    if (!trace_enabled_) return;
     std::ostringstream line;
     line << tag << ' ' << scenario_t << ' ' << text << '\n';
     trace_line(line.str());
@@ -544,6 +604,7 @@ public:
 
   void trace_hash(const char * tag, Nanoseconds scenario_t, std::initializer_list<std::uint64_t> values)
   {
+    if (!trace_enabled_) return;
     std::ostringstream line;
     line << tag << ' ' << scenario_t;
     for (const auto value : values) {
@@ -570,24 +631,56 @@ public:
     first();
     auto held = std::move(held_output_);
     held_output_.clear();
-    for (auto & write_held : held) write_held();
+    if (!held.empty()) {
+      std::lock_guard<std::mutex> lock(mtx_);
+      for (auto & task : held) write_queue_.push_back(std::move(task));
+      cv_.notify_one();
+    }
   }
 
 private:
   Timeline timeline_;
+  bool eval_only_;
+  bool trace_enabled_;
   rosbag2_cpp::Writer writer_;
   std::ofstream trace_;
   double write_ms_ = 0.0;
   size_t writes_ = 0;
   bool held_ = false;
   std::vector<std::function<void()>> held_output_;
+  std::mutex mtx_;
+  std::condition_variable cv_;
+  std::deque<std::function<void()>> write_queue_;
+  bool finished_ = false;
+  std::thread worker_thread_;
+
+  void run_writer()
+  {
+    for (;;) {
+      std::function<void()> task;
+      {
+        std::unique_lock<std::mutex> lock(mtx_);
+        cv_.wait(lock, [this] { return finished_ || !write_queue_.empty(); });
+        if (write_queue_.empty()) {
+          if (finished_) break;
+          continue;
+        }
+        task = std::move(write_queue_.front());
+        write_queue_.pop_front();
+      }
+      task();
+    }
+  }
 
   void trace_line(std::string line)
   {
+    if (!trace_enabled_) return;
     if (held_) {
       held_output_.push_back([this, line = std::move(line)] { trace_ << line; });
     } else {
-      trace_ << line;
+      std::lock_guard<std::mutex> lock(mtx_);
+      write_queue_.push_back([this, line = std::move(line)] { trace_ << line; });
+      cv_.notify_one();
     }
   }
 };
@@ -857,9 +950,9 @@ int run(const Options & options)
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
   const auto map_config = lockstep_runner::read_map_loader_config(
     options.config + "/map/lanelet2_map_loader.param.yaml", scenario_lanelet2_map(osc.string()));
-  auto map_made = std::async(std::launch::async, [&map_config, stamp = to_stamp(timeline.ros_time(0))] {
+  auto map_made = std::async(std::launch::async, [&map_config, stamp = to_stamp(timeline.ros_time(0)), &options] {
     const auto begin = std::chrono::steady_clock::now();
-    auto bin = lockstep_runner::make_map_bin_in_child(map_config, stamp);
+    auto bin = lockstep_runner::make_map_bin_cached(map_config, stamp, options.map_cache_dir);
     return std::make_pair(std::move(bin), std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count());
   });
 #endif
@@ -1062,7 +1155,7 @@ int run(const Options & options)
 #endif
   timings.phase("prediction");
   std::cout << "predicted objects: " << prediction_source << "\nthreads after the prediction: " << thread_names() << std::endl;
-  Output output(out / "scenario", options.trace, timeline);
+  Output output(out / "scenario", options.trace, timeline, options.mcap_profile == "eval", !options.no_trace);
   output.write(*route, TOPIC_ROUTE, start_ns);
   timings.phase("output");
 
@@ -1129,7 +1222,7 @@ int run(const Options & options)
     ++work.second;
     const auto shared = std::make_shared<const autoware_perception_msgs::msg::PredictedObjects>(std::move(predicted));
     output.release([&] {
-      output.trace_hash("R", predicting_since, {fingerprint(*shared)});
+      if (output.trace_enabled()) output.trace_hash("R", predicting_since, {fingerprint(*shared)});
       output.write(*shared, TOPIC_PREDICTED_OBJECTS, predicting_since);
     });
     planning_inputs.predicted_objects = shared;
@@ -1185,12 +1278,14 @@ int run(const Options & options)
       }
       in_flight.emplace_back(tick + options.planner_to_control_delay_ns, *verdict.trajectory);
     }
-    std::ostringstream line;
-    line << (verdict.trigger == lockstep_runner::SelectorVerdict::Trigger::MAIN ? "main" : "backup") << ' '
-         << verdict.candidates << ' ' << verdict.valid << ' ' << std::hex
-         << (verdict.trajectory ? fingerprint(*verdict.trajectory) : 0) << std::dec << ' '
-         << (verdict.skipped.empty() ? "-" : "skipped") << ' ' << (errors.empty() ? "-" : errors);
-    output.trace_text("L", tick, line.str());
+    if (output.trace_enabled()) {
+      std::ostringstream line;
+      line << (verdict.trigger == lockstep_runner::SelectorVerdict::Trigger::MAIN ? "main" : "backup") << ' '
+           << verdict.candidates << ' ' << verdict.valid << ' ' << std::hex
+           << (verdict.trajectory ? fingerprint(*verdict.trajectory) : 0) << std::dec << ' '
+           << (verdict.skipped.empty() ? "-" : "skipped") << ' ' << (errors.empty() ? "-" : errors);
+      output.trace_text("L", tick, line.str());
+    }
     if (!verdict.skipped.empty() || !errors.empty()) {
       std::cout << "  t=" << static_cast<double>(tick) * 1e-9 << " s: selector ("
                 << (verdict.trigger == lockstep_runner::SelectorVerdict::Trigger::MAIN ? "main" : "backup")
@@ -1415,11 +1510,13 @@ int run(const Options & options)
             ++trajectories;
             output.write(*result.trajectory, TOPIC_PLANNER_TRAJECTORY, t);
           }
-          output.trace_hash(
-            "P", t,
-            {static_cast<std::uint64_t>(result.optimization_debug.solver_status),
-             result.raw_trajectory ? fingerprint(*result.raw_trajectory) : 0,
-             result.trajectory ? fingerprint(*result.trajectory) : 0});
+          if (output.trace_enabled()) {
+            output.trace_hash(
+              "P", t,
+              {static_cast<std::uint64_t>(result.optimization_debug.solver_status),
+               result.raw_trajectory ? fingerprint(*result.raw_trajectory) : 0,
+               result.trajectory ? fingerprint(*result.trajectory) : 0});
+          }
           // The node publishes the candidates only when some optimization succeeded; they drive the
           // modifier, whose output drives the selector (/planning/trajectory).
           if (!result.candidate_trajectories.candidate_trajectories.empty()) {
@@ -1452,14 +1549,16 @@ int run(const Options & options)
                 }
               }
             }
-            output.trace_text(
-              "M", t,
-              (modified.published ? "" : "skipped ") + (names.empty() ? std::string("-") : names) + " " +
-                [&] {
-                  std::ostringstream hash;
-                  hash << std::hex << (modified.published ? fingerprint(modified.output) : 0);
-                  return hash.str();
-                }());
+            if (output.trace_enabled()) {
+              output.trace_text(
+                "M", t,
+                (modified.published ? "" : "skipped ") + (names.empty() ? std::string("-") : names) + " " +
+                  [&] {
+                    std::ostringstream hash;
+                    hash << std::hex << (modified.published ? fingerprint(modified.output) : 0);
+                    return hash.str();
+                  }());
+            }
             if (modified.parameter_updates > 0) {
               std::cout << "  t=" << scenario_s << " s: modifier update_params (parameters changed since the last cycle)" << std::endl;
             }
@@ -1634,10 +1733,14 @@ int run(const Options & options)
   if (interpreter->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
     interpreter->deactivate();
   }
+  if (interpreter->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+    interpreter->cleanup();
+  }
   if (!fs::exists(junit_dir / "result.junit.xml")) {
     write_junit(osc.string(), junit_dir, common::junit::Error("lockstep_runner", "the run left no result: " + end));
   }
   const double wall_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_begin).count();
+  output.finish();
   std::cout << "end: " << end << " at sim " << static_cast<double>(t) * 1e-9 << " s, wall " << wall_s << " s\n"
             << "frames " << frames << ", plans " << plans << " (trajectories " << trajectories << ", skipped cycles "
             << skipped_cycles << "), controls " << controls << "\n"
@@ -1683,7 +1786,7 @@ int run(const Options & options)
 }
 }  // namespace
 
-int main(int argc, char ** argv)
+int run_one(int argc, char ** argv)
 {
   Options options;
   try {
@@ -1692,8 +1795,6 @@ int main(int argc, char ** argv)
     std::cerr << "lockstep_runner: " << error.what() << std::endl;
     return ERROR;
   }
-  // No global ROS arguments: each node gets only its own parameter files.
-  rclcpp::init(1, argv);
   int code = ERROR;
   try {
     code = run(options);
@@ -1707,6 +1808,84 @@ int main(int argc, char ** argv)
       std::cerr << "lockstep_runner: no JUnit written: " << nested.what() << std::endl;
     }
     code = ERROR;
+  }
+  return code;
+}
+
+int run_worker()
+{
+  const int proto_fd = ::dup(STDOUT_FILENO);
+  if (proto_fd < 0) {
+    std::cerr << "lockstep_runner: dup failed" << std::endl;
+    return ERROR;
+  }
+  FILE * proto_out = ::fdopen(proto_fd, "w");
+  if (!proto_out) {
+    ::close(proto_fd);
+    std::cerr << "lockstep_runner: fdopen failed" << std::endl;
+    return ERROR;
+  }
+  std::string line;
+  while (std::getline(std::cin, line)) {
+    if (line.empty()) continue;
+    int code = ERROR;
+    try {
+      const auto req = nlohmann::json::parse(line);
+      const auto log_path = req.at("log").get<std::string>();
+      const auto args = req.at("args").get<std::vector<std::string>>();
+      const int saved_out = ::dup(STDOUT_FILENO);
+      const int saved_err = ::dup(STDERR_FILENO);
+      const int log_fd = ::open(log_path.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+      if (log_fd < 0) {
+        if (saved_out >= 0) ::close(saved_out);
+        if (saved_err >= 0) ::close(saved_err);
+        throw std::runtime_error("cannot open log " + log_path);
+      }
+      ::dup2(log_fd, STDOUT_FILENO);
+      ::dup2(log_fd, STDERR_FILENO);
+      ::close(log_fd);
+      std::vector<std::string> storage;
+      storage.reserve(args.size() + 1);
+      storage.emplace_back("lockstep_runner");
+      for (const auto & a : args) storage.push_back(a);
+      std::vector<char *> argv_vec;
+      argv_vec.reserve(storage.size() + 1);
+      for (auto & s : storage) argv_vec.push_back(s.data());
+      argv_vec.push_back(nullptr);
+      code = run_one(static_cast<int>(storage.size()), argv_vec.data());
+      std::cout.flush();
+      std::cerr.flush();
+      ::fflush(stdout);
+      ::fflush(stderr);
+      if (saved_out >= 0) {
+        ::dup2(saved_out, STDOUT_FILENO);
+        ::close(saved_out);
+      }
+      if (saved_err >= 0) {
+        ::dup2(saved_err, STDERR_FILENO);
+        ::close(saved_err);
+      }
+    } catch (const std::exception & error) {
+      std::cerr << "lockstep_runner worker: " << error.what() << std::endl;
+      code = ERROR;
+    }
+    const std::string resp = nlohmann::json{{"exit", code}}.dump() + "\n";
+    std::fwrite(resp.data(), 1, resp.size(), proto_out);
+    std::fflush(proto_out);
+  }
+  std::fclose(proto_out);
+  return 0;
+}
+
+int main(int argc, char ** argv)
+{
+  // No global ROS arguments: each node gets only its own parameter files.
+  rclcpp::init(1, argv);
+  int code = ERROR;
+  if (argc == 2 && std::string(argv[1]) == "--worker") {
+    code = run_worker();
+  } else {
+    code = run_one(argc, argv);
   }
   rclcpp::shutdown();
   return code;
