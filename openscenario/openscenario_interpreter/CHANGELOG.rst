@@ -2,6 +2,250 @@
 Changelog for package openscenario_interpreter
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.0.0 (2026-12-01)
+-------------------
+* Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint
+  Fix the failures of the CI
+* Remove `ament_cmake_clang_format` from the test dependencies
+  The repository stops checking the code style with ament_clang_format.
+  `ament_lint_auto` registers only the linters that the manifest lists, so
+  removing the dependency removes the test.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/include-cstdint
+* Merge branch 'develop' into fix/random-test-runner-localization-timeout
+* Merge pull request `#1912 <https://github.com/tier4/scenario_simulator_v2/issues/1912>`_ from tier4/refactor/parameter-value-distribution-4
+  Implement `derive` for stochastic parameter distributions
+* Merge pull request `#1911 <https://github.com/tier4/scenario_simulator_v2/issues/1911>`_ from tier4/refactor/parameter-value-distribution-3
+  Implement `derive` for deterministic parameter distributions
+* Merge pull request `#1910 <https://github.com/tier4/scenario_simulator_v2/issues/1910>`_ from tier4/refactor/parameter-value-distribution-2
+  Add types and merge function for parameter distributions
+* Add `Stochastic::derive`
+  `derive` returns `numberOfTestRuns` parameter sets. Each set holds one
+  value for each `StochasticDistribution`.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Read all `StochasticDistribution` elements of `Stochastic`
+  The schema allows one or more `StochasticDistribution` elements, but
+  only the first one was read.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add `StochasticDistribution::derive`
+  `derive` dispatches to the distribution that the element holds.
+  `UserDefinedDistribution` is removed from the visitor of
+  `StochasticDistributionType` because it has no `derive`.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add `LogNormalDistribution`
+  `LogNormalDistribution` was added to `StochasticDistribution` in
+  OpenSCENARIO XML 1.3.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Return the value of the element from `ProbabilityDistributionSet::derive`
+  `derive` returned the selected `ProbabilityDistributionSetElement`
+  converted to `Object`. It now returns the `value` of the element as
+  `String`, so that the result can be used as a parameter value.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Resample values that fall outside of `Range`
+  `NormalDistribution`, `PoissonDistribution` and `UniformDistribution`
+  ignored their `Range`. Their `derive` now draws again until the value is
+  within the range.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Pass the standard deviation to the engine of `NormalDistribution`
+  `std::normal_distribution` takes the standard deviation as its second
+  parameter, but the `variance` attribute was passed as is.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add `Deterministic::derive`
+  It merges the parameter distributions that the contained distributions
+  derive into their Cartesian product.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Read `DeterministicParameterDistribution` from the given element
+  `choice` looks for the one child element that matches, so it cannot read
+  a group that appears more than once in the same parent, which is the case
+  for the distributions in `Deterministic`. Dispatch on the name of the
+  element given by `readGroups` instead.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add `DeterministicMultiParameterDistribution::derive`
+  It forwards to `ValueSetDistribution::derive`. Also remove a visitor that
+  was commented out.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add `ValueSetDistribution::derive`
+  Each `ParameterValueSet` becomes one parameter set, through the new
+  `ParameterValueSet::evaluate`. The values are strings.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add `DeterministicSingleParameterDistribution::derive`
+  It names the values that the contained distribution derives with
+  `parameterName`.
+  `UserDefinedDistribution` is removed from the visitor of
+  `DeterministicSingleParameterDistributionType`, because it cannot derive
+  values. Deriving from it now reports an unsupported setting.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add `DistributionRange::derive`
+  It derives the values from the lower limit of the range to the upper
+  limit at intervals of `stepWidth`, which the class now reads.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add `DistributionSet::derive`
+  It derives the values of the elements as strings, in the order written.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Declare the dependency of openscenario_interpreter on ament_index_cpp
+  `test_parameter_value_distribution` uses
+  `ament_index_cpp::get_package_share_directory`, but the package did not
+  declare the dependency.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add `mergeParameterDistribution`
+  It combines two parameter distributions into their Cartesian product.
+  `mergeParameterDistributionList` applies it to a list of distributions.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add types for derived parameters and bases for distributions
+  `ParameterSet` is one assignment of values to parameter names, and
+  `ParameterDistribution` is the list of them that a distribution derives.
+  The base classes declare `derive` for each kind of distribution.
+  `StochasticParameterDistributionBase::derive` becomes pure virtual. All of
+  its derived classes already override it.
+  Co-authored-by: Kotaro Yoshimoto <pythagora.yoshimoto@gmail.com>
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge pull request `#1457 <https://github.com/tier4/scenario_simulator_v2/issues/1457>`_ from tier4/feature/rviz/distance-display
+  Add Rviz Marker for some conditions
+* Merge pull request `#1900 <https://github.com/tier4/scenario_simulator_v2/issues/1900>`_ from tier4/develop
+  Sync `master` with `develop`
+* Include <cstdint> in headers that use fixed-width integer types
+  These headers used std::int64_t and the like without including
+  <cstdint>. It compiled with GCC 11 because other standard headers
+  happened to include it, but it fails with GCC 13 (Ubuntu 24.04).
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge pull request `#1510 <https://github.com/tier4/scenario_simulator_v2/issues/1510>`_ from tier4/parameter_value_distribution_1
+  refactors and small fixes for ParameterValueDistribution-related codes (stochastic)
+* Deactivate the visualization buffer in Interpreter::reset
+* Let interpreter markers expire
+* Stop zeroing the quaternion w to locate entities for markers
+* Fix the size of the ReachPositionCondition tolerance sphere
+* Merge remote-tracking branch 'origin/develop' into feature/rviz/distance-display
+* Install scenarios for `test_parameter_value_distribution`
+* Merge remote-tracking branch 'origin/develop' into parameter_value_distribution_1
+* Merge pull request `#1359 <https://github.com/tier4/scenario_simulator_v2/issues/1359>`_ from tier4/fix/time-contrained-acceleration
+  Fix/time contrained acceleration
+* Merge remote-tracking branch 'origin/develop' into perf/precompute-lanelet-topology
+* Merge remote-tracking branch 'origin/develop' into perf/skip-distant-entity-collision-checks
+* Merge remote-tracking branch 'origin/develop' into perf/share-entity-statuses
+* Merge pull request `#1892 <https://github.com/tier4/scenario_simulator_v2/issues/1892>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge branch 'develop' into fix/time-contrained-acceleration
+* Merge remote-tracking branch 'origin/develop' into pin-actions-to-commit-shas
+* Merge pull request `#1880 <https://github.com/tier4/scenario_simulator_v2/issues/1880>`_ from tier4/fix/position-orientation
+  Fix/position orientation
+* Merge pull request `#1871 <https://github.com/tier4/scenario_simulator_v2/issues/1871>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1889 <https://github.com/tier4/scenario_simulator_v2/issues/1889>`_ from tier4/merge-small-packages-into-traffic_simulator
+  Merge small packages into traffic simulator
+* Move `junit5.hpp` from `simple_junit` to `traffic_simulator`
+* Remove `EntityOperations::applyTeleportAction` for relative positions
+* Fix `TeleportAction` to interpret dx and dy of `RelativeWorldPosition` in the world coordinate system
+* Support `RelativeWorldPosition` in conversions to map pose and lanelet pose
+* Fix `RelativeObjectPosition` to apply orientation relative to the referenced entity
+* Merge pull request `#1876 <https://github.com/tier4/scenario_simulator_v2/issues/1876>`_ from tier4/refactor-build-and-lint-workflows
+  Refactor build and lint workflows
+* Remove redundant `TeleportAction::teleport` call from `AddEntityAction`
+* Merge pull request `#1877 <https://github.com/tier4/scenario_simulator_v2/issues/1877>`_ from tier4/replace-code-owners
+  Replace code owners
+* Replace maintainers of all packages with code owners
+* Merge pull request `#1875 <https://github.com/tier4/scenario_simulator_v2/issues/1875>`_ from shouth/fix/autoware-launch-process-shutdown
+  Fix shutdown of the Autoware launch process and the nodes it started
+* Remove workflow `SpellCheck.yaml` and its dictionary
+* Fix shutdown of the Autoware launch process and the nodes it started
+  `killpg` in `FieldOperatorApplication::~FieldOperatorApplication` never
+  terminated anything, because the Autoware launch process is not the leader of
+  a process group. Make it one, and ask the kernel to send it SIGINT if this
+  process dies before the destructor runs, which is the path a process group of
+  its own takes away. Read its deadline from a new parameter
+  `autoware_shutdown_timeout` instead of `sigterm_timeout`, which ROS 2 launch
+  reads to decide when to kill this process. Give the rosbag recorder, forked
+  the same way, the same parent-death signal.
+* Merge pull request `#1866 <https://github.com/tier4/scenario_simulator_v2/issues/1866>`_ from tier4/perf/openscenario-interpreter-build-time
+  Reduce openscenario interpreter build time
+* Merge pull request `#1864 <https://github.com/tier4/scenario_simulator_v2/issues/1864>`_ from tier4/develop
+  Sync `master` with `develop`
+* reduce scope catalog dependencies
+* remove simulator API from common PCH
+* move SimulatorCore implementation out of headers
+* isolate runtime operations
+* skip PCH for lightweight sources
+* Merge branch 'develop' into fix/jazzy-home-ubuntu-traversal
+* Merge branch 'develop' into refactor/vehicle_model_param
+* Merge branch 'develop' into fix/launch_archtecture_type
+* Merge branch 'develop' into load_check
+* Merge pull request `#1851 <https://github.com/tier4/scenario_simulator_v2/issues/1851>`_ from tier4/fix/lane-change-action
+  Fix/lane change action
+* Merge branch 'master' into load_check
+* Merge remote-tracking branch 'origin/master' into fix/lane-change-action
+* Merge branch 'master' into refactor/vehicle_model_param
+* Split `laneChangeTrajectory` into `v1::` and `v2::` for backward compatibility
+* Merge branch 'master' into load_check
+* Add scenario parse tests
+* Fix ParameterValueDistributionDefinition argument
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Revert "chore: delete comment-outed code"
+  This reverts commit 66853af1272b5a04970c782b25f506113b549849.
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/parameter_value_distribution_1' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* chore: prepare default implementation of StochasticParameterDistributionBase::derive
+* refactor: introduce StochasticParameterDistributionBase class
+* refactor: delete helper function for initialization of ProbabilityDistributionSet::elements
+* chore: use std::size_t
+* chore: delete comment-outed code
+* refactor: delete ProbabilityDistributionSet::adaptor
+* refactor: delete Histogram::bin_adaptor
+* fix: correct name cases to match xsd definition
+* chore: format
+* chore: use Scope::random_engine in stochastic distribution classes
+* refactor: store random_engine instead of seed in Scope class
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Fix floating point specification
+* Check visualize condition on DistanceCondition
+* Fix lint errors
+* Apply clang format
+* Add marker for DistanceCondition
+* Add distance value label
+* Fix get_parameter
+* Set default value for publish visualization
+* Add required dependencies
+* Add conditional visualize
+* Add entity to goal marker for ReachPositionCondition
+* Add position visualization for ReachPositionCondition
+* Merge remote-tracking branch 'origin/master' into fix/time-contrained-acceleration
+* DynamicDimention to Constraint converions fix
+  openscenario_interpreter::syntax::DynamicDimension to traffic_simulator::speed_change::Constraint conversion fix
+  This change fixes time constraied SpeedAction execution
+* Contributors: Kota Tominaga, Kotaro Yoshimoto, Piotr Zyskowski, Shota Minami, Tatsuya Yamasaki, abco20, f0reachARR, yamacir-kit, ぐるぐる
+
 25.0.22 (2026-07-17)
 --------------------
 
