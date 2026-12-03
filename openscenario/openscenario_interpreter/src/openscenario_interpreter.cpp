@@ -193,7 +193,7 @@ auto Interpreter::on_activate(const rclcpp_lifecycle::State &) -> Result
                         return not object.is<ScenarioObject>() or
                                not object.as<ScenarioObject>().is_added or
                                not object.as<ScenarioObject>().object_controller.isAutoware() or
-                               NonStandardOperation::isEngaged(name);
+                               NonStandardOperation::isReadyToStartScenario(name);
                       },
                       each);
                   })) {

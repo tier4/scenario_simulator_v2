@@ -88,6 +88,7 @@ auto API::updateEntitiesStatusInSim() -> bool
     const auto entity_status = static_cast<EntityStatus>(entity.getCanonicalizedStatus());
     simulation_interface::toProto(entity_status, *req.add_status());
     if (entity.is<entity::EgoEntity>()) {
+      req.set_hold_ego_before_engage(getEgoEntity(entity_name).isWaitingForInitialEngagement());
       req.set_overwrite_ego_status(
         entity.isControlledBySimulator() || entity.isTeleportRequested());
     }

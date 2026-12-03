@@ -481,6 +481,23 @@ auto EgoEntitySimulation::overwrite(
   updatePreviousValues();
 }
 
+auto EgoEntitySimulation::holdBeforeEngage(double current_time, double step_time) -> void
+{
+  if (
+    vehicle_model_type_ == VehicleModelType::EXTERNAL ||
+    vehicle_model_type_ == VehicleModelType::EXTERNAL_PERFECT_TRAJECTORY_TRACKER) {
+    THROW_SEMANTIC_ERROR(
+      "scenarioStartMode=PLANNING requires an internal vehicle model. "
+      "External simulators cannot be held stationary by scenario_simulator.");
+  }
+  if (std::abs(vehicle_model_ptr_->getVx()) > 1e-6) {
+    THROW_SEMANTIC_ERROR(
+      "scenarioStartMode=PLANNING requires an initially stationary EGO.");
+  }
+  // Preserve the model state (including delay buffers), but refresh status and ROS publications.
+  update(current_time, step_time, false);
+}
+
 void EgoEntitySimulation::update(
   const double current_time, const double step_time, const bool is_npc_logic_started)
 {

@@ -361,6 +361,21 @@ auto FieldOperatorApplication::engaged() const -> bool
   return task_queue.empty() and getLegacyAutowareState().value == LegacyAutowareState::driving;
 }
 
+auto FieldOperatorApplication::planningStarted() const -> bool
+{
+  task_queue.rethrow();
+  // Do not wait for the task queue: plan() may still be waiting for engagement readiness.
+  // Accept later driving states as well, since PLANNING can be shorter than one frame.
+  switch (getLegacyAutowareState().value) {
+    case LegacyAutowareState::planning:
+    case LegacyAutowareState::waiting_for_engage:
+    case LegacyAutowareState::driving:
+      return true;
+    default:
+      return false;
+  }
+}
+
 auto FieldOperatorApplication::initialize(const geometry_msgs::msg::Pose & initial_pose) -> void
 {
   if (not std::exchange(initialized, true)) {
