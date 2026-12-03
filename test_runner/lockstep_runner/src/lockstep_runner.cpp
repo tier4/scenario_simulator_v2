@@ -118,9 +118,6 @@
 #include <traffic_simulator_msgs/msg/entity_status_with_trajectory_array.hpp>
 #include <unique_identifier_msgs/msg/uuid.hpp>
 
-#include <fcntl.h>
-#include <unistd.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cinttypes>
@@ -1733,9 +1730,6 @@ int run(const Options & options)
   if (interpreter->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
     interpreter->deactivate();
   }
-  if (interpreter->get_current_state().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
-    interpreter->cleanup();
-  }
   if (!fs::exists(junit_dir / "result.junit.xml")) {
     write_junit(osc.string(), junit_dir, common::junit::Error("lockstep_runner", "the run left no result: " + end));
   }
@@ -1786,7 +1780,7 @@ int run(const Options & options)
 }
 }  // namespace
 
-int run_one(int argc, char ** argv)
+int main(int argc, char ** argv)
 {
   Options options;
   try {
@@ -1795,6 +1789,8 @@ int run_one(int argc, char ** argv)
     std::cerr << "lockstep_runner: " << error.what() << std::endl;
     return ERROR;
   }
+  // No global ROS arguments: each node gets only its own parameter files.
+  rclcpp::init(1, argv);
   int code = ERROR;
   try {
     code = run(options);
@@ -1808,84 +1804,6 @@ int run_one(int argc, char ** argv)
       std::cerr << "lockstep_runner: no JUnit written: " << nested.what() << std::endl;
     }
     code = ERROR;
-  }
-  return code;
-}
-
-int run_worker()
-{
-  const int proto_fd = ::dup(STDOUT_FILENO);
-  if (proto_fd < 0) {
-    std::cerr << "lockstep_runner: dup failed" << std::endl;
-    return ERROR;
-  }
-  FILE * proto_out = ::fdopen(proto_fd, "w");
-  if (!proto_out) {
-    ::close(proto_fd);
-    std::cerr << "lockstep_runner: fdopen failed" << std::endl;
-    return ERROR;
-  }
-  std::string line;
-  while (std::getline(std::cin, line)) {
-    if (line.empty()) continue;
-    int code = ERROR;
-    try {
-      const auto req = nlohmann::json::parse(line);
-      const auto log_path = req.at("log").get<std::string>();
-      const auto args = req.at("args").get<std::vector<std::string>>();
-      const int saved_out = ::dup(STDOUT_FILENO);
-      const int saved_err = ::dup(STDERR_FILENO);
-      const int log_fd = ::open(log_path.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
-      if (log_fd < 0) {
-        if (saved_out >= 0) ::close(saved_out);
-        if (saved_err >= 0) ::close(saved_err);
-        throw std::runtime_error("cannot open log " + log_path);
-      }
-      ::dup2(log_fd, STDOUT_FILENO);
-      ::dup2(log_fd, STDERR_FILENO);
-      ::close(log_fd);
-      std::vector<std::string> storage;
-      storage.reserve(args.size() + 1);
-      storage.emplace_back("lockstep_runner");
-      for (const auto & a : args) storage.push_back(a);
-      std::vector<char *> argv_vec;
-      argv_vec.reserve(storage.size() + 1);
-      for (auto & s : storage) argv_vec.push_back(s.data());
-      argv_vec.push_back(nullptr);
-      code = run_one(static_cast<int>(storage.size()), argv_vec.data());
-      std::cout.flush();
-      std::cerr.flush();
-      ::fflush(stdout);
-      ::fflush(stderr);
-      if (saved_out >= 0) {
-        ::dup2(saved_out, STDOUT_FILENO);
-        ::close(saved_out);
-      }
-      if (saved_err >= 0) {
-        ::dup2(saved_err, STDERR_FILENO);
-        ::close(saved_err);
-      }
-    } catch (const std::exception & error) {
-      std::cerr << "lockstep_runner worker: " << error.what() << std::endl;
-      code = ERROR;
-    }
-    const std::string resp = nlohmann::json{{"exit", code}}.dump() + "\n";
-    std::fwrite(resp.data(), 1, resp.size(), proto_out);
-    std::fflush(proto_out);
-  }
-  std::fclose(proto_out);
-  return 0;
-}
-
-int main(int argc, char ** argv)
-{
-  // No global ROS arguments: each node gets only its own parameter files.
-  rclcpp::init(1, argv);
-  int code = ERROR;
-  if (argc == 2 && std::string(argv[1]) == "--worker") {
-    code = run_worker();
-  } else {
-    code = run_one(argc, argv);
   }
   rclcpp::shutdown();
   return code;
