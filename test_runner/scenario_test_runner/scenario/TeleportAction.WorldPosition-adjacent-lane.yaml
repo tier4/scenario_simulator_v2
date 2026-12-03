@@ -54,7 +54,7 @@ OpenSCENARIO:
         path: $(ros2 pkg prefix --share openscenario_experimental_catalog)/vehicle
   RoadNetwork:
     LogicFile:
-      filepath: $(find-pkg-share axis_aligned_road_map)/map
+      filepath: $(find-pkg-share scenario_test_runner)/map/axis_aligned_road/lanelet2_map.osm
   Entities:
     ScenarioObject:
       - name: vehicle
