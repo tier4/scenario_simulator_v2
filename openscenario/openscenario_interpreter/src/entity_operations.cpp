@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <cmath>
+#include <concealer/field_operator_application_engine.hpp>
 #include <limits>
 #include <openscenario_interpreter/entity_operations.hpp>
 #include <openscenario_interpreter/simulator_core.hpp>
@@ -81,7 +82,8 @@ auto EntityOperations::applyAddEntityAction(
   const traffic_simulator_msgs::msg::VehicleParameters & parameters, const std::string & behavior,
   const std::string & model3d) -> void
 {
-  api().spawn(name, position, parameters, behavior, model3d);
+  api().spawn<traffic_simulator::entity::BasicEgoEntity<concealer::FieldOperatorApplicationEngine>>(
+    name, position, parameters, behavior, model3d);
 }
 
 auto EntityOperations::applyAddEntityAction(
@@ -89,7 +91,8 @@ auto EntityOperations::applyAddEntityAction(
   const traffic_simulator_msgs::msg::VehicleParameters & parameters, const std::string & behavior,
   const std::string & model3d) -> void
 {
-  api().spawn(name, position, parameters, behavior, model3d);
+  api().spawn<traffic_simulator::entity::BasicEgoEntity<concealer::FieldOperatorApplicationEngine>>(
+    name, position, parameters, behavior, model3d);
 }
 
 auto EntityOperations::applyAddEntityAction(

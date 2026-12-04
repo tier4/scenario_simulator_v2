@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <concealer/field_operator_application_engine.hpp>
 #include <cpp_mock_scenarios/cpp_scenario_node.hpp>
 #include <iostream>
 
@@ -111,7 +112,7 @@ auto CppScenarioNode::spawnEgoEntity(
 {
   api_.updateFrame();
   std::this_thread::sleep_for(std::chrono::duration<double>(1.0 / 20.0));
-  api_.spawn(
+  api_.spawn<traffic_simulator::entity::BasicEgoEntity<concealer::FieldOperatorApplicationEngine>>(
     "ego", spawn_lanelet_pose, parameters, traffic_simulator::VehicleBehavior::autoware(),
     ego_model_);
 

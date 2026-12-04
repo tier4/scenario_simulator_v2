@@ -37,6 +37,7 @@
 
   <depend>autoware_perception_msgs</depend>
   <depend>boost</depend>
+  <depend>concealer</depend>
   <depend>eigen</depend>
   <depend>embree_vendor</depend>
   <depend>get_parameter</depend>
