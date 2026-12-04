@@ -18,7 +18,6 @@
 #include <geometry/vector3/norm.hpp>
 #include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
-#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
 #include <traffic_simulator/lanelet_wrapper/pose.hpp>
@@ -170,12 +169,33 @@ auto transformRelativePoseToGlobal(
   const geometry_msgs::msg::Pose & global_pose, const geometry_msgs::msg::Pose & relative_pose)
   -> geometry_msgs::msg::Pose
 {
-  tf2::Transform ref_transform, relative_transform;
-  tf2::fromMsg(global_pose, ref_transform);
-  tf2::fromMsg(relative_pose, relative_transform);
-  geometry_msgs::msg::Pose ret;
-  tf2::toMsg(ref_transform * relative_transform, ret);
-  return ret;
+  const auto rotation = [](const geometry_msgs::msg::Quaternion & q) -> Eigen::Matrix3d {
+    return Eigen::Quaterniond(q.w, q.x, q.y, q.z).normalized().toRotationMatrix();
+  };
+
+  const Eigen::Matrix3d global_rotation = rotation(global_pose.orientation);
+
+  const Eigen::Vector3d position =
+    global_rotation *
+      Eigen::Vector3d(relative_pose.position.x, relative_pose.position.y, relative_pose.position.z) +
+    Eigen::Vector3d(global_pose.position.x, global_pose.position.y, global_pose.position.z);
+
+  /*
+     The product is taken on rotation matrices and not on quaternions, because
+     the conversion from a matrix yields one fixed representative of q and -q.
+  */
+  const Eigen::Quaterniond orientation(
+    Eigen::Matrix3d(global_rotation * rotation(relative_pose.orientation)));
+
+  geometry_msgs::msg::Pose pose;
+  pose.position.x = position.x();
+  pose.position.y = position.y();
+  pose.position.z = position.z();
+  pose.orientation.x = orientation.x();
+  pose.orientation.y = orientation.y();
+  pose.orientation.z = orientation.z();
+  pose.orientation.w = orientation.w();
+  return pose;
 }
 
 /// @note This function does not modify the orientation of entity.
