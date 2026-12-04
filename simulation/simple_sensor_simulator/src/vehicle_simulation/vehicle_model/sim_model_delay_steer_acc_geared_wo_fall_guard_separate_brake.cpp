@@ -1,4 +1,4 @@
-// Copyright 2025 The Autoware Foundation.
+// Copyright 2026 The Autoware Foundation.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -222,7 +222,7 @@ Eigen::VectorXd SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::calcModel(
       return 0.0;
     } else {
       const double unbalanced = accel_acc_body + slope_acc;
-      return unbalanced - std::copysign(-brake_acc, unbalanced);
+      return unbalanced - std::copysign(brake_acc, unbalanced);
     }
   }();
   d_state(IDX::STEER) = steer_rate;
