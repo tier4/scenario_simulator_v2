@@ -78,6 +78,7 @@ ament_auto_add_library(traffic_simulator SHARED
   src/traffic_lights/traffic_light_publisher.cpp
   src/traffic_lights/traffic_lights.cpp
   src/traffic_lights/traffic_lights_base.cpp
+  src/utils/collision.cpp
   src/utils/distance.cpp
   src/utils/lanelet_map.cpp
   src/utils/pose.cpp
