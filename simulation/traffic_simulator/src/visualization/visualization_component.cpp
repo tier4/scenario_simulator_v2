@@ -48,13 +48,72 @@
 #include <geometry/spline/catmull_rom_spline.hpp>
 #include <geometry/transform.hpp>
 #include <get_parameter/get_parameter.hpp>
+#include <memory>
 #include <rclcpp/rclcpp.hpp>
 #include <string>
-#include <traffic_simulator/visualization/visualization_component.hpp>
+#include <traffic_simulator_msgs/msg/entity_status_with_trajectory_array.hpp>
+#include <unordered_map>
 #include <vector>
+#include <visualization_msgs/msg/marker_array.hpp>
 
 namespace traffic_simulator
 {
+/**
+ * @brief ROS 2 component for visualizing simulation result.
+ */
+class VisualizationComponent : public rclcpp::Node
+{
+public:
+  explicit VisualizationComponent(const rclcpp::NodeOptions &);
+
+private:
+  /**
+   * @brief callback function when subscribe entity status array.
+   * @param msg entity status array message from openscenario interpreter.
+   */
+  void entityStatusCallback(
+    const traffic_simulator_msgs::msg::EntityStatusWithTrajectoryArray::ConstSharedPtr msg);
+  /**
+   * @brief generate delete marker for target namespace.
+   * @param ns namespace of the marker which you want to delete.
+   * @return const visualization_msgs::msg::MarkerArray delete marker messages.
+   */
+  const visualization_msgs::msg::MarkerArray generateDeleteMarker(std::string ns);
+  /**
+   * @brief generate delete marker for all namespace.
+   * @return const visualization_msgs::msg::MarkerArray delete marker messages. (action is DELETE_ALL)
+   */
+  const visualization_msgs::msg::MarkerArray generateDeleteMarker() const;
+  /**
+   * @brief generate marker from entity status
+   * @param status entity status message
+   * @param waypoints waypoints message
+   * @param obstacle obstacles in waypoint
+   * @return const visualization_msgs::msg::MarkerArray markers which describes entity bounding box and it's status.
+   */
+  int goal_pose_max_size = 0;
+  const visualization_msgs::msg::MarkerArray generateMarker(
+    const traffic_simulator_msgs::msg::EntityStatus & status,
+    const std::vector<geometry_msgs::msg::Pose> & goal_pose,
+    const traffic_simulator_msgs::msg::WaypointsArray & waypoints,
+    const traffic_simulator_msgs::msg::Obstacle & obstacle, bool obstacle_find);
+  /**
+   * @brief publisher of marker topic.
+   */
+  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;
+  /**
+   * @brief subscriber of entity status array topic.
+   */
+  rclcpp::Subscription<traffic_simulator_msgs::msg::EntityStatusWithTrajectoryArray>::SharedPtr
+    entity_status_sub_;
+  /**
+   * @brief buffers for generated markers.
+   */
+  std::unordered_map<std::string, visualization_msgs::msg::MarkerArray> markers_;
+  bool use_trajectory_based_front_entity_detection_;
+  double trajectory_based_detection_offset_;
+};
+
 VisualizationComponent::VisualizationComponent(const rclcpp::NodeOptions & options)
 : Node("visualization", options)
 {
@@ -477,3 +536,13 @@ const visualization_msgs::msg::MarkerArray VisualizationComponent::generateDelet
   return ret;
 }
 }  // namespace traffic_simulator
+
+int main(int argc, char * argv[])
+{
+  rclcpp::init(argc, argv);
+  rclcpp::NodeOptions options;
+  auto component = std::make_shared<traffic_simulator::VisualizationComponent>(options);
+  rclcpp::spin(component->get_node_base_interface());
+  rclcpp::shutdown();
+  return 0;
+}
