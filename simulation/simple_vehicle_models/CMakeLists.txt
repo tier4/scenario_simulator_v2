@@ -31,6 +31,7 @@ ament_auto_add_library(simple_vehicle_models SHARED
   src/sim_model_delay_steer_acc_geared.cpp
   src/sim_model_delay_steer_acc_geared_for_diffusion_planner.cpp
   src/sim_model_delay_steer_acc_geared_wo_fall_guard.cpp
+  src/sim_model_delay_steer_acc_geared_wo_fall_guard_separate_brake.cpp
   src/sim_model_delay_steer_map_acc_geared.cpp
   src/sim_model_delay_steer_vel.cpp
   src/sim_model_ideal_steer_acc.cpp

@@ -36,6 +36,7 @@
 #include <memory>
 #include <simple_vehicle_models/sim_model_delay_steer_acc_geared_for_diffusion_planner.hpp>
 #include <simple_vehicle_models/sim_model_delay_steer_acc_geared_wo_fall_guard.hpp>
+#include <simple_vehicle_models/sim_model_delay_steer_acc_geared_wo_fall_guard_separate_brake.hpp>
 #include <simple_vehicle_models/sim_model_ideal_steer_acc.hpp>
 #include <simple_vehicle_models/sim_model_interface.hpp>
 #include <vector>
@@ -45,6 +46,8 @@ namespace
 using autoware::simulator::simple_planning_simulator::
   SimModelDelaySteerAccGearedForDiffusionPlanner;
 using autoware::simulator::simple_planning_simulator::SimModelDelaySteerAccGearedWoFallGuard;
+using autoware::simulator::simple_planning_simulator::
+  SimModelDelaySteerAccGearedWoFallGuardSeparateBrake;
 using GearCommand = autoware_vehicle_msgs::msg::GearCommand;
 }  // namespace
 
@@ -52,6 +55,7 @@ enum class VmModelType {
   IDEAL_STEER_ACC = 0,
   DELAY_STEER_ACC_GEARED_WO_FALL_GUARD = 1,
   DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER = 2,
+  DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE = 3,
 };
 
 struct VmModel
@@ -76,6 +80,10 @@ static R for_queue_model(VmModel * m, R dflt, Fn fn)
   }
   if (auto * d = dynamic_cast<SimModelDelaySteerAccGearedForDiffusionPlanner *>(m->impl.get())) {
     return fn(d);
+  }
+  if (auto * b =
+        dynamic_cast<SimModelDelaySteerAccGearedWoFallGuardSeparateBrake *>(m->impl.get())) {
+    return fn(b);
   }
   return dflt;
 }
@@ -126,6 +134,20 @@ static void reset_state_queues(VmModel * m)
   }
 }
 
+// 制動が独立したアクチュエータになると縦方向の状態が 2 本 (ACCEL_ACCX >= 0, BRAKE_ACCX <= 0)
+// になるのに、実測から与えられるのは加速度 1 本である。和しか分からないので配り方を決める必要が
+// あり、ここでは符号で寄せる。この選び方は誤差を駆動に -Δ、制動に +Δ (Δ = min(a, -b) は本来の
+// 重なりの量) として入れるだけで和を保つので、前進かつ DRIVE のときに限り窓頭の加速度が実測と
+// 一致したままになる。j6_2026-06 の 44,731 窓で Δ > 0.05 m/s² は 1.3 %、そこから生じる誤差は
+// 実誤差の 2 桁下だった (investigations/2026-12-04-tuner-separate-brake/DESIGN.md)。
+static Eigen::VectorXd separate_brake_state(
+  double x, double y, double yaw, double vx, double steer_state, double ax)
+{
+  Eigen::VectorXd s(8);
+  s << x, y, yaw, vx, steer_state, ax, std::max(ax, 0.0), std::min(ax, 0.0);
+  return s;
+}
+
 // ============================================================
 // C interface
 // ============================================================
@@ -155,6 +177,31 @@ VmModel * vm_create_delay_steer_acc_geared_wo_fall_guard(
     vx_lim, steer_lim, vx_rate_lim, steer_rate_lim, wheelbase, sub_dt, acc_delay, acc_time_constant,
     steer_delay, steer_time_constant, steer_dead_band, steer_bias, debug_acc_scaling_factor,
     debug_steer_scaling_factor, k_us);
+  m->sub_dt = sub_dt;
+  m->steer_bias = steer_bias;
+  return m;
+}
+
+// 制動を独立したアクチュエータにした wo_fall_guard。駆動と制動が別の機構を通るので、縦方向の
+// アクチュエータ状態が 2 本 (dim_x = 8) になり、むだ時間・時定数・ゲインをそれぞれ持つ。
+// ペダル指令は符号で 2 本に割られ、max(u, 0) が駆動キュー、min(u, 0) が制動キューを通る。
+// brake_* に acc_* と同じ値を与えれば、時定数が sub_dt を上回る範囲で
+// vm_create_delay_steer_acc_geared_wo_fall_guard と一致する (Euler 後の符号クリップは
+// 1 - sub_dt/tau < 0 のときだけ効くので、tau < sub_dt では一致しない)。
+VmModel * vm_create_delay_steer_acc_geared_wo_fall_guard_separate_brake(
+  double vx_lim, double steer_lim, double vx_rate_lim, double steer_rate_lim, double wheelbase,
+  double sub_dt, double acc_delay, double acc_time_constant, double steer_delay,
+  double steer_time_constant, double steer_dead_band, double steer_bias,
+  double debug_acc_scaling_factor, double debug_steer_scaling_factor, double k_us,
+  double brake_delay, double brake_time_constant, double debug_brake_scaling_factor)
+{
+  auto * m = new VmModel{};
+  m->type = VmModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE;
+  m->impl = std::make_unique<SimModelDelaySteerAccGearedWoFallGuardSeparateBrake>(
+    vx_lim, steer_lim, vx_rate_lim, steer_rate_lim, wheelbase, sub_dt, acc_delay, acc_time_constant,
+    steer_delay, steer_time_constant, steer_dead_band, steer_bias, debug_acc_scaling_factor,
+    debug_steer_scaling_factor, k_us, brake_delay, brake_time_constant,
+    debug_brake_scaling_factor);
   m->sub_dt = sub_dt;
   m->steer_bias = steer_bias;
   return m;
@@ -232,6 +279,7 @@ void vm_set_input(VmModel * m, double accel_des, double steer_des)
       break;
     case VmModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD:
     case VmModelType::DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER:
+    case VmModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE:
       // IDX_U: (PEDAL_)ACCX_DES=0, GEAR=1, SLOPE_ACCX=2, STEER_DES=3
       u.resize(4);
       u << accel_des, static_cast<double>(GearCommand::DRIVE), 0.0, steer_des;
@@ -284,6 +332,12 @@ void vm_reset_full(
       reset_state_queues(m);
       break;
     }
+    case VmModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE: {
+      const double steer_state = steer_actual - m->steer_bias;
+      warmup_delay_queues(
+        m, separate_brake_state(x, y, yaw, vx, steer_state, ax), ax, steer_state);
+      break;
+    }
   }
 }
 
@@ -316,6 +370,12 @@ void vm_reset_state(
       m->impl->setGear(GearCommand::DRIVE);
       // state のみリセット時も遅延状態履歴を現在 state で seed し直す (command queue は不変)。
       reset_state_queues(m);
+      break;
+    }
+    case VmModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE: {
+      const double steer_state = steer_actual - m->steer_bias;
+      m->impl->setState(separate_brake_state(x, y, yaw, vx, steer_state, ax));
+      m->impl->setGear(GearCommand::DRIVE);
       break;
     }
   }
