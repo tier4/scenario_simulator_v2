@@ -100,6 +100,25 @@ auto EgoEntity::isEngaged() const -> bool { return engaged(); }
 
 auto EgoEntity::isEngageable() const -> bool { return engageable(); }
 
+auto EgoEntity::setStartAtPlanning(bool enabled) -> void
+{
+  start_at_planning_ = enabled;
+}
+
+auto EgoEntity::isReadyToStartScenario() const -> bool
+{
+  return start_at_planning_ ? planningStarted() : engaged();
+}
+
+auto EgoEntity::isWaitingForInitialEngagement() -> bool
+{
+  if (start_at_planning_ && !initial_engagement_completed_) {
+    initial_engagement_completed_ = engaged();
+    return !initial_engagement_completed_;
+  }
+  return false;
+}
+
 auto EgoEntity::sendCooperateCommand(const std::string & module_name, const std::string & command)
   -> void
 {
@@ -334,6 +353,13 @@ auto EgoEntity::checkAndTriggerStuckJump() -> void
 void EgoEntity::onUpdate(double current_time, double step_time)
 {
   EntityBase::onUpdate(current_time, step_time);
+
+  if (isWaitingForInitialEngagement()) {
+    updateEntityStatusTimestamp(current_time + step_time);
+    updateFieldOperatorApplication();
+    EntityBase::onPostUpdate(current_time, step_time);
+    return;
+  }
 
   if (is_controlled_by_simulator_ && polyline_trajectory_) {
     if (
