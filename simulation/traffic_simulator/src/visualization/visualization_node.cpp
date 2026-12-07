@@ -91,7 +91,6 @@ private:
    * @param obstacle obstacles in waypoint
    * @return const visualization_msgs::msg::MarkerArray markers which describes entity bounding box and it's status.
    */
-  int goal_pose_max_size = 0;
   const visualization_msgs::msg::MarkerArray generateMarker(
     const traffic_simulator_msgs::msg::EntityStatus & status,
     const std::vector<geometry_msgs::msg::Pose> & goal_pose,
@@ -202,68 +201,39 @@ const visualization_msgs::msg::MarkerArray VisualizationComponent::generateMarke
     }
   }();
 
-  if (goal_pose.size() != 0) {
-    goal_pose_max_size = std::max(goal_pose_max_size, int(goal_pose.size()));
-    for (std::vector<geometry_msgs::msg::Pose>::size_type i = 0; i < unsigned(goal_pose_max_size);
-         i++) {
-      if (i < goal_pose.size()) {
-        visualization_msgs::msg::Marker goal_pose_marker;
-        goal_pose_marker.header.frame_id = "map";
-        goal_pose_marker.header.stamp = stamp;
-        goal_pose_marker.ns = status.name;
-        goal_pose_marker.id = 10 + int(goal_pose_max_size - goal_pose.size() + i);
-        goal_pose_marker.action = visualization_msgs::msg::Marker::ADD;
-        goal_pose_marker.type = 0;  //arrow
-        goal_pose_marker.pose = goal_pose[i];
-        goal_pose_marker.color = color;
-        goal_pose_marker.scale.x = 1.6;
-        goal_pose_marker.scale.y = 0.2;
-        goal_pose_marker.scale.z = 0.2;
-        goal_pose_marker.lifetime = rclcpp::Duration::from_seconds(0.1);
-        ret.markers.emplace_back(goal_pose_marker);
-
-        visualization_msgs::msg::Marker goal_pose_text_marker;
-        goal_pose_text_marker.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
-        goal_pose_text_marker.header.frame_id = "map";
-        goal_pose_text_marker.header.stamp = stamp;
-        goal_pose_text_marker.ns = status.name;
-        goal_pose_text_marker.id = 100 + int(goal_pose_max_size - goal_pose.size() + i);
-        goal_pose_text_marker.action = goal_pose_text_marker.ADD;
-        goal_pose_text_marker.pose.position.x = goal_pose[i].position.x;
-        goal_pose_text_marker.pose.position.y = goal_pose[i].position.y;
-        goal_pose_text_marker.pose.position.z = goal_pose[i].position.z + 1.0;
-        goal_pose_text_marker.pose.orientation = geometry_msgs::msg::Quaternion(default_quaternion);
-        goal_pose_text_marker.scale.x = 0.0;
-        goal_pose_text_marker.scale.y = 0.0;
-        goal_pose_text_marker.scale.z = 0.6;
-        goal_pose_text_marker.lifetime = rclcpp::Duration::from_seconds(0.1);
-        goal_pose_text_marker.text =
-          status.name + "_goal_" + std::to_string(int(goal_pose_max_size - goal_pose.size() + i));
-        goal_pose_text_marker.color = color_names::makeColorMsg("white", 0.99);
-        ret.markers.emplace_back(goal_pose_text_marker);
-      } else {
-        visualization_msgs::msg::Marker goal_pose_marker;
-        goal_pose_marker.action = visualization_msgs::msg::Marker::DELETE;
-        goal_pose_marker.id = 10 + int(i - (goal_pose_max_size - goal_pose.size()));
-        goal_pose_marker.ns = status.name;
-        ret.markers.emplace_back(goal_pose_marker);
-        visualization_msgs::msg::Marker goal_pose_text_marker;
-        goal_pose_text_marker.action = visualization_msgs::msg::Marker::ADD;
-        goal_pose_text_marker.id = 100 + int(i - (goal_pose_max_size - goal_pose.size()));
-        goal_pose_text_marker.ns = status.name;
-        ret.markers.emplace_back(goal_pose_text_marker);
-      }
-    }
-  } else {
+  for (std::size_t i = 0; i < goal_pose.size(); ++i) {
     visualization_msgs::msg::Marker goal_pose_marker;
-    goal_pose_marker.action = visualization_msgs::msg::Marker::DELETE;
-    goal_pose_marker.id = 10 + int(goal_pose_max_size - 1);
+    goal_pose_marker.header.frame_id = "map";
+    goal_pose_marker.header.stamp = stamp;
     goal_pose_marker.ns = status.name;
+    goal_pose_marker.id = 10 + static_cast<int>(i);
+    goal_pose_marker.action = visualization_msgs::msg::Marker::ADD;
+    goal_pose_marker.type = 0;  //arrow
+    goal_pose_marker.pose = goal_pose[i];
+    goal_pose_marker.color = color;
+    goal_pose_marker.scale.x = 1.6;
+    goal_pose_marker.scale.y = 0.2;
+    goal_pose_marker.scale.z = 0.2;
+    goal_pose_marker.lifetime = rclcpp::Duration::from_seconds(0.1);
     ret.markers.emplace_back(goal_pose_marker);
+
     visualization_msgs::msg::Marker goal_pose_text_marker;
-    goal_pose_text_marker.action = visualization_msgs::msg::Marker::DELETE;
-    goal_pose_text_marker.id = 100 + int(goal_pose_max_size - 1);
+    goal_pose_text_marker.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
+    goal_pose_text_marker.header.frame_id = "map";
+    goal_pose_text_marker.header.stamp = stamp;
     goal_pose_text_marker.ns = status.name;
+    goal_pose_text_marker.id = 100 + static_cast<int>(i);
+    goal_pose_text_marker.action = goal_pose_text_marker.ADD;
+    goal_pose_text_marker.pose.position.x = goal_pose[i].position.x;
+    goal_pose_text_marker.pose.position.y = goal_pose[i].position.y;
+    goal_pose_text_marker.pose.position.z = goal_pose[i].position.z + 1.0;
+    goal_pose_text_marker.pose.orientation = geometry_msgs::msg::Quaternion(default_quaternion);
+    goal_pose_text_marker.scale.x = 0.0;
+    goal_pose_text_marker.scale.y = 0.0;
+    goal_pose_text_marker.scale.z = 0.6;
+    goal_pose_text_marker.lifetime = rclcpp::Duration::from_seconds(0.1);
+    goal_pose_text_marker.text = status.name + "_goal_" + std::to_string(i);
+    goal_pose_text_marker.color = color_names::makeColorMsg("white", 0.99);
     ret.markers.emplace_back(goal_pose_text_marker);
   }
 
