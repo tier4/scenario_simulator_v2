@@ -154,7 +154,10 @@ public:
 
   auto setMapPose(const geometry_msgs::msg::Pose & map_pose) -> void override;
 
-  auto setAllowGoalModification(const bool value) -> void { allow_goal_modification_ = value; }
+  auto setAllowGoalModification(const bool value) -> void
+  {
+    allow_goal_modification_ = value;
+  }
 
   template <typename... Ts>
   auto setStatus(Ts &&... xs) -> void
@@ -182,14 +185,20 @@ public:
 template <typename Engine>
 class BasicEgoEntity : public EgoEntity, private Engine
 {
-  auto enableAutowareControl() -> void override { Engine::enableAutowareControl(); }
+  auto enableAutowareControl() -> void override
+  {
+    Engine::enableAutowareControl();
+  }
 
   auto initialize(const geometry_msgs::msg::Pose & pose) -> void override
   {
     Engine::initialize(pose);
   }
 
-  auto initialized() const -> bool override { return Engine::initialized; }
+  auto initialized() const -> bool override
+  {
+    return Engine::initialized;
+  }
 
   auto plan(
     const geometry_msgs::msg::Pose & goal, const lanelet::Ids & route,
@@ -214,9 +223,15 @@ public:
   {
   }
 
-  auto engage() -> void override { Engine::engage(); }
+  auto engage() -> void override
+  {
+    Engine::engage();
+  }
 
-  auto getCurrentAction() const -> std::string override { return Engine::getLegacyAutowareState(); }
+  auto getCurrentAction() const -> std::string override
+  {
+    return Engine::getLegacyAutowareState();
+  }
 
   auto getEmergencyStateName() const -> std::string override
   {
@@ -249,16 +264,25 @@ public:
     return Engine::getTurnIndicatorsCommandName();
   }
 
-  auto isEngageable() const -> bool override { return Engine::engageable(); }
+  auto isEngageable() const -> bool override
+  {
+    return Engine::engageable();
+  }
 
-  auto isEngaged() const -> bool override { return Engine::engaged(); }
+  auto isEngaged() const -> bool override
+  {
+    return Engine::engaged();
+  }
 
   auto requestAutoModeForCooperation(const std::string & module_name, bool enable) -> void override
   {
     Engine::requestAutoModeForCooperation(module_name, enable);
   }
 
-  auto requestClearRoute() -> void override { Engine::clearRoute(); }
+  auto requestClearRoute() -> void override
+  {
+    Engine::clearRoute();
+  }
 
   auto sendCooperateCommand(const std::string & module_name, const std::string & command)
     -> void override
@@ -272,7 +296,10 @@ public:
     Engine::setVelocityLimit(value);
   }
 
-  auto updateFieldOperatorApplication() -> void override { Engine::spinSome(); }
+  auto updateFieldOperatorApplication() -> void override
+  {
+    Engine::spinSome();
+  }
 };
 }  // namespace entity
 }  // namespace traffic_simulator
