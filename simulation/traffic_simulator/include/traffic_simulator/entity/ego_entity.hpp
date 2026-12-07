@@ -183,35 +183,37 @@ public:
 };
 
 template <typename Engine>
-class BasicEgoEntity : public EgoEntity, private Engine
+class BasicEgoEntity : public EgoEntity
 {
+  Engine engine;
+
   auto enableAutowareControl() -> void override
   {
-    Engine::enableAutowareControl();
+    engine.enableAutowareControl();
   }
 
   auto initialize(const geometry_msgs::msg::Pose & pose) -> void override
   {
-    Engine::initialize(pose);
+    engine.initialize(pose);
   }
 
   auto initialized() const -> bool override
   {
-    return Engine::initialized;
+    return engine.initialized;
   }
 
   auto plan(
     const geometry_msgs::msg::Pose & goal, const lanelet::Ids & route,
     const bool allow_goal_modification) -> void override
   {
-    Engine::plan(goal, route, allow_goal_modification);
+    engine.plan(goal, route, allow_goal_modification);
   }
 
   auto plan(
     const geometry_msgs::msg::Pose & goal, const std::vector<geometry_msgs::msg::Pose> & waypoints,
     const bool allow_goal_modification) -> void override
   {
-    Engine::plan(goal, waypoints, allow_goal_modification);
+    engine.plan(goal, waypoints, allow_goal_modification);
   }
 
 public:
@@ -219,40 +221,40 @@ public:
   explicit BasicEgoEntity(
     const std::string & name, const CanonicalizedEntityStatus & entity_status,
     const traffic_simulator_msgs::msg::VehicleParameters & parameters, Ts &&... xs)
-  : EgoEntity(name, entity_status, parameters), Engine(std::forward<decltype(xs)>(xs)...)
+  : EgoEntity(name, entity_status, parameters), engine(std::forward<decltype(xs)>(xs)...)
   {
   }
 
   auto engage() -> void override
   {
-    Engine::engage();
+    engine.engage();
   }
 
   auto getCurrentAction() const -> std::string override
   {
-    return Engine::getLegacyAutowareState();
+    return engine.getLegacyAutowareState();
   }
 
   auto getEmergencyStateName() const -> std::string override
   {
-    return Engine::minimum_risk_maneuver_state;
+    return engine.minimum_risk_maneuver_state;
   }
 
   auto getMinimumRiskManeuverBehaviorName() const -> std::string override
   {
-    return Engine::minimum_risk_maneuver_behavior;
+    return engine.minimum_risk_maneuver_behavior;
   }
 
   auto getMinimumRiskManeuverStateName() const -> std::string override
   {
-    return Engine::minimum_risk_maneuver_state;
+    return engine.minimum_risk_maneuver_state;
   }
 
   auto getRouteLanelets(double /*unused horizon*/) -> lanelet::Ids override
   {
     lanelet::Ids ids{};
 
-    for (const auto & point : Engine::getPathWithLaneId().points) {
+    for (const auto & point : engine.getPathWithLaneId().points) {
       ids += point.lane_ids;
     }
 
@@ -261,44 +263,44 @@ public:
 
   auto getTurnIndicatorsCommandName() const -> std::string override
   {
-    return Engine::getTurnIndicatorsCommandName();
+    return engine.getTurnIndicatorsCommandName();
   }
 
   auto isEngageable() const -> bool override
   {
-    return Engine::engageable();
+    return engine.engageable();
   }
 
   auto isEngaged() const -> bool override
   {
-    return Engine::engaged();
+    return engine.engaged();
   }
 
   auto requestAutoModeForCooperation(const std::string & module_name, bool enable) -> void override
   {
-    Engine::requestAutoModeForCooperation(module_name, enable);
+    engine.requestAutoModeForCooperation(module_name, enable);
   }
 
   auto requestClearRoute() -> void override
   {
-    Engine::clearRoute();
+    engine.clearRoute();
   }
 
   auto sendCooperateCommand(const std::string & module_name, const std::string & command)
     -> void override
   {
-    Engine::sendCooperateCommand(module_name, command);
+    engine.sendCooperateCommand(module_name, command);
   }
 
   auto setVelocityLimit(double value) -> void override
   {
     EgoEntity::setVelocityLimit(value);
-    Engine::setVelocityLimit(value);
+    engine.setVelocityLimit(value);
   }
 
   auto updateFieldOperatorApplication() -> void override
   {
-    Engine::spinSome();
+    engine.spinSome();
   }
 };
 }  // namespace entity
