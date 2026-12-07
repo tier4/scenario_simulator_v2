@@ -1,0 +1,166 @@
+name: Lanelet matching diff
+
+# Samples lane matching over every map in simulation/lanelet_matching_analysis/config/ci_maps.txt
+# on two revisions and compares the results. Any changed sample fails the job; the report to
+# analyse is in the job summary and in the log of the Compare step. See
+# simulation/lanelet_matching_analysis/README.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Baseline revision (branch, tag or SHA)"
+        required: false
+        default: "master"
+      head:
+        description: "Candidate revision (default: the ref this run was started on)"
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - "simulation/traffic_simulator/**"
+      - "common/math/**"
+      - "simulation/lanelet_matching_analysis/**"
+      - ".github/workflows/lanelet-matching-diff.yaml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lanelet-matching-diff:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    container:
+      image: ros:humble-ros-base
+      options: --user root
+    timeout-minutes: 120
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Suppress warnings
+        run: git config --global --add safe.directory '*'
+
+      - name: Setup workspace
+        run: mkdir -p src/scenario_simulator_v2
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          path: src/scenario_simulator_v2
+          persist-credentials: false
+
+      - name: Resolve revisions
+        id: revisions
+        working-directory: src/scenario_simulator_v2
+        env:
+          INPUT_BASE: ${{ inputs.base }}
+          INPUT_HEAD: ${{ inputs.head }}
+        run: |
+          resolve() {
+            git rev-parse --verify --quiet "origin/$1^{commit}" || git rev-parse --verify "$1^{commit}"
+          }
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # actions/checkout checks out the merge commit. Its first parent is the base branch it
+            # was merged onto, so the two differ by exactly this pull request.
+            head=$(git rev-parse HEAD)
+            base=$(git rev-parse HEAD^1)
+          else
+            head=$(if [[ -n "$INPUT_HEAD" ]]; then resolve "$INPUT_HEAD"; else git rev-parse HEAD; fi)
+            base=$(resolve "$INPUT_BASE")
+          fi
+          echo "base: $base"
+          echo "head: $head"
+          {
+            echo "base=$base"
+            echo "head=$head"
+          } >> "$GITHUB_OUTPUT"
+
+          # Kept outside the workspace: colcon searches it recursively, and a second copy of the
+          # repository there would duplicate every package name.
+          {
+            echo "LMA_WORK=$RUNNER_TEMP/lma"
+            echo "LMA_HEAD=$RUNNER_TEMP/lma/head_tree"
+            echo "LMA_PKG=$RUNNER_TEMP/lma/head_tree/simulation/lanelet_matching_analysis"
+          } >> "$GITHUB_ENV"
+
+      # Maps, the grid configuration and the scripts are taken from head for both runs, so the two
+      # dumps sample the same points and only the code under test differs.
+      - name: Pin maps, configuration and scripts to head
+        env:
+          HEAD_SHA: ${{ steps.revisions.outputs.head }}
+        run: git -C src/scenario_simulator_v2 worktree add --detach "$LMA_HEAD" "$HEAD_SHA"
+
+      - name: Install dependencies
+        run: |
+          vcs import src < src/scenario_simulator_v2/dependency_humble.repos
+          apt-get update
+          # What the tool needs beyond traffic_simulator.
+          apt-get install -y libssl-dev nlohmann-json3-dev python3-numpy
+          rosdep update
+          # Only what traffic_simulator needs, not every package in the workspace.
+          colcon list --packages-up-to traffic_simulator --paths-only |
+            xargs rosdep install -iy --rosdistro humble --from-paths
+
+      # Both revisions are built in the same tree, base first. `git checkout` touches only the
+      # files that differ, so the second colcon build recompiles just those and their dependents.
+      # No --symlink-install: the installed headers must not follow the checkout.
+      - name: Build and dump base
+        env:
+          SHA: ${{ steps.revisions.outputs.base }}
+        run: |
+          git -C src/scenario_simulator_v2 checkout --detach "$SHA"
+          source /opt/ros/humble/setup.bash
+          colcon build --packages-up-to traffic_simulator \
+            --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          source install/setup.bash
+
+          # Each revision dumps with its own copy of the tool, as the README describes. A base that
+          # predates the tool borrows head's; the output format does not depend on the revision.
+          tool="$PWD/src/scenario_simulator_v2/simulation/lanelet_matching_analysis"
+          if [[ ! -f "$tool/CMakeLists.txt" ]]; then
+            tool="$LMA_PKG"
+          fi
+          "$LMA_PKG/scripts/dump_maps.sh" --source "$tool" --build-dir "$LMA_WORK/build/base" \
+            --map-root "$LMA_HEAD" --maps "$LMA_PKG/config/ci_maps.txt" \
+            --config "$LMA_PKG/config/grid_config.yaml" --out "$LMA_WORK/dumps/base" \
+            --git-sha "$SHA"
+
+      - name: Build and dump head
+        env:
+          SHA: ${{ steps.revisions.outputs.head }}
+        run: |
+          git -C src/scenario_simulator_v2 checkout --detach "$SHA"
+          source /opt/ros/humble/setup.bash
+          colcon build --packages-up-to traffic_simulator \
+            --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          source install/setup.bash
+
+          "$LMA_PKG/scripts/dump_maps.sh" --source "$LMA_PKG" --build-dir "$LMA_WORK/build/head" \
+            --map-root "$LMA_HEAD" --maps "$LMA_PKG/config/ci_maps.txt" \
+            --config "$LMA_PKG/config/grid_config.yaml" --out "$LMA_WORK/dumps/head" \
+            --git-sha "$SHA" --map-export "$LMA_WORK/maps"
+
+      - name: Compare
+        id: compare
+        run: |
+          "$LMA_PKG/scripts/diff_maps.sh" "$LMA_WORK/dumps/base" "$LMA_WORK/dumps/head" \
+            "$LMA_WORK/maps" "$LMA_WORK/diff"
+          PYTHONPATH="$LMA_PKG/python" python3 -m lanelet_matching_analysis.ci_summary \
+            "$LMA_WORK/diff" --markdown "$LMA_WORK/diff/summary.md" --github-output "$GITHUB_OUTPUT"
+          cat "$LMA_WORK/diff/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on a change in lane matching
+        if: steps.compare.outputs.has_diff == 'true'
+        env:
+          CHANGED: ${{ steps.compare.outputs.changed }}
+          PAIRS: ${{ steps.compare.outputs.changed_pairs }}
+        run: |
+          echo "::error title=Lanelet matching changed::$CHANGED samples changed in $PAIRS" \
+            "map/layer pairs. The per-pair table and the top lanelet transitions are in the job" \
+            "summary and in the log of the Compare step."
+          exit 1
