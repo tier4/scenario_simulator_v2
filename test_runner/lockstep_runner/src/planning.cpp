@@ -24,18 +24,26 @@
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware/route_handler/route_handler.hpp>
+#ifndef LR_SELECTOR_SEPARATE_RANKER
 #include <autoware/trajectory_adapter/trajectory_adapter_wrapper.hpp>
+#endif
 #include <autoware/trajectory_concatenator/trajectory_concatenator_wrapper.hpp>
 #include <autoware/trajectory_modifier/trajectory_modifier_context.hpp>
 #include <autoware/trajectory_modifier/trajectory_modifier_data.hpp>
 #include <autoware/trajectory_modifier/trajectory_modifier_parameters.hpp>
 #include <autoware/trajectory_modifier/trajectory_modifier_plugin_base.hpp>
 #include <autoware/trajectory_modifier/utils.hpp>
+#ifndef LR_SELECTOR_SEPARATE_RANKER
 #include <autoware/trajectory_ranker/trajectory_ranker_wrapper.hpp>
+#endif
 #include "lockstep_runner/ros_compat.hpp"
 
+#ifndef LR_SELECTOR_SEPARATE_RANKER
 #include <autoware/trajectory_validator/detail/diagnostic.hpp>
 #include <autoware/trajectory_validator/detail/risk_action.hpp>
+#else
+#include <autoware_internal_planning_msgs/msg/scored_candidate_trajectories.hpp>
+#endif
 #include <autoware/trajectory_validator/trajectory_validator_wrapper.hpp>
 #include <autoware_lanelet2_extension/utility/message_conversion.hpp>
 #include <autoware_utils_debug/time_keeper.hpp>
@@ -45,6 +53,9 @@
 #include <pluginlib/class_loader.hpp>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -56,10 +67,15 @@ namespace lockstep_runner
 {
 namespace modifier = autoware::trajectory_modifier;
 namespace validator = autoware::trajectory_validator;
+#ifndef LR_SELECTOR_SEPARATE_RANKER
 namespace ranker = autoware::trajectory_ranker;
 using autoware_internal_planning_msgs::msg::CandidateTrajectory;
 using autoware_internal_planning_msgs::msg::RiskLevel;
 using autoware_internal_planning_msgs::msg::ValidationReport;
+#else
+// simple_trajectory_ranker's parameter file (tier4_planning_component's trajectory_ranker_param_path)
+constexpr const char * SIMPLE_RANKER_PARAM_FILE = "simple_trajectory_ranker.param.yaml";
+#endif
 using diagnostic_msgs::msg::DiagnosticStatus;
 
 std::vector<std::string> modifier_param_files(
@@ -85,7 +101,27 @@ std::vector<std::string> modifier_param_files(
     plugins + "/trajectory_time_sequence_raw_optimizer.param.yaml",
     planner_dir + "/diffusion_planner_vehicle_info.param.yaml",
     simulator_model,
-    planner_dir + "/mppi_optimizer.param.yaml"};
+    // diffusion_planner.launch.xml passes MPPI's file where the universe has MPPI; elsewhere the modifier's
+    // launch default, its package's empty file.
+    std::filesystem::is_regular_file(planner_dir + "/mppi_optimizer.param.yaml")
+      ? planner_dir + "/mppi_optimizer.param.yaml"
+      : package + "/config/empty.param.yaml"};
+}
+
+std::optional<double> launcher_external_velocity_limit(const std::string & config_dir)
+{
+  const std::string launch_file = ament_index_cpp::get_package_share_directory("autoware_launch") +
+                                  "/launch/e2e_components/diffusion_planner.launch.xml";
+  std::ifstream in(launch_file);
+  const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  if (
+    text.find("autoware_external_velocity_limit_selector") == std::string::npos ||
+    text.find("input_external_velocity_limit_mps") == std::string::npos) {
+    return std::nullopt;
+  }
+  // The selector's common_param_path: tier4_planning_component's common_smoother_param_path.
+  const auto common = config_dir + "/planning/scenario_planning/common/common.param.yaml";
+  return required<double>(load_param_map(common), "max_vel");
 }
 
 std::vector<std::string> selector_param_files(
@@ -94,9 +130,17 @@ std::vector<std::string> selector_param_files(
   // trajectory_selector.launch.xml's files, plus vehicle_info: the node reads it through
   // VehicleInfoUtils, which psim hands every node as a global parameter file.
   const std::string dir = config_dir + "/planning/neural_net_planner/trajectory_selector";
+#ifdef LR_SELECTOR_SEPARATE_RANKER
+  // The selector's three files (its validator's diagnostics take the package defaults), and the ranker
+  // node's file, which TrajectorySelectorStage hands to the ranker by its name.
+  return {
+    dir + "/selector.param.yaml", dir + "/concatenator.param.yaml", dir + "/validator.param.yaml", vehicle_info,
+    config_dir + "/planning/neural_net_planner/" + SIMPLE_RANKER_PARAM_FILE};
+#else
   return {
     dir + "/selector.param.yaml", dir + "/concatenator.param.yaml", dir + "/validator.param.yaml",
     dir + "/ranker.param.yaml", dir + "/validator_diagnostic.param.yaml", vehicle_info};
+#endif
 }
 
 autoware_map_msgs::msg::LaneletMapBin make_headless_map_bin()
@@ -262,6 +306,7 @@ diagnostic_msgs::msg::DiagnosticArray SelectorVerdict::diagnostics(const builtin
   return array;
 }
 
+#ifndef LR_SELECTOR_SEPARATE_RANKER
 namespace
 {
 std::optional<ranker::TrajectorySource> generator_name_prefix_to_source(const std::string & prefix)
@@ -505,7 +550,225 @@ SelectorVerdict TrajectorySelectorStage::Impl::process_trajectories(
   if (!adapted) return verdict;
   verdict.trajectory = adapted->trajectory;
   verdict.turn_indicators = adapted->turn_indicators;
-  verdict.turn_indicators.stamp = node->now();
+  verdict.turn_indicators->stamp = node->now();
   return verdict;
 }
+#else  // LR_SELECTOR_SEPARATE_RANKER
+// The selector of a universe whose trajectory_selector node only concatenates and validates
+// (trajectory_selector_node.cpp: on_anchor_trajectories / concatenate_and_validate): its validator wrapper
+// returns the candidates as they came and publishes its diagnostics itself. The node's output goes to two
+// nodes of their own, simple_trajectory_ranker (trajectories_callback) and trajectory_adapter_node (process),
+// each a subscription callback that publishes at once: they are called here in the same tick, as copies.
+// diffusion_planner.launch.xml of that universe leaves the adapter's turn indicators on its private topic
+// (the planner publishes /planning/turn_indicators_cmd), so the verdict carries none.
+
+struct TrajectorySelectorStage::Impl
+{
+  rclcpp::Node::SharedPtr node;         // trajectory_selector_node (intra-process, for the diagnostics tap)
+  rclcpp::Node::SharedPtr ranker_node;  // trajectory_ranker_node: holds simple_trajectory_ranker's parameters
+  std::shared_ptr<autoware_utils_debug::TimeKeeper> time_keeper;
+  std::unique_ptr<autoware::trajectory_concatenator::TrajectoryConcatenatorWrapper> concatenator;
+  std::unique_ptr<validator::TrajectoryValidatorWrapper> validator;
+  // What the validator's DiagnosticsInterfaces publish on /diagnostics, taken intra-process inside the call.
+  rclcpp::Subscription<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diagnostics_tap;
+  std::vector<diagnostic_msgs::msg::DiagnosticStatus> tapped;
+  std::shared_ptr<lanelet::LaneletMap> lanelet_map;
+  autoware_planning_msgs::msg::LaneletRoute::ConstSharedPtr route;
+  std::vector<std::string> ranked_generator_name_prefixes;
+  std::int64_t fallback_period_ns{0};
+
+  std::map<std::string, std::int8_t> take_statuses();
+  autoware_internal_planning_msgs::msg::ScoredCandidateTrajectories rank(const CandidateTrajectories & msg) const;
+  SelectorVerdict process_trajectories(const PlanningInputs & inputs, SelectorVerdict::Trigger trigger);
+};
+
+TrajectorySelectorStage::TrajectorySelectorStage(
+  const std::vector<std::string> & param_files, const autoware_map_msgs::msg::LaneletMapBin & map_bin,
+  const autoware_planning_msgs::msg::LaneletRoute & route, std::int64_t now_ns)
+: impl_(std::make_unique<Impl>())
+{
+  auto & s = *impl_;
+  // selector_param_files puts simple_trajectory_ranker's file among the selector's: it goes to the ranker.
+  std::vector<std::string> selector_files, ranker_files;
+  for (const auto & file : param_files) {
+    (std::filesystem::path(file).filename() == SIMPLE_RANKER_PARAM_FILE ? ranker_files : selector_files).push_back(file);
+  }
+  s.node = make_node(
+    "trajectory_selector_node", selector_files, now_ns,
+    {"-r", "__ns:=/planning/trajectory_selector", "-p", "pseudo_emergency_stop.enable:=false"},
+    /*intra_process=*/true);
+  s.ranker_node = make_node("trajectory_ranker_node", ranker_files, now_ns, {"-r", "__ns:=/planning/trajectory_selector"});
+  s.time_keeper = std::make_shared<autoware_utils_debug::TimeKeeper>(
+    s.node->create_publisher<autoware_utils_debug::ProcessingTimeDetail>(
+      "~/debug/processing_time_detail_ms/trajectory_selector", 1));
+  // The tap before the wrapper: the DiagnosticsInterfaces it builds publish on /diagnostics (QoS 10).
+  s.diagnostics_tap = s.node->create_subscription<diagnostic_msgs::msg::DiagnosticArray>(
+    "/diagnostics", rclcpp::QoS(100), [&s](diagnostic_msgs::msg::DiagnosticArray::ConstSharedPtr array) {
+      s.tapped.insert(s.tapped.end(), array->status.begin(), array->status.end());
+    });
+  const auto vehicle_info = autoware::vehicle_info_utils::VehicleInfoUtils(*s.node).getVehicleInfo();
+  s.concatenator = std::make_unique<autoware::trajectory_concatenator::TrajectoryConcatenatorWrapper>(
+    compat::for_planning(*s.node), s.node->get_node_parameters_interface());
+  s.validator = std::make_unique<validator::TrajectoryValidatorWrapper>(
+    compat::for_planning(*s.node), s.node->get_node_parameters_interface(), vehicle_info, s.time_keeper);
+  // selector::Params (fallback_period_ms); SimpleTrajectoryRanker's get_or_declare_parameter.
+  s.fallback_period_ns = s.node->declare_parameter<std::int64_t>("fallback_period_ms") * 1'000'000;
+  s.ranked_generator_name_prefixes =
+    s.ranker_node->declare_parameter<std::vector<std::string>>("ranked_generator_name_prefixes");
+  // map_callback; the route is the polling subscriber's latest (transient local: there from the first cycle)
+  s.lanelet_map = autoware::experimental::lanelet2_utils::remove_const(
+    autoware::experimental::lanelet2_utils::from_autoware_map_msgs(map_bin));
+  s.route = std::make_shared<const autoware_planning_msgs::msg::LaneletRoute>(route);
+  s.take_statuses();  // nothing yet; the subscription must be intra-process for the statuses to be read in the call
+  if (!s.diagnostics_tap->get_intra_process_waitable()) {
+    throw std::runtime_error("the selector's diagnostics tap is not intra-process");
+  }
+}
+
+TrajectorySelectorStage::~TrajectorySelectorStage() = default;
+
+std::int64_t TrajectorySelectorStage::fallback_period_ns() const { return impl_->fallback_period_ns; }
+
+SelectorVerdict TrajectorySelectorStage::on_generative(
+  const CandidateTrajectories & candidates, const PlanningInputs & inputs, std::int64_t now_ns)
+{
+  set_node_time(*impl_->node, now_ns);
+  set_node_time(*impl_->ranker_node, now_ns);
+  impl_->concatenator->add_candidate(candidates);
+  return impl_->process_trajectories(inputs, SelectorVerdict::Trigger::MAIN);
+}
+
+SelectorVerdict TrajectorySelectorStage::on_fallback(const PlanningInputs & inputs, std::int64_t now_ns)
+{
+  set_node_time(*impl_->node, now_ns);
+  set_node_time(*impl_->ranker_node, now_ns);
+  return impl_->process_trajectories(inputs, SelectorVerdict::Trigger::BACKUP);
+}
+
+std::map<std::string, std::int8_t> TrajectorySelectorStage::Impl::take_statuses()
+{
+  // The intra-process manager put each array into the tap's buffer inside publish(); execute() runs the
+  // callback above on this thread (as PredictedTrajectoryTap does).
+  const auto waitable = diagnostics_tap->get_intra_process_waitable();
+  while (waitable && waitable->is_ready(nullptr)) {
+    auto data = waitable->take_data();
+    waitable->execute(data);
+  }
+  // Only the selector node's own statuses ("<node>: <status>"); another node of this process may publish
+  // /diagnostics too.
+  std::map<std::string, std::int8_t> statuses;
+  const std::string prefix = std::string(node->get_name()) + ": ";
+  for (const auto & status : tapped) {
+    if (status.hardware_id != node->get_name() || status.name.rfind(prefix, 0) != 0) continue;
+    statuses[status.name.substr(prefix.size())] = static_cast<std::int8_t>(status.level);
+  }
+  tapped.clear();
+  return statuses;
+}
+
+autoware_internal_planning_msgs::msg::ScoredCandidateTrajectories TrajectorySelectorStage::Impl::rank(
+  const CandidateTrajectories & msg) const
+{
+  // SimpleTrajectoryRanker::trajectories_callback: the ranked prefixes in order, then the rest, score
+  // (number of prefixes - index) for a ranked one and 0 otherwise.
+  using autoware_internal_planning_msgs::msg::ScoredCandidateTrajectory;
+  std::unordered_map<std::string, std::string> uuid_to_name;
+  uuid_to_name.reserve(msg.generator_info.size());
+  for (const auto & info : msg.generator_info) {
+    uuid_to_name[autoware_utils_uuid::to_hex_string(info.generator_id)] = info.generator_name.data;
+  }
+  std::unordered_map<std::string, std::vector<ScoredCandidateTrajectory>> trajectories_per_prefix;
+  for (const auto & prefix : ranked_generator_name_prefixes) trajectories_per_prefix[prefix] = {};
+  std::vector<ScoredCandidateTrajectory> unranked_trajectories;
+  for (const auto & trajectory : msg.candidate_trajectories) {
+    ScoredCandidateTrajectory scored_trajectory;
+    scored_trajectory.candidate_trajectory = trajectory;
+    scored_trajectory.score = 0.0;
+    bool matched = false;
+    const auto generator_name_it = uuid_to_name.find(autoware_utils_uuid::to_hex_string(trajectory.generator_id));
+    if (generator_name_it != uuid_to_name.end()) {
+      for (size_t i = 0; i < ranked_generator_name_prefixes.size(); ++i) {
+        const auto & prefix = ranked_generator_name_prefixes[i];
+        if (generator_name_it->second.rfind(prefix, 0) == 0) {
+          scored_trajectory.score = static_cast<double>(ranked_generator_name_prefixes.size() - i);
+          trajectories_per_prefix[prefix].push_back(scored_trajectory);
+          matched = true;
+          break;
+        }
+      }
+    }
+    if (!matched) unranked_trajectories.push_back(scored_trajectory);
+  }
+  autoware_internal_planning_msgs::msg::ScoredCandidateTrajectories scored_msg;
+  scored_msg.generator_info = msg.generator_info;
+  scored_msg.scored_candidate_trajectories.reserve(msg.candidate_trajectories.size());
+  for (const auto & prefix : ranked_generator_name_prefixes) {
+    const auto & trajectories = trajectories_per_prefix[prefix];
+    scored_msg.scored_candidate_trajectories.insert(
+      scored_msg.scored_candidate_trajectories.end(), trajectories.begin(), trajectories.end());
+  }
+  scored_msg.scored_candidate_trajectories.insert(
+    scored_msg.scored_candidate_trajectories.end(), unranked_trajectories.begin(), unranked_trajectories.end());
+  return scored_msg;
+}
+
+SelectorVerdict TrajectorySelectorStage::Impl::process_trajectories(
+  const PlanningInputs & inputs, SelectorVerdict::Trigger trigger)
+{
+  // concatenate_and_validate
+  SelectorVerdict verdict;
+  verdict.trigger = trigger;
+  verdict.node_name = node->get_name();
+  const auto concatenated = concatenator->get_concatenated();
+  verdict.candidates = concatenated.candidate_trajectories.size();
+  if (concatenated.candidate_trajectories.empty()) {
+    verdict.skipped = "No concatenated trajectories received yet";
+    return verdict;
+  }
+  // take_validator_data: the traffic signals and the route may be null here (the node passes them as taken).
+  validator::FilterContext context;
+  context.odometry = inputs.odometry;
+  context.predicted_objects = inputs.predicted_objects;
+  context.acceleration = inputs.acceleration;
+  context.traffic_light_signals = inputs.traffic_signals;
+  context.route = route;
+  context.lanelet_map = lanelet_map;
+  if (!context.odometry) {
+    verdict.skipped = "Failed to take odometry data";
+    return verdict;
+  }
+  if (!context.predicted_objects) {
+    verdict.skipped = "Failed to take predicted objects data";
+    return verdict;
+  }
+  if (!context.acceleration) {
+    verdict.skipped = "Failed to take acceleration data";
+    return verdict;
+  }
+  if (!context.lanelet_map) {
+    verdict.skipped = "Lanelet map is not available";
+    return verdict;
+  }
+  if (context.lanelet_map->laneletLayer.empty()) {
+    verdict.skipped = "Lanelet map does not contain any lanelets";
+    return verdict;
+  }
+  const auto validated = validator->validate_trajectories(concatenated, context);
+  verdict.validated = true;
+  verdict.valid = validated.candidate_trajectories.size();
+  verdict.statuses = take_statuses();
+
+  // simple_trajectory_ranker, then trajectory_adapter_node::process
+  const auto scored = rank(validated);
+  if (scored.scored_candidate_trajectories.empty()) return verdict;
+  const auto best = std::max_element(
+    scored.scored_candidate_trajectories.begin(), scored.scored_candidate_trajectories.end(),
+    [](const auto & a, const auto & b) { return a.score < b.score; });
+  autoware_planning_msgs::msg::Trajectory trajectory;
+  trajectory.header = best->candidate_trajectory.header;
+  trajectory.points = best->candidate_trajectory.points;
+  verdict.trajectory = std::move(trajectory);
+  return verdict;
+}
+#endif  // LR_SELECTOR_SEPARATE_RANKER
 }  // namespace lockstep_runner

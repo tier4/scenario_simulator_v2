@@ -14,7 +14,8 @@
 
 // The planning side after the ML planner, as functions: the trajectory_modifier node (its plugins, in
 // the order of plugin_names, on each candidate) and the trajectory_selector node (concatenator ->
-// validator filters -> ranker -> adapter). Each stage holds a node that is never spun: it carries the
+// validator filters -> ranker -> adapter; where the ranker and the adapter are nodes of their own,
+// LR_SELECTOR_SEPARATE_RANKER, those two as well). Each stage holds a node that is never spun: it carries the
 // parameters the launch hands the node and a clock the runner sets before every call. The inputs the
 // nodes poll from DDS are passed in by the runner instead (PlanningInputs).
 //
@@ -73,6 +74,11 @@ std::vector<std::string> modifier_param_files(
 std::vector<std::string> selector_param_files(
   const std::string & config_dir, const std::string & vehicle_info);
 
+// The max_vel external_velocity_limit_selector publishes at start (transient_local) when the launcher's
+// diffusion_planner.launch.xml runs that node and feeds its output to the modifier's
+// ~/input/external_velocity_limit_mps; nullopt where the modifier's input keeps its unpublished default.
+std::optional<double> launcher_external_velocity_limit(const std::string & config_dir);
+
 // SSv2's map as a LaneletMapBin (frame "map"). Not psim's /map/vector_map (map.hpp makes that one):
 // only for a build without the replayer.
 autoware_map_msgs::msg::LaneletMapBin make_headless_map_bin();
@@ -121,10 +127,12 @@ struct SelectorVerdict
   std::string skipped;
   std::size_t candidates{0};
   std::size_t valid{0};
-  // The selected trajectory (/planning/trajectory) and its turn indicators; nullopt when the adapter
-  // has nothing (every candidate filtered out).
+  // The selected trajectory (/planning/trajectory); nullopt when the adapter has nothing (every
+  // candidate filtered out).
   std::optional<autoware_planning_msgs::msg::Trajectory> trajectory;
-  autoware_vehicle_msgs::msg::TurnIndicatorsCommand turn_indicators;
+  // Its turn indicators (/planning/turn_indicators_cmd) where the selector publishes them; nullopt where
+  // the planner does (LR_SELECTOR_SEPARATE_RANKER).
+  std::optional<autoware_vehicle_msgs::msg::TurnIndicatorsCommand> turn_indicators;
   // Every diagnostic status the validator tracks, by status name (e.g.
   // "trajectory_feasibility_filter_high_caution"), with the level TrajectoryValidatorDiagnostic
   // publishes for this cycle (diagnostic_msgs/DiagnosticStatus OK or ERROR). Empty when !validated.

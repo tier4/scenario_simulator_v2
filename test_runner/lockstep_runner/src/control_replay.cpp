@@ -508,7 +508,9 @@ int controller_mode(
     lockstep_runner::set_component_node_time(*node, stamp);
     // Controller::processData: the trajectory is stamped as received when a new message is taken.
     if (new_trajectory) {
+#ifdef LR_CTRL_TRAJECTORY_RECEIVED_AT
       input.trajectory_received_at = rclcpp::Time(stamp, RCL_ROS_TIME);
+#endif
       new_trajectory = false;
     }
     if (!(have[0] && have[1] && have[2] && have[3] && have[4]) || !lateral->isReady(input) ||

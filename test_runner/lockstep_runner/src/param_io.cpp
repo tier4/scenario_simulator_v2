@@ -77,6 +77,9 @@ autoware::ml_planner::MLPlannerParams read_planner_params(const ParamMap & p)
     param_or<double>(p, "traffic_light_group_msg_timeout_seconds", 0.2);
   params.batch_size = static_cast<int>(param_or<int64_t>(p, "batch_size", 1));
   params.noise_scale_list = param_or<std::vector<double>>(p, "noise_scale", {1.0});
+#ifdef LR_ML_PLANNER_LINE_STRING_STEP
+  params.line_string_max_step_m = param_or<double>(p, "line_string_max_step_m", 5.0);
+#endif
 
   auto & opt = params.trajectory_optimization;
   const std::string o = "trajectory_optimization.";
@@ -86,7 +89,13 @@ autoware::ml_planner::MLPlannerParams read_planner_params(const ParamMap & p)
   opt.weight_yaw = param_or<double>(p, o + "weight_yaw", 0.05);
   opt.weight_velocity = param_or<double>(p, o + "weight_velocity", 0.01);
   opt.weight_steering_angle = param_or<double>(p, o + "weight_steering_angle", 1.0);
+#ifdef LR_ML_PLANNER_JERK
+  // The jerk model: acceleration is a state and jerk the input (the node's defaults changed with it).
+  opt.weight_acceleration = param_or<double>(p, o + "weight_acceleration", 0.0);
+  opt.weight_jerk = param_or<double>(p, o + "weight_jerk", 0.1);
+#else
   opt.weight_acceleration = param_or<double>(p, o + "weight_acceleration", 0.1);
+#endif
   opt.weight_steering_rate = param_or<double>(p, o + "weight_steering_rate", 10.0);
   opt.terminal_weight_scale = param_or<double>(p, o + "terminal_weight_scale", 2.5);
   opt.goal.weight_longitudinal = param_or<double>(p, o + "goal.weight_longitudinal", 5.0);
@@ -100,6 +109,10 @@ autoware::ml_planner::MLPlannerParams read_planner_params(const ParamMap & p)
   opt.max_velocity_mps = param_or<double>(p, o + "max_velocity_mps", 30.0);
   opt.min_acceleration_mps2 = param_or<double>(p, o + "min_acceleration_mps2", -4.0);
   opt.max_acceleration_mps2 = param_or<double>(p, o + "max_acceleration_mps2", 3.0);
+#ifdef LR_ML_PLANNER_JERK
+  opt.min_jerk_mps3 = param_or<double>(p, o + "min_jerk_mps3", -5.0);
+  opt.max_jerk_mps3 = param_or<double>(p, o + "max_jerk_mps3", 5.0);
+#endif
   opt.max_steering_rate_rps = param_or<double>(p, o + "max_steering_rate_rps", 1.0);
   opt.max_lateral_acceleration_mps2 =
     param_or<double>(p, o + "max_lateral_acceleration_mps2", 3.0);
@@ -131,8 +144,10 @@ autoware::ml_planner::MLPlannerParams read_planner_params(const ParamMap & p)
   stop_fixing.min_deceleration_duration_sec =
     param_or<double>(p, "stop_point_fixing.min_deceleration_duration_sec", 1.0);
 
+#ifdef LR_ML_PLANNER_TURN_INDICATOR_HOLD
   params.turn_indicator_hold_duration_sec =
     param_or<double>(p, "turn_indicator_hold_duration_sec", 0.0);
+#endif
   return params;
 }
 
@@ -148,7 +163,7 @@ autoware::vehicle_info_utils::VehicleInfo read_vehicle_info(const ParamMap & p)
 
 rclcpp::Node::SharedPtr make_node(
   const std::string & name, const std::vector<std::string> & param_files, std::int64_t now_ns,
-  const std::vector<std::string> & extra_arguments)
+  const std::vector<std::string> & extra_arguments, bool intra_process)
 {
   std::vector<std::string> arguments{"--ros-args"};
   for (const auto & file : param_files) {
@@ -164,6 +179,7 @@ rclcpp::Node::SharedPtr make_node(
   // The process takes no global ROS arguments (rclcpp::init gets none), so only these files reach
   // the node.
   options.use_global_arguments(false);
+  options.use_intra_process_comms(intra_process);
   auto node = compat::make_node(name, options);
   if (rcl_enable_ros_time_override(node->get_clock()->get_clock_handle()) != RCL_RET_OK) {
     throw std::runtime_error("failed to override the clock of " + name);

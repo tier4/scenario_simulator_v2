@@ -111,6 +111,7 @@
 #include <autoware_vehicle_msgs/msg/steering_report.hpp>
 #include <autoware_vehicle_msgs/msg/turn_indicators_command.hpp>
 #include <autoware_vehicle_msgs/msg/turn_indicators_report.hpp>
+#include <autoware_internal_planning_msgs/msg/velocity_limit.hpp>
 #include <autoware_vehicle_msgs/msg/velocity_report.hpp>
 #include <geometry_msgs/msg/accel_with_covariance_stamped.hpp>
 #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
@@ -1084,6 +1085,19 @@ int run(const Options & options)
     for (const auto & name : modifier.plugin_names()) std::cout << ' ' << name;
     std::cout << std::endl;
   }
+  // e-Palette's launcher caps the speed through external_velocity_limit_selector (max_vel, once at start,
+  // transient_local); the modifier's ExternalVelocityLimit plugin applies it.
+  rclcpp::Publisher<autoware_internal_planning_msgs::msg::VelocityLimit>::SharedPtr external_velocity_limit;
+  if (const auto max_vel = lockstep_runner::launcher_external_velocity_limit(options.config)) {
+    external_velocity_limit = modifier.node()->create_publisher<autoware_internal_planning_msgs::msg::VelocityLimit>(
+      "~/input/external_velocity_limit_mps", rclcpp::QoS{1}.transient_local());
+    autoware_internal_planning_msgs::msg::VelocityLimit limit;
+    limit.stamp = to_stamp(timeline.ros_time(start_ns));
+    limit.max_velocity = static_cast<float>(*max_vel);
+    external_velocity_limit->publish(limit);
+    std::cout << "external velocity limit: " << limit.max_velocity << " m/s (external_velocity_limit_selector)"
+              << std::endl;
+  }
   timings.phase("modifier");
   std::cout << "threads after the modifier: " << thread_names() << std::endl;
   // Built 1 s before t=0: the PID's m_last_running_time starts at the construction time, and a node
@@ -1268,10 +1282,12 @@ int run(const Options & options)
       ++selector_outputs;
       output.write(*verdict.trajectory, TOPIC_TRAJECTORY, tick);
       last_planning_trajectory = *verdict.trajectory;
-      output.write(verdict.turn_indicators, TOPIC_TURN_INDICATORS_COMMAND, tick);
-      if (verdict.turn_indicators.command != TurnIndicatorsCommand::NO_COMMAND) {
-        turn_report = verdict.turn_indicators.command;
-        ego.set_turn_indicator(turn_report);
+      if (verdict.turn_indicators) {
+        output.write(*verdict.turn_indicators, TOPIC_TURN_INDICATORS_COMMAND, tick);
+        if (verdict.turn_indicators->command != TurnIndicatorsCommand::NO_COMMAND) {
+          turn_report = verdict.turn_indicators->command;
+          ego.set_turn_indicator(turn_report);
+        }
       }
       in_flight.emplace_back(tick + options.planner_to_control_delay_ns, *verdict.trajectory);
     }
@@ -1474,7 +1490,10 @@ int run(const Options & options)
         if (plans == 0) {
           // What the node reports in its inference diagnostics, for the first cycle.
           std::cout << "  first planner input at t=" << scenario_s << " s:";
-          for (const auto * key : {"lanes", "route_waypoints", "intersection_area", "stop_lines", "road_borders", "neighbor_agents_past"}) {
+          // (the route is "route_lanes" in an earlier planner: only the keys this one has)
+          for (const auto * key : {"lanes", "route_waypoints", "route_lanes", "intersection_area", "stop_lines", "road_borders",
+                                   "neighbor_agents_past"}) {
+            if (input_map.count(key) == 0) continue;
             std::cout << ' ' << key << ' ' << core.count_valid_elements(input_map, key);
           }
           const auto light = core.get_first_traffic_light_on_route();
@@ -1500,6 +1519,15 @@ int run(const Options & options)
 #endif
           });
           ++plans;
+#ifdef LR_SELECTOR_SEPARATE_RANKER
+          // There the planner publishes /planning/turn_indicators_cmd itself, every cycle that gets this far
+          // (diffusion_planner.launch.xml remaps its output there; the adapter's goes to its own topic).
+          output.write(result.turn_indicators_command, TOPIC_TURN_INDICATORS_COMMAND, t);
+          if (result.turn_indicators_command.command != TurnIndicatorsCommand::NO_COMMAND) {
+            turn_report = result.turn_indicators_command.command;
+            ego.set_turn_indicator(turn_report);
+          }
+#endif
           if (result.raw_trajectory) {
             output.write(*result.raw_trajectory, TOPIC_RAW_TRAJECTORY, t);
           }
@@ -1599,7 +1627,9 @@ int run(const Options & options)
       const auto begin = std::chrono::steady_clock::now();
       control::trajectory_follower::InputData input;
       input.current_trajectory = *reference;
+#ifdef LR_CTRL_TRAJECTORY_RECEIVED_AT
       input.trajectory_received_at = reference_received_at;
+#endif
       input.current_odometry = to_odometry(state, stamp);
       input.current_steering.stamp = stamp;
       input.current_steering.steering_tire_angle = static_cast<float>(state.steering_angle);

@@ -373,10 +373,29 @@ namespace cv = autoware::control_validator;
 
 struct ControlValidation::Impl
 {
+#ifdef LR_CV_NODE_PARAMS
+  // The validators of that control_validator declare their own parameters on the node (in this
+  // order, as the node constructs them after setup_parameters).
+  explicit Impl(rclcpp::Node::SharedPtr node_)
+  : node(std::move(node_)),
+    diag_error_count_threshold(node->declare_parameter<int64_t>("diag_error_count_threshold")),
+    vehicle_info(autoware::vehicle_info_utils::VehicleInfoUtils(*node).getVehicleInfo()),
+    latency(*node),
+    lateral_jerk(*node),
+    trajectory(*node),
+    acceleration(*node),
+    velocity(*node),
+    overrun(*node),
+    yaw(*node)
+  {
+    reset_to_valid(status);
+  }
+#else
   explicit Impl(rclcpp::Node::SharedPtr node_)
   : node(std::move(node_)),
     listener(node->get_node_parameters_interface()),
     params(listener.get_params()),
+    diag_error_count_threshold(params.diag_error_count_threshold),
     vehicle_info(autoware::vehicle_info_utils::VehicleInfoUtils(*node).getVehicleInfo()),
     latency(params),
     lateral_jerk(node->get_logger(), params),
@@ -392,6 +411,7 @@ struct ControlValidation::Impl
   {
     reset_to_valid(status);
   }
+#endif
 
   // ControlValidator::validation_filtering
   static void reset_to_valid(cv::ControlValidatorStatus & res)
@@ -424,8 +444,11 @@ struct ControlValidation::Impl
   }
 
   rclcpp::Node::SharedPtr node;
+#ifndef LR_CV_NODE_PARAMS
   ::control_validator::ParamListener listener;
   ::control_validator::Params params;
+#endif
+  std::int64_t diag_error_count_threshold;
   autoware::vehicle_info_utils::VehicleInfo vehicle_info;
   cv::LatencyValidator latency;
   cv::LateralJerkValidator lateral_jerk;
@@ -497,7 +520,7 @@ bool ControlValidation::validate(Nanoseconds now, const ControlValidationInputs 
 DiagnosticArray ControlValidation::diagnostics(Nanoseconds now) const
 {
   const auto & s = impl_->status;
-  const auto threshold = impl_->params.diag_error_count_threshold;
+  const auto threshold = impl_->diag_error_count_threshold;
   DiagnosticArray array;
   array.header.stamp = to_stamp(now);
   // ControlValidator::setup_diag / set_status, in the order the tasks are added.

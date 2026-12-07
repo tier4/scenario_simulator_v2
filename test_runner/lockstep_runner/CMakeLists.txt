@@ -21,13 +21,27 @@ find_package(ament_cmake_auto REQUIRED)
 #   LR_MBP_REMAP_LABELS  its objects callback remaps unsupported labels to UNKNOWN (a parameter)
 #   LR_MBP_VRU_MARKERS   PredictorVru::predict / retrieveUndetectedObjects take debug markers and a stamp
 #   LR_MBP_LC_SUPPRESSION map_based_prediction declares lane_change_path_suppression.*
+#   LR_MBP_VRU_MAX_DECEL PredictorVru::Params takes the path cut's max deceleration (an underlay may have the
+#                        path cut for vehicles only)
+#   LR_CTRL_TRAJECTORY_RECEIVED_AT the controllers' InputData carries when the trajectory was received (an earlier
+#                        one has no such field)
 #   LR_CTRL_WRAPPER_NODE the MPC and PID controllers take agnocast_wrapper::Node and its diagnostic Updater
 #   LR_CV_WRAPPER_NODE   control_validator's LatencyValidator takes agnocast_wrapper::Node
 #   LR_PLANNING_WRAPPER_NODE the trajectory adapter/concatenator/ranker/validator wrappers take agnocast_wrapper::Node
 #   LR_CV_HAZARD         control_validator has hazard_warning (the boundary validator takes its sources)
+#   LR_CV_NODE_PARAMS    control_validator's validators read their parameters from the node (an earlier one,
+#                        before its generate_parameter_library Params)
 #   LR_CV_BOUNDARY       control_validator still checks uncrossable bound departure (its status has will_cross_uncrossable_bound;
 #                        a later one moved it to autoware_predicted_trajectory_validator)
 #   LR_ML_PLANNER_ACCEL  MLPlannerCore::create_planner_output takes the measured acceleration
+#   LR_ML_PLANNER_JERK   the planner's optimizer has the jerk model (weight_jerk, min/max_jerk_mps3)
+#   LR_ML_PLANNER_LINE_STRING_STEP  MLPlannerParams has line_string_max_step_m (the node declares it)
+#   LR_ML_PLANNER_TURN_INDICATOR_HOLD  MLPlannerParams has turn_indicator_hold_duration_sec (ditto)
+#   LR_SELECTOR_SEPARATE_RANKER  the trajectory_selector node only concatenates and validates (its validator
+#                        wrapper returns the candidates and publishes its own diagnostics); the ranker
+#                        (simple_trajectory_ranker) and the adapter are nodes of their own, and the planner,
+#                        not the adapter, publishes /planning/turn_indicators_cmd (autoware_trajectory_ranker
+#                        installs no trajectory_ranker_wrapper.hpp)
 function(lr_find_header out pkg rel)
   set(dirs ${${pkg}_INCLUDE_DIRS})
   if(${pkg}_DIR)
@@ -74,12 +88,19 @@ set(LR_MBP_OBJECT_DECEL 0)
 set(LR_MBP_REMAP_LABELS 0)
 set(LR_MBP_VRU_MARKERS 0)
 set(LR_MBP_LC_SUPPRESSION 0)
+set(LR_MBP_VRU_MAX_DECEL 0)
+set(LR_CV_NODE_PARAMS 0)
+set(LR_CTRL_TRAJECTORY_RECEIVED_AT 0)
 set(LR_CTRL_WRAPPER_NODE 0)
 set(LR_CV_WRAPPER_NODE 0)
 set(LR_CV_HAZARD 0)
 set(LR_CV_BOUNDARY 0)
 set(LR_PLANNING_WRAPPER_NODE 0)
 set(LR_ML_PLANNER_ACCEL 0)
+set(LR_ML_PLANNER_JERK 0)
+set(LR_ML_PLANNER_LINE_STRING_STEP 0)
+set(LR_ML_PLANNER_TURN_INDICATOR_HOLD 0)
+set(LR_SELECTOR_SEPARATE_RANKER 0)
 find_package(autoware_map_based_prediction QUIET)
 if(autoware_map_based_prediction_FOUND)
   lr_header_mentions(LR_MBP_WRAPPER_NODE autoware_map_based_prediction
@@ -94,6 +115,8 @@ if(autoware_map_based_prediction_FOUND)
     autoware/map_based_prediction/params.hpp "remap_unsupported_labels_to_unknown")
   lr_header_mentions(LR_MBP_VRU_MARKERS autoware_map_based_prediction
     autoware/map_based_prediction/predictor_vru/predictor_vru.hpp "debug_markers")
+  lr_header_mentions(LR_MBP_VRU_MAX_DECEL autoware_map_based_prediction
+    autoware/map_based_prediction/predictor_vru/predictor_vru.hpp "max_deceleration")
   lr_header_exists(LR_MBP_LC_SUPPRESSION autoware_map_based_prediction
     autoware/map_based_prediction/predictor_vehicle/lane_change_path_suppression.hpp)
 endif()
@@ -102,10 +125,17 @@ if(autoware_mpc_lateral_controller_FOUND)
   lr_header_mentions(LR_CTRL_WRAPPER_NODE autoware_mpc_lateral_controller
     autoware/mpc_lateral_controller/mpc_lateral_controller.hpp "agnocast_wrapper::Node")
 endif()
+find_package(autoware_trajectory_follower_base QUIET)
+if(autoware_trajectory_follower_base_FOUND)
+  lr_header_mentions(LR_CTRL_TRAJECTORY_RECEIVED_AT autoware_trajectory_follower_base
+    autoware/trajectory_follower_base/input_data.hpp "trajectory_received_at")
+endif()
 find_package(autoware_control_validator QUIET)
 if(autoware_control_validator_FOUND)
   lr_header_mentions(LR_CV_WRAPPER_NODE autoware_control_validator
     autoware/control_validator/control_validator.hpp "autoware::agnocast_wrapper::Node & node")
+  lr_header_mentions(LR_CV_NODE_PARAMS autoware_control_validator
+    autoware/control_validator/control_validator.hpp "get_or_declare_parameter")
   lr_header_exists(LR_CV_HAZARD autoware_control_validator
     autoware/control_validator/hazard_warning/hazard_warning_sources.hpp)
   lr_header_mentions(LR_CV_BOUNDARY autoware_control_validator
@@ -120,6 +150,20 @@ find_package(autoware_ml_planner QUIET)
 if(autoware_ml_planner_FOUND)
   lr_header_mentions(LR_ML_PLANNER_ACCEL autoware_ml_planner
     autoware/ml_planner/ml_planner_core.hpp "current_acceleration_mps2")
+  lr_header_mentions(LR_ML_PLANNER_JERK autoware_ml_planner
+    autoware/ml_planner/optimization/optimizer_params.hpp "weight_jerk")
+  lr_header_mentions(LR_ML_PLANNER_LINE_STRING_STEP autoware_ml_planner
+    autoware/ml_planner/ml_planner_core.hpp "line_string_max_step_m")
+  lr_header_mentions(LR_ML_PLANNER_TURN_INDICATOR_HOLD autoware_ml_planner
+    autoware/ml_planner/ml_planner_core.hpp "turn_indicator_hold_duration_sec")
+endif()
+find_package(autoware_trajectory_ranker QUIET)
+if(autoware_trajectory_ranker_FOUND)
+  lr_header_exists(lr_ranker_wrapper autoware_trajectory_ranker
+    autoware/trajectory_ranker/trajectory_ranker_wrapper.hpp)
+  if(NOT lr_ranker_wrapper)
+    set(LR_SELECTOR_SEPARATE_RANKER 1)
+  endif()
 endif()
 # The copied headers of src/vendor must be those of the sources the installed library was built from (see
 # src/vendor/README.md): a Graph the library constructs that is larger than the header says writes past the
@@ -144,7 +188,8 @@ if(LR_GRAPH_WITH_OVERRIDE)
 endif()
 message(STATUS "lockstep_runner: diagnostic_graph_aggregator headers from ${LR_GRAPH_VENDOR}")
 foreach(feature LR_MBP_WRAPPER_NODE LR_MBP_PRIORITY LR_MBP_PATH_CUT LR_MBP_OBJECT_DECEL LR_MBP_REMAP_LABELS
-                LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_CTRL_WRAPPER_NODE LR_CV_WRAPPER_NODE LR_CV_HAZARD LR_CV_BOUNDARY LR_ML_PLANNER_ACCEL LR_PLANNING_WRAPPER_NODE)
+                LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_MBP_VRU_MAX_DECEL LR_CV_NODE_PARAMS LR_CTRL_TRAJECTORY_RECEIVED_AT LR_CTRL_WRAPPER_NODE LR_CV_WRAPPER_NODE LR_CV_HAZARD LR_CV_BOUNDARY LR_ML_PLANNER_ACCEL LR_PLANNING_WRAPPER_NODE
+                LR_ML_PLANNER_JERK LR_ML_PLANNER_LINE_STRING_STEP LR_ML_PLANNER_TURN_INDICATOR_HOLD LR_SELECTOR_SEPARATE_RANKER)
   if(${feature})
     add_compile_definitions(${feature}=1)
   endif()
@@ -171,8 +216,10 @@ if(LR_MBP_WRAPPER_NODE OR LR_CTRL_WRAPPER_NODE OR LR_CV_WRAPPER_NODE OR LR_PLANN
 endif()
 message(STATUS "lockstep_runner: MBP wrapper node=${LR_MBP_WRAPPER_NODE} priority=${LR_MBP_PRIORITY} "
   "path cut=${LR_MBP_PATH_CUT} object decel=${LR_MBP_OBJECT_DECEL} remap=${LR_MBP_REMAP_LABELS} "
-  "vru markers=${LR_MBP_VRU_MARKERS} lc suppression=${LR_MBP_LC_SUPPRESSION}; control wrapper node=${LR_CTRL_WRAPPER_NODE}; "
-  "control_validator wrapper node=${LR_CV_WRAPPER_NODE} hazard=${LR_CV_HAZARD} boundary=${LR_CV_BOUNDARY}; planner acceleration=${LR_ML_PLANNER_ACCEL} planning wrapper node=${LR_PLANNING_WRAPPER_NODE} "
+  "vru markers=${LR_MBP_VRU_MARKERS} lc suppression=${LR_MBP_LC_SUPPRESSION} vru max decel=${LR_MBP_VRU_MAX_DECEL}; control wrapper node=${LR_CTRL_WRAPPER_NODE} trajectory received at=${LR_CTRL_TRAJECTORY_RECEIVED_AT}; "
+  "control_validator wrapper node=${LR_CV_WRAPPER_NODE} node params=${LR_CV_NODE_PARAMS} hazard=${LR_CV_HAZARD} boundary=${LR_CV_BOUNDARY}; planner acceleration=${LR_ML_PLANNER_ACCEL} jerk=${LR_ML_PLANNER_JERK} line string step=${LR_ML_PLANNER_LINE_STRING_STEP} "
+  "turn indicator hold=${LR_ML_PLANNER_TURN_INDICATOR_HOLD} planning wrapper node=${LR_PLANNING_WRAPPER_NODE} "
+  "separate ranker=${LR_SELECTOR_SEPARATE_RANKER} "
   "ENABLE_AGNOCAST=$ENV{ENABLE_AGNOCAST}")
 
 # The runner drives the in-process headless ego, which exists only in SSV2_HEADLESS_EGO builds

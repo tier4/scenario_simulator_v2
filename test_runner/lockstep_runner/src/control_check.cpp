@@ -641,7 +641,9 @@ int main(int argc, char ** argv)
     expect(tap.intra_process() == intra_process, "mode");
     autoware::motion::control::trajectory_follower::InputData input;
     input.current_trajectory = straight(epoch, 0.0, 0.0, 5.0, 80);
+#ifdef LR_CTRL_TRAJECTORY_RECEIVED_AT
     input.trajectory_received_at = rclcpp::Time(epoch, RCL_ROS_TIME);
+#endif
     input.current_odometry = odometry(epoch, 1.0, 0.0, 0.0, 5.0);
     input.current_steering.stamp = stamp(epoch);
     input.current_accel = accel(epoch, 0.0);

@@ -272,7 +272,7 @@ struct Prediction::Impl
         n.declare_parameter<double>("max_crosswalk_user_on_road_distance");
       vru_params.use_crosswalk_signal =
         n.declare_parameter<bool>("crosswalk_with_signal.use_crosswalk_signal");
-#ifdef LR_MBP_PATH_CUT
+#if defined(LR_MBP_PATH_CUT) && defined(LR_MBP_VRU_MAX_DECEL)
       vru_params.max_deceleration = max_decel_params;
 #endif
 #ifdef LR_MBP_OBJECT_DECEL
