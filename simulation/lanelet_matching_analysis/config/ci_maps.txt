@@ -1,0 +1,16 @@
+# Maps the CI job (.github/workflows/lanelet-matching-diff.yaml) samples on every run.
+#
+#   <name>  <path to lanelet2_map.osm, relative to the repository root>
+#
+# <name> becomes the directory name of every per-map output, so keep it unique. Blank lines and
+# lines starting with '#' are ignored. The `empty` test map is left out: it has no lanelets, so
+# there is nothing to sample.
+
+kashiwanoha_map            map/kashiwanoha_map/map/lanelet2_map.osm
+intersection               simulation/traffic_simulator/test/map/intersection/lanelet2_map.osm
+standard_map               simulation/traffic_simulator/test/map/standard_map/lanelet2_map.osm
+four_track_highway         simulation/traffic_simulator/test/map/four_track_highway/lanelet2_map.osm
+crossroads_with_stoplines  simulation/traffic_simulator/test/map/crossroads_with_stoplines/lanelet2_map.osm
+with_road_shoulder         simulation/traffic_simulator/test/map/with_road_shoulder/lanelet2_map.osm
+slope                      simulation/traffic_simulator/test/map/slope/lanelet2_map.osm
+minimal_map                simulation/traffic_simulator/test/map/minimal_map/lanelet2_map.osm
