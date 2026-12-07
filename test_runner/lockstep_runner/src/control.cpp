@@ -384,8 +384,11 @@ struct ControlValidation::Impl
     acceleration(params),
     velocity(params),
     overrun(params),
-    yaw(params),
+    yaw(params)
+#ifdef LR_CV_BOUNDARY
+    ,
     boundary(node->get_logger(), params)
+#endif
   {
     reset_to_valid(status);
   }
@@ -403,7 +406,9 @@ struct ControlValidation::Impl
     res.is_valid_latency = true;
     res.is_valid_yaw = true;
     res.is_warn_yaw = false;
+#ifdef LR_CV_BOUNDARY
     res.will_cross_uncrossable_bound = false;
+#endif
   }
 
   // ControlValidator::is_all_valid
@@ -411,7 +416,11 @@ struct ControlValidation::Impl
   {
     return s.is_valid_lateral_jerk && s.is_valid_max_distance_deviation && s.is_valid_acc &&
            !s.is_rolling_back && !s.is_over_velocity && !s.has_overrun_stop_point &&
-           !s.will_overrun_stop_point && s.is_valid_yaw && !s.will_cross_uncrossable_bound;
+           !s.will_overrun_stop_point && s.is_valid_yaw
+#ifdef LR_CV_BOUNDARY
+           && !s.will_cross_uncrossable_bound
+#endif
+      ;
   }
 
   rclcpp::Node::SharedPtr node;
@@ -425,7 +434,9 @@ struct ControlValidation::Impl
   cv::VelocityValidator velocity;
   cv::OverrunValidator overrun;
   cv::YawValidator yaw;
+#ifdef LR_CV_BOUNDARY
   cv::UncrossableBoundDepartureValidator boundary;
+#endif
   cv::ControlValidatorStatus status;
   std::shared_ptr<lanelet::LaneletMap> lanelet_map;
 };
@@ -457,6 +468,7 @@ bool ControlValidation::validate(Nanoseconds now, const ControlValidationInputs 
   m.lateral_jerk.validate(s, in.kinematics, in.control_cmd, m.vehicle_info.wheel_base_m);
   if (in.predicted->points.size() >= 2) {
     m.trajectory.validate(s, *in.predicted, *in.reference);
+#ifdef LR_CV_BOUNDARY
     visualization_msgs::msg::MarkerArray markers;
 #ifdef LR_CV_HAZARD
     cv::HazardWarningSources hazard_sources;
@@ -467,6 +479,7 @@ bool ControlValidation::validate(Nanoseconds now, const ControlValidationInputs 
     // An underlay without hazard warnings: the boundary validator has no sources to fill.
     m.boundary.validate(
       s, *in.predicted, in.kinematics, in.acceleration, m.lanelet_map, m.vehicle_info, markers);
+#endif
 #endif
   }
   m.acceleration.validate(s, in.kinematics, in.control_cmd, in.acceleration);
@@ -521,9 +534,11 @@ DiagnosticArray ControlValidation::diagnostics(Nanoseconds now) const
     yaw->level = DiagnosticStatus::WARN;
     yaw->message = "The vehicle yaw is deviating but is still under the error value.";
   }
+#ifdef LR_CV_BOUNDARY
   add(
     "uncrossable_bound_departure", !s.will_cross_uncrossable_bound,
     "The control predicted trajectory departs an uncrossable boundary.");
+#endif
   return array;
 }
 
@@ -540,6 +555,11 @@ bool ControlValidation::is_valid_yaw() const { return impl_->status.is_valid_yaw
 bool ControlValidation::is_valid_acc() const { return impl_->status.is_valid_acc; }
 bool ControlValidation::will_cross_uncrossable_bound() const
 {
+#ifdef LR_CV_BOUNDARY
   return impl_->status.will_cross_uncrossable_bound;
+#else
+  // The status has no such field: a later control_validator left the boundary check to the trajectory validator.
+  return false;
+#endif
 }
 }  // namespace lockstep_runner

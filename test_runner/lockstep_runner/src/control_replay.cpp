@@ -115,7 +115,9 @@ const std::vector<Flag> flags{
   {"is_valid_latency", [](const Status & s) { return s.is_valid_latency; }},
   {"is_valid_yaw", [](const Status & s) { return s.is_valid_yaw; }},
   {"is_warn_yaw", [](const Status & s) { return s.is_warn_yaw; }},
+#ifdef LR_CV_BOUNDARY
   {"will_cross_uncrossable_bound", [](const Status & s) { return s.will_cross_uncrossable_bound; }},
+#endif
 };
 
 struct Value

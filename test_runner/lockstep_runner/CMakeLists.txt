@@ -25,6 +25,8 @@ find_package(ament_cmake_auto REQUIRED)
 #   LR_CV_WRAPPER_NODE   control_validator's LatencyValidator takes agnocast_wrapper::Node
 #   LR_PLANNING_WRAPPER_NODE the trajectory adapter/concatenator/ranker/validator wrappers take agnocast_wrapper::Node
 #   LR_CV_HAZARD         control_validator has hazard_warning (the boundary validator takes its sources)
+#   LR_CV_BOUNDARY       control_validator still checks uncrossable bound departure (its status has will_cross_uncrossable_bound;
+#                        a later one moved it to autoware_predicted_trajectory_validator)
 #   LR_ML_PLANNER_ACCEL  MLPlannerCore::create_planner_output takes the measured acceleration
 function(lr_find_header out pkg rel)
   set(dirs ${${pkg}_INCLUDE_DIRS})
@@ -75,6 +77,7 @@ set(LR_MBP_LC_SUPPRESSION 0)
 set(LR_CTRL_WRAPPER_NODE 0)
 set(LR_CV_WRAPPER_NODE 0)
 set(LR_CV_HAZARD 0)
+set(LR_CV_BOUNDARY 0)
 set(LR_PLANNING_WRAPPER_NODE 0)
 set(LR_ML_PLANNER_ACCEL 0)
 find_package(autoware_map_based_prediction QUIET)
@@ -105,6 +108,8 @@ if(autoware_control_validator_FOUND)
     autoware/control_validator/control_validator.hpp "autoware::agnocast_wrapper::Node & node")
   lr_header_exists(LR_CV_HAZARD autoware_control_validator
     autoware/control_validator/hazard_warning/hazard_warning_sources.hpp)
+  lr_header_mentions(LR_CV_BOUNDARY autoware_control_validator
+    autoware_control_validator/msg/detail/control_validator_status__struct.hpp "will_cross_uncrossable_bound")
 endif()
 find_package(autoware_trajectory_adapter QUIET)
 if(autoware_trajectory_adapter_FOUND)
@@ -139,7 +144,7 @@ if(LR_GRAPH_WITH_OVERRIDE)
 endif()
 message(STATUS "lockstep_runner: diagnostic_graph_aggregator headers from ${LR_GRAPH_VENDOR}")
 foreach(feature LR_MBP_WRAPPER_NODE LR_MBP_PRIORITY LR_MBP_PATH_CUT LR_MBP_OBJECT_DECEL LR_MBP_REMAP_LABELS
-                LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_CTRL_WRAPPER_NODE LR_CV_WRAPPER_NODE LR_CV_HAZARD LR_ML_PLANNER_ACCEL LR_PLANNING_WRAPPER_NODE)
+                LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_CTRL_WRAPPER_NODE LR_CV_WRAPPER_NODE LR_CV_HAZARD LR_CV_BOUNDARY LR_ML_PLANNER_ACCEL LR_PLANNING_WRAPPER_NODE)
   if(${feature})
     add_compile_definitions(${feature}=1)
   endif()
@@ -167,7 +172,7 @@ endif()
 message(STATUS "lockstep_runner: MBP wrapper node=${LR_MBP_WRAPPER_NODE} priority=${LR_MBP_PRIORITY} "
   "path cut=${LR_MBP_PATH_CUT} object decel=${LR_MBP_OBJECT_DECEL} remap=${LR_MBP_REMAP_LABELS} "
   "vru markers=${LR_MBP_VRU_MARKERS} lc suppression=${LR_MBP_LC_SUPPRESSION}; control wrapper node=${LR_CTRL_WRAPPER_NODE}; "
-  "control_validator wrapper node=${LR_CV_WRAPPER_NODE} hazard=${LR_CV_HAZARD}; planner acceleration=${LR_ML_PLANNER_ACCEL} planning wrapper node=${LR_PLANNING_WRAPPER_NODE} "
+  "control_validator wrapper node=${LR_CV_WRAPPER_NODE} hazard=${LR_CV_HAZARD} boundary=${LR_CV_BOUNDARY}; planner acceleration=${LR_ML_PLANNER_ACCEL} planning wrapper node=${LR_PLANNING_WRAPPER_NODE} "
   "ENABLE_AGNOCAST=$ENV{ENABLE_AGNOCAST}")
 
 # The runner drives the in-process headless ego, which exists only in SSV2_HEADLESS_EGO builds
