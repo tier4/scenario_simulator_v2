@@ -49,7 +49,6 @@
 #include <geometry/transform.hpp>
 #include <get_parameter/get_parameter.hpp>
 #include <rclcpp/rclcpp.hpp>
-#include <rclcpp_components/register_node_macro.hpp>
 #include <string>
 #include <traffic_simulator/visualization/visualization_component.hpp>
 #include <vector>
@@ -478,5 +477,3 @@ const visualization_msgs::msg::MarkerArray VisualizationComponent::generateDelet
   return ret;
 }
 }  // namespace traffic_simulator
-
-RCLCPP_COMPONENTS_REGISTER_NODE(traffic_simulator::VisualizationComponent)

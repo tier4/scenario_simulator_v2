@@ -96,8 +96,6 @@ target_link_libraries(visualization_node visualization_component)
 
 ament_export_libraries(visualization_component)
 
-rclcpp_components_register_nodes(visualization_component "traffic_simulator::VisualizationComponent")
-
 target_link_libraries(traffic_simulator
   pugixml
   pthread
