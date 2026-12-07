@@ -21,7 +21,6 @@
 
 #include <rclcpp/rclcpp.hpp>
 #include <string>
-#include <traffic_simulator/color_utils/color_utils.hpp>
 #include <traffic_simulator_msgs/msg/entity_status_with_trajectory_array.hpp>
 #include <unordered_map>
 #include <visualization_msgs/msg/marker_array.hpp>
