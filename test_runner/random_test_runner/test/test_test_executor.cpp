@@ -37,19 +37,8 @@ public:
   MOCK_METHOD(void, engage, (), ());
   MOCK_METHOD(bool, isEngaged, (), (const));
   MOCK_METHOD(bool, isEngageable, (), (const));
-  MOCK_METHOD(bool, setParameterMock, (const std::string &, const bool &), (const));
+  MOCK_METHOD(void, setAllowGoalModification, (bool), ());
   MOCK_METHOD(void, requestAssignRoute, (const std::vector<geometry_msgs::msg::Pose> &), ());
-
-  template <typename ParameterType>
-  auto setParameter(const std::string & name, const ParameterType & default_value = {}) const
-    -> ParameterType
-  {
-    if constexpr (std::is_same_v<ParameterType, bool>) {
-      setParameterMock(name, default_value);
-      return default_value;
-    }
-    throw std::runtime_error("Unexpected typename in MockEntity::setParameter function");
-  }
 };
 
 class MockFieldOperatorApplication
@@ -204,7 +193,7 @@ TEST(TestExecutor, InitializeWithNoNPCs)
   EXPECT_CALL(*MockAPI, attachDetectionSensor).Times(1).InSequence(sequence);
   EXPECT_CALL(*MockAPI, attachOccupancyGridSensor).Times(1).InSequence(sequence);
   EXPECT_CALL(*MockAPI, attachImuSensor).Times(1).InSequence(sequence);
-  EXPECT_CALL(*mock_ego, setParameterMock).Times(1).InSequence(sequence);
+  EXPECT_CALL(*mock_ego, setAllowGoalModification).Times(1).InSequence(sequence);
   EXPECT_CALL(*mock_ego, requestAssignRoute).Times(1).InSequence(sequence);
   EXPECT_CALL(*mock_ego, engage).Times(1).InSequence(sequence);
 

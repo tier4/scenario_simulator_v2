@@ -31,19 +31,13 @@ namespace entity
 {
 class EgoEntity : public VehicleEntity
 {
+  bool allow_goal_modification_{false};
   bool is_controlled_by_simulator_{false};
   std::optional<double> target_speed_;
   traffic_simulator_msgs::msg::BehaviorParameter behavior_parameter_;
   std::shared_ptr<traffic_simulator_msgs::msg::PolylineTrajectory> polyline_trajectory_;
 
-  virtual auto declareParameter(const std::string &, const bool &) -> bool = 0;
-
-  template <typename ParameterType>
-  auto declareParameter(const std::string &, const ParameterType &) -> ParameterType = delete;
-
   virtual auto enableAutowareControl() -> void = 0;
-
-  virtual auto getParameter(const std::string &, const bool &) const -> bool = 0;
 
   virtual auto initialize(const geometry_msgs::msg::Pose &) -> void = 0;
 
@@ -160,12 +154,7 @@ public:
 
   auto setMapPose(const geometry_msgs::msg::Pose & map_pose) -> void override;
 
-  template <typename ParameterType>
-  auto setParameter(const std::string & name, const ParameterType & default_value = {})
-    -> ParameterType
-  {
-    return declareParameter(name, default_value);
-  }
+  auto setAllowGoalModification(const bool value) -> void { allow_goal_modification_ = value; }
 
   template <typename... Ts>
   auto setStatus(Ts &&... xs) -> void
@@ -193,17 +182,7 @@ public:
 template <typename Engine>
 class BasicEgoEntity : public EgoEntity, private Engine
 {
-  auto declareParameter(const std::string & name, const bool & default_value) -> bool override
-  {
-    return Engine::template declare_parameter<bool>(name, default_value);
-  }
-
   auto enableAutowareControl() -> void override { Engine::enableAutowareControl(); }
-
-  auto getParameter(const std::string & name, const bool & default_value) const -> bool override
-  {
-    return Engine::template get_parameter_or<bool>(name, default_value);
-  }
 
   auto initialize(const geometry_msgs::msg::Pose & pose) -> void override
   {

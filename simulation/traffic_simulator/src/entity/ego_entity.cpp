@@ -102,14 +102,14 @@ void EgoEntity::onUpdate(double current_time, double step_time)
 void EgoEntity::requestAcquirePosition(const CanonicalizedLaneletPose & lanelet_pose)
 {
   traffic_simulator::RouteOption option;
-  option.allow_goal_modification = getParameter("allow_goal_modification", false);
+  option.allow_goal_modification = allow_goal_modification_;
   return requestAcquirePosition(lanelet_pose, option);
 }
 
 void EgoEntity::requestAcquirePosition(const geometry_msgs::msg::Pose & map_pose)
 {
   traffic_simulator::RouteOption option;
-  option.allow_goal_modification = getParameter("allow_goal_modification", false);
+  option.allow_goal_modification = allow_goal_modification_;
   return requestAcquirePosition(map_pose, option);
 }
 
@@ -132,14 +132,14 @@ void EgoEntity::requestAssignRoute(const std::vector<CanonicalizedLaneletPose> &
     route_poses.push_back(static_cast<geometry_msgs::msg::Pose>(lanelet_pose));
   }
   traffic_simulator::RouteOption option;
-  option.allow_goal_modification = getParameter("allow_goal_modification", false);
+  option.allow_goal_modification = allow_goal_modification_;
   return requestAssignRoute(route_poses, option);
 }
 
 void EgoEntity::requestAssignRoute(const std::vector<geometry_msgs::msg::Pose> & route)
 {
   traffic_simulator::RouteOption option;
-  option.allow_goal_modification = getParameter("allow_goal_modification", false);
+  option.allow_goal_modification = allow_goal_modification_;
   return requestAssignRoute(route, option);
 }
 

@@ -117,7 +117,7 @@ auto CppScenarioNode::spawnEgoEntity(
     ego_model_);
 
   auto & ego_entity = api_.getEgoEntity("ego");
-  ego_entity.setParameter<bool>("allow_goal_modification", true);
+  ego_entity.setAllowGoalModification(true);
   api_.attachLidarSensor("ego", 0.0);
 
   api_.attachDetectionSensor("ego", 200.0, true, 0.0, 0, 0.0, 0.0);

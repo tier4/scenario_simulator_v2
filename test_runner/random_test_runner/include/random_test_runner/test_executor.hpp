@@ -138,7 +138,7 @@ public:
             return configuration;
           }());
 
-          ego_entity.template setParameter<bool>("allow_goal_modification", true);
+          ego_entity.setAllowGoalModification(true);
         }
 
         // XXX dirty hack: wait for autoware system to launch
