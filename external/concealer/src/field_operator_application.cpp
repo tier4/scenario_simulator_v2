@@ -87,6 +87,7 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   process_id(pid),
   autoware_shutdown_timeout(common::getParameter<int>("autoware_shutdown_timeout", 20)),
   time_limit(std::chrono::steady_clock::now() + std::chrono::seconds(common::getParameter<int>("initialize_duration"))),
+  mrm_behavior_name_source(common::getParameter<std::string>("mrm_behavior_name_source", "legacy")),
   getAutowareState("/autoware/state", rclcpp::QoS(1), *this),
   getCommand("/control/command/control_cmd", rclcpp::QoS(1), *this),
   getCooperateStatusArray("/api/external/get/rtc_status", rclcpp::QoS(1), *this),
@@ -99,9 +100,6 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   getLocalizationState("/api/localization/initialization_state", rclcpp::QoS(1).transient_local(), *this),
 #endif
   getMrmState("/api/fail_safe/mrm_state", rclcpp::QoS(1).transient_local(), *this, [this](const auto & message) {
-    static const auto mrm_behavior_name_source =
-      common::getParameter<std::string>("mrm_behavior_name_source", "legacy");
-
     /*
        With mrm_behavior_name_source:=description, ignore MRM states received before the names are
        loaded from /api/fail_safe/list_mrm_description.
@@ -140,7 +138,7 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
          the behavior while no MRM is running (NoneBehavior of autoware_driving_mode_manager).
          Any other behavior that is not listed there is an error.
     */
-    auto behavior_name_of = [&mrm_behavior_names](auto behavior) -> std::string {
+    auto behavior_name_of = [this, &mrm_behavior_names](auto behavior) -> std::string {
       if (mrm_behavior_name_source == "description") {
         if (const auto name = mrm_behavior_names->find(behavior);
             name != mrm_behavior_names->end()) {
@@ -445,8 +443,6 @@ auto FieldOperatorApplication::initialize(const geometry_msgs::msg::Pose & initi
 
 auto FieldOperatorApplication::loadMrmBehaviorNames() -> void
 {
-  const auto mrm_behavior_name_source =
-    common::getParameter<std::string>("mrm_behavior_name_source", "legacy");
   if (mrm_behavior_name_source == "legacy") {
     return;
   } else if (mrm_behavior_name_source != "description") {

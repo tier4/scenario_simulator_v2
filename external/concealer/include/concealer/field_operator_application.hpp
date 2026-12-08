@@ -73,6 +73,13 @@ struct FieldOperatorApplication : public rclcpp::Node
   std::string minimum_risk_maneuver_behavior;
 
   /*
+     How an MRM behavior number is named: "legacy" or "description" (see the callback of
+     getMrmState). Read once in the constructor and only read afterwards, so it is shared by the
+     thread that spins the executor and the task queue thread without synchronization.
+  */
+  const std::string mrm_behavior_name_source;
+
+  /*
      Names of MRM behaviors listed by /api/fail_safe/list_mrm_description (keyed by behavior number).
      Used only when mrm_behavior_name_source is "description", and null until they are loaded.
      They are loaded in the task queue thread and read in the thread that spins the executor, so the
