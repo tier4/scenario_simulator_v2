@@ -96,6 +96,18 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   getLocalizationState("/api/localization/initialization_state", rclcpp::QoS(1).transient_local(), *this),
 #endif
   getMrmState("/api/fail_safe/mrm_state", rclcpp::QoS(1).transient_local(), *this, [this](const auto & message) {
+    static const auto mrm_behavior_name_source =
+      common::getParameter<std::string>("mrm_behavior_name_source", "legacy");
+
+    /*
+       With mrm_behavior_name_source:=description, ignore MRM states received before the names are
+       loaded from /api/fail_safe/list_mrm_description.
+    */
+    const auto mrm_behavior_names = std::atomic_load(&this->mrm_behavior_names);
+    if (mrm_behavior_name_source == "description" and not mrm_behavior_names) {
+      return;
+    }
+
     auto state_name_of = [](auto state) constexpr {
       switch (state) {
         case MrmState::MRM_FAILED:
@@ -123,13 +135,10 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
          (e.g. 11 -> "main_ecu_in_lane_moderate_stop"). A behavior that is not listed there
          (e.g. 1 for NONE) falls back to "legacy".
     */
-    auto behavior_name_of = [this](auto behavior) -> std::string {
-      static const auto mrm_behavior_name_source =
-        common::getParameter<std::string>("mrm_behavior_name_source", "legacy");
+    auto behavior_name_of = [&mrm_behavior_names](auto behavior) -> std::string {
       if (mrm_behavior_name_source == "description") {
-        std::lock_guard<std::mutex> lock(mrm_behavior_names_mutex);
-        if (const auto name = mrm_behavior_names.find(behavior);
-            name != mrm_behavior_names.end()) {
+        if (const auto name = mrm_behavior_names->find(behavior);
+            name != mrm_behavior_names->end()) {
           return name->second;
         }
       }
@@ -442,13 +451,16 @@ auto FieldOperatorApplication::loadMrmBehaviorNames() -> void
   }
   const auto response =
     requestListMrmDescription(std::make_shared<ListMrmDescription::Request>(), 10);
-  std::lock_guard<std::mutex> lock(mrm_behavior_names_mutex);
+  auto names = std::unordered_map<std::uint16_t, std::string>();
   for (const auto & description : response->descriptions) {
-    mrm_behavior_names[description.behavior] = description.name;
+    names.emplace(description.behavior, description.name);
     RCLCPP_INFO_STREAM(
       get_logger(), "MRM behavior " << description.behavior << " is named "
                                     << std::quoted(description.name) << ".");
   }
+  std::atomic_store(
+    &mrm_behavior_names,
+    std::make_shared<const std::unordered_map<std::uint16_t, std::string>>(std::move(names)));
 }
 
 auto FieldOperatorApplication::plan(
