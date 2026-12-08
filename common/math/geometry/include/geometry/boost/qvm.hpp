@@ -94,6 +94,12 @@ struct quat_traits<geometry_msgs::msg::Quaternion>
     return std::get<I>(std::tie(q.w, q.x, q.y, q.z));
   }
 };
+
+template <>
+struct deduce_vec2<geometry_msgs::msg::Quaternion, geometry_msgs::msg::Vector3, 3>
+{
+  using type = geometry_msgs::msg::Vector3;
+};
 }  // namespace boost::qvm
 
 #endif  // GEOMETRY__BOOST__QVM_HPP_

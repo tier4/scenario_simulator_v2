@@ -13,7 +13,10 @@
 // limitations under the License.
 
 #include <boost/fusion/include/all.hpp>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
 #include <geometry/boost/fusion.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/direction_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
@@ -22,7 +25,6 @@
 #include <geometry/vector3/norm.hpp>
 #include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
-#include <geometry/vector3/scalar_to_direction_vector.hpp>
 #include <iostream>
 #include <scenario_simulator_exception/exception.hpp>
 #include <traffic_simulator/behavior/follow_trajectory.hpp>
@@ -117,7 +119,6 @@ auto makeUpdatedStatus(
   using math::geometry::getRotation;
   using math::geometry::hypot;
   using math::geometry::norm;
-  using math::geometry::scalarToDirectionVector;
 
   constexpr bool include_adjacent_lanelet{false};
   constexpr bool include_opposite_direction{false};
@@ -463,7 +464,10 @@ auto makeUpdatedStatus(
     if (desired_speed > std::numeric_limits<double>::epsilon()) {
       step_direction = desired_velocity / desired_speed;
     } else {
-      step_direction = scalarToDirectionVector(1.0, entity_status.pose.orientation);
+      using boost::qvm::operator*;
+      step_direction =
+        boost::qvm::normalized(entity_status.pose.orientation) *
+        geometry_msgs::build<geometry_msgs::msg::Vector3>().x(1.0).y(0.0).z(0.0);
     }
     return step_direction * (current_speed + desired_speed) * 0.5 * step_time;
   };
@@ -575,7 +579,12 @@ auto makeUpdatedStatus(
       controller.accelerationWithJerkConstraint(
         speed, target_braking_speed, behavior_parameter.dynamic_constraints.max_deceleration_rate),
       -behavior_parameter.dynamic_constraints.max_deceleration);
-    return scalarToDirectionVector(speed + deceleration * step_time, orientation);
+    using boost::qvm::operator*;
+    return boost::qvm::normalized(orientation) *
+           geometry_msgs::build<geometry_msgs::msg::Vector3>()
+             .x(speed + deceleration * step_time)
+             .y(0.0)
+             .z(0.0);
   };
 
   const auto velocity_from_speed = [&polyline_trajectory, &entity_status](
