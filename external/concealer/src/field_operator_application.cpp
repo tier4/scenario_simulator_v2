@@ -466,71 +466,71 @@ auto FieldOperatorApplication::loadMrmBehaviorNames() -> void
 
 void FieldOperatorApplication::EgoStartService()
 {
-  std::thread([logger = get_logger()]() {
-    RCLCPP_INFO(logger, "waiting 10 sec for /system/mrm/reset");
-    std::this_thread::sleep_for(std::chrono::seconds(10));
+    std::thread([logger = get_logger()]() {
+        RCLCPP_INFO(logger, "waiting 10 sec for /system/mrm/reset");
+        std::this_thread::sleep_for(std::chrono::seconds(10));
 
-    // MRM Reset Service
-    // /system/mrm/reset resets the diagnostic graph (and the redundancy switcher on a redundant
-    // setup) through autoware_mrm_reset_manager.
-    [&logger]() {
-      constexpr int timeout_seconds = 30;
+        // MRM Reset Service
+        // /system/mrm/reset resets the diagnostic graph (and the redundancy switcher on a redundant
+        // setup) through autoware_mrm_reset_manager.
+        [&logger]() {
+          constexpr int timeout_seconds = 30;
 
-      // `ros2 service call` waits for the service forever, so bound it with `timeout`.
-      const std::string command =
-        "timeout " + std::to_string(timeout_seconds) +
-        " ros2 service call /system/mrm/reset tier4_external_api_msgs/srv/ResetMrm '{}' 2>&1";
+          // `ros2 service call` waits for the service forever, so bound it with `timeout`.
+          const std::string command =
+            "timeout " + std::to_string(timeout_seconds) +
+            " ros2 service call /system/mrm/reset tier4_external_api_msgs/srv/ResetMrm '{}' 2>&1";
 
-      std::string output;
-      FILE * pipe = ::popen(command.c_str(), "r");
-      if (pipe == nullptr) {
-        RCLCPP_ERROR_STREAM(logger, "/system/mrm/reset: failed to run command: " << command);
-        return;
-      }
-      std::array<char, 256> buffer{};
-      while (std::fgets(buffer.data(), buffer.size(), pipe) != nullptr) {
-        output += buffer.data();
-      }
-      const int status = ::pclose(pipe);
+          std::string output;
+          FILE * pipe = ::popen(command.c_str(), "r");
+          if (pipe == nullptr) {
+            RCLCPP_ERROR_STREAM(logger, "/system/mrm/reset: failed to run command: " << command);
+            return;
+          }
+          std::array<char, 256> buffer{};
+          while (std::fgets(buffer.data(), buffer.size(), pipe) != nullptr) {
+            output += buffer.data();
+          }
+          const int status = ::pclose(pipe);
 
-      if (status == -1 or not WIFEXITED(status)) {
-        RCLCPP_ERROR_STREAM(logger, "/system/mrm/reset: command terminated abnormally\n" << output);
-        return;
-      }
-      if (const int exit_code = WEXITSTATUS(status); exit_code == 124) {
-        RCLCPP_ERROR_STREAM(
-          logger, "/system/mrm/reset: no response within " << timeout_seconds
-                                                            << " sec (service not available?)\n"
-                                                            << output);
-        return;
-      } else if (exit_code != 0) {
-        RCLCPP_ERROR_STREAM(
-          logger,
-          "/system/mrm/reset: command failed with exit code " << exit_code << "\n" << output);
-        return;
-      }
+          if (status == -1 or not WIFEXITED(status)) {
+            RCLCPP_ERROR_STREAM(logger, "/system/mrm/reset: command terminated abnormally\n" << output);
+            return;
+          }
+          if (const int exit_code = WEXITSTATUS(status); exit_code == 124) {
+            RCLCPP_ERROR_STREAM(
+              logger, "/system/mrm/reset: no response within " << timeout_seconds
+                                                                << " sec (service not available?)\n"
+                                                                << output);
+            return;
+          } else if (exit_code != 0) {
+            RCLCPP_ERROR_STREAM(
+              logger,
+              "/system/mrm/reset: command failed with exit code " << exit_code << "\n" << output);
+            return;
+          }
 
-      // Response is printed as `...ResponseStatus(code=<N>, message='...')`.
-      // See tier4_external_api_msgs/msg/ResponseStatus.msg (SUCCESS=1).
-      if (std::smatch match;
-          std::regex_search(output, match, std::regex(R"(code=(\d+))")) and match[1] == "1") {
-        RCLCPP_INFO(logger, "/system/mrm/reset: succeeded");
-      } else {
-        RCLCPP_ERROR_STREAM(
-          logger, "/system/mrm/reset: service returned non-success status\n" << output);
-      }
-    }();
+          // Response is printed as `...ResponseStatus(code=<N>, message='...')`.
+          // See tier4_external_api_msgs/msg/ResponseStatus.msg (SUCCESS=1).
+          if (std::smatch match;
+              std::regex_search(output, match, std::regex(R"(code=(\d+))")) and match[1] == "1") {
+            RCLCPP_INFO(logger, "/system/mrm/reset: succeeded");
+          } else {
+            RCLCPP_ERROR_STREAM(
+              logger, "/system/mrm/reset: service returned non-success status\n" << output);
+          }
+        }();
 
-    // Ml Planner Force Start Service
-    const std::string ml_planner_start_cmd =
-      "timeout -k 2 3 ros2 service call "
-      "/planning/trajectory_generator/neural_network_based_planner/ml_planner_node/service/start "
-      "std_srvs/srv/SetBool \"{data: true}\"";
-    const int ml_ret = std::system(ml_planner_start_cmd.c_str());
-    if (ml_ret != 0) {
-      RCLCPP_WARN(logger, "ml_planner start service call failed or timed out (status %d)", ml_ret);
-    }
-  }).detach();
+        // Ml Planner Force Start Service
+        const std::string ml_planner_start_cmd =
+          "timeout -k 2 3 ros2 service call "
+          "/planning/trajectory_generator/neural_network_based_planner/ml_planner_node/service/start "
+          "std_srvs/srv/SetBool \"{data: true}\"";
+        const int ml_ret = std::system(ml_planner_start_cmd.c_str());
+        if (ml_ret != 0) {
+          RCLCPP_WARN(logger, "ml_planner start service call failed or timed out (status %d)", ml_ret);
+        }
+      }).detach();
 }
 
 
