@@ -13,5 +13,5 @@ target_link_libraries(test_lidar_sensor simple_sensor_simulator_component ${Prot
 
 set_tests_properties(test_lidar_sensor
   PROPERTIES
-  ENVIRONMENT "LD_PRELOAD=/opt/ros/humble/lib/libagnocast_heaphook.so:;AGNOCAST_MEMPOOL_SIZE=134217728"
+  ENVIRONMENT "LD_PRELOAD=/opt/ros/$ENV{ROS_DISTRO}/lib/libagnocast_heaphook.so:;AGNOCAST_MEMPOOL_SIZE=134217728"
 )
