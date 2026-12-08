@@ -28,6 +28,7 @@
 #include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <iomanip>
+#include <limits>
 #include <memory>
 #include <random>
 #include <regex>
@@ -593,11 +594,29 @@ auto DetectionSensor<autoware_perception_msgs::msg::DetectedObjects>::update(
 
         // we will apply noises to this point for the entity
         const auto noise_base = [&]() {
+          const auto getClosestPointOnPolygon = [](const auto & query_point, const auto & polygon) {
+            auto min_distance = std::numeric_limits<double>::max();
+            math::geometry::boost_point closest_point;
+
+            const auto & vertices = polygon.outer();
+            for (size_t i = 0; i < vertices.size(); ++i) {
+              const auto projected_point = math::geometry::pointToSegmentProjection(
+                query_point, vertices[i], vertices[(i + 1) % vertices.size()]);
+              const auto distance = boost::geometry::distance(query_point, projected_point);
+              if (distance < min_distance) {
+                min_distance = distance;
+                closest_point = projected_point;
+              }
+            }
+
+            return closest_point;
+          };
+
           traffic_simulator_msgs::msg::BoundingBox entity_bounding_box;
           simulation_interface::toMsg(vanilla_entity.bounding_box(), entity_bounding_box);
           geometry_msgs::msg::Pose entity_pose;
           simulation_interface::toMsg(vanilla_entity.pose(), entity_pose);
-          return math::geometry::getClosestPointOnPolygon(
+          return getClosestPointOnPolygon(
             ego_baselink_2d, math::geometry::toPolygon2D(entity_pose, entity_bounding_box));
         }();
 

@@ -63,8 +63,6 @@ std::vector<geometry_msgs::msg::Point> transformPoints(
   const geometry_msgs::msg::Pose & pose, const std::vector<geometry_msgs::msg::Point> & points);
 DistancesFromCenterToEdge getDistancesFromCenterToEdge(
   const traffic_simulator_msgs::msg::BoundingBox & bounding_box);
-boost_point getClosestPointOnPolygon(
-  const boost_point & query_point, const boost_polygon & polygon);
 
 }  // namespace geometry
 }  // namespace math
