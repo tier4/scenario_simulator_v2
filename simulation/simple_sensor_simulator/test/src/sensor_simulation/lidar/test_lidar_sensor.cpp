@@ -99,7 +99,7 @@ TEST_F(LidarSensorTest, getDetectedObjects)
 TEST_F(SegmentedLidarSensorTest, segmentedPointCloud)
 {
   lidar_->update(current_simulation_time_, status_, current_ros_time_);
-  executor_->spin_some();
+  executor_->spin_all(std::chrono::seconds(1));
 
   ASSERT_TRUE(received_msg_);
   ASSERT_EQ(received_msg_->point_step, sizeof(PointXYZCPE));
@@ -156,7 +156,7 @@ TEST(SegmentedPointCloud, classificationOf)
 TEST_F(NoisySegmentedLidarSensorTest, pointRemovalKeepsTheEntityMappingInSync)
 {
   lidar_->update(current_simulation_time_, status_, current_ros_time_);
-  executor_->spin_some();
+  executor_->spin_all(std::chrono::seconds(1));
 
   ASSERT_TRUE(received_msg_);
   ASSERT_EQ(received_msg_->point_step, sizeof(PointXYZCPE));
