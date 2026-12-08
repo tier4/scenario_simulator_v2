@@ -19,7 +19,7 @@
 #include <thread>
 #include <chrono>
 #include <cstdlib>
-#include <mutex>
+#include <memory>
 #include <string>
 #include <unordered_map>
 
@@ -74,11 +74,11 @@ struct FieldOperatorApplication : public rclcpp::Node
 
   /*
      Names of MRM behaviors listed by /api/fail_safe/list_mrm_description (keyed by behavior number).
-     Used only when mrm_behavior_name_source is "description".
+     Used only when mrm_behavior_name_source is "description", and null until they are loaded.
+     They are loaded in the task queue thread and read in the thread that spins the executor, so the
+     pointer is accessed with std::atomic_store / std::atomic_load in the same way as Subscriber.
   */
-  std::unordered_map<std::uint16_t, std::string> mrm_behavior_names;
-
-  mutable std::mutex mrm_behavior_names_mutex;
+  std::shared_ptr<const std::unordered_map<std::uint16_t, std::string>> mrm_behavior_names;
 
   // clang-format off
   using AutowareState                   = autoware_system_msgs::msg::AutowareState;
