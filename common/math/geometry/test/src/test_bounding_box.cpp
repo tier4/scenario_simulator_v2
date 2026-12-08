@@ -229,6 +229,52 @@ TEST(BoundingBox, getClosestPointOnPolygonDiagonal)
   EXPECT_DOUBLE_EQ(result.y(), 1.0);
 }
 
+constexpr double EPS = 1e-3;
+
+geometry_msgs::msg::Pose getFilledPose()
+{
+  geometry_msgs::msg::Pose pose;
+  pose.position = makePoint(1.0, 2.0, 3.0);
+  pose.orientation =
+    math::geometry::convertEulerAngleToQuaternion(makeVector(90.0 * M_PI / 180.0, 0.0));
+  return pose;
+}
+
+TEST(BoundingBox, transformPointsRealPose)
+{
+  geometry_msgs::msg::Pose pose = getFilledPose();
+  std::vector<geometry_msgs::msg::Point> points{makePoint(1.0, 2.0, 3.0), makePoint(1.0, 4.0, 3.0)};
+
+  geometry_msgs::msg::Point ans0 = makePoint(2.0, -1.0, 5.0);
+  geometry_msgs::msg::Point ans1 = makePoint(2.0, -1.0, 7.0);
+
+  std::vector<geometry_msgs::msg::Point> ans = math::geometry::transformPoints(pose, points);
+  EXPECT_EQ(ans.size(), size_t(2));
+  EXPECT_POINT_NEAR(ans[0], ans0, EPS);
+  EXPECT_POINT_NEAR(ans[1], ans1, EPS);
+}
+
+TEST(BoundingBox, transformPointsNoPose)
+{
+  geometry_msgs::msg::Pose pose;
+  std::vector<geometry_msgs::msg::Point> points{makePoint(1.0, 2.0, 3.0), makePoint(1.0, 4.0, 3.0)};
+
+  std::vector<geometry_msgs::msg::Point> ans = math::geometry::transformPoints(pose, points);
+  EXPECT_EQ(ans.size(), size_t(2));
+  EXPECT_POINT_NEAR(ans[0], points[0], EPS);
+  EXPECT_POINT_NEAR(ans[1], points[1], EPS);
+}
+
+TEST(BoundingBox, transformPointsEmptyVector)
+{
+  geometry_msgs::msg::Pose pose = getFilledPose();
+  std::vector<geometry_msgs::msg::Point> points;
+
+  std::vector<geometry_msgs::msg::Point> ans;
+  EXPECT_NO_THROW(ans = math::geometry::transformPoints(pose, points));
+  EXPECT_EQ(ans.size(), size_t(0));
+}
+
 int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);

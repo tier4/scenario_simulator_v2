@@ -32,7 +32,6 @@
 #include <geometry/distance.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry/spline/catmull_rom_spline.hpp>
-#include <geometry/transform.hpp>
 #include <get_parameter/get_parameter.hpp>
 #include <limits>
 #include <optional>

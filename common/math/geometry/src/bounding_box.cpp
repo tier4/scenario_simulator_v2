@@ -12,8 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <algorithm>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/vec_mat_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/polygon/polygon.hpp>
+#include <iterator>
 
 // headers in Eigen
 #define EIGEN_MPL2_ONLY
@@ -248,6 +254,22 @@ geometry_msgs::msg::Pose subtractPoses(
   boost::geometry::subtract_point(point1, point2);
 
   return toPose(point1);
+}
+
+std::vector<geometry_msgs::msg::Point> transformPoints(
+  const geometry_msgs::msg::Pose & pose, const std::vector<geometry_msgs::msg::Point> & points)
+{
+  using boost::qvm::operator*;
+  using boost::qvm::operator+;
+
+  const auto rotation =
+    boost::qvm::convert_to<boost::qvm::mat<double, 3, 3>>(boost::qvm::normalized(pose.orientation));
+  std::vector<geometry_msgs::msg::Point> transformed_points;
+  transformed_points.reserve(points.size());
+  std::transform(
+    points.begin(), points.end(), std::back_inserter(transformed_points),
+    [&](const auto & point) { return pose.position + rotation * point; });
+  return transformed_points;
 }
 
 DistancesFromCenterToEdge getDistancesFromCenterToEdge(

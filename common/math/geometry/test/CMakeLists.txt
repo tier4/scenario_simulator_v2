@@ -10,5 +10,3 @@ target_link_libraries(test_distance geometry)
 ament_add_gtest(test_bounding_box src/test_bounding_box.cpp)
 target_link_libraries(test_bounding_box geometry)
 
-ament_add_gtest(test_transform src/test_transform.cpp)
-target_link_libraries(test_transform geometry)

@@ -16,6 +16,7 @@
 #define GEOMETRY__BOOST__QVM_HPP_
 
 #include <boost/qvm/deduce_vec.hpp>
+#include <boost/qvm/mat.hpp>
 #include <boost/qvm/quat_traits.hpp>
 #include <boost/qvm/vec_traits.hpp>
 #include <geometry_msgs/msg/point.hpp>
@@ -47,6 +48,12 @@ struct vec_traits<geometry_msgs::msg::Point>
 
 template <>
 struct deduce_vec2<geometry_msgs::msg::Point, geometry_msgs::msg::Vector3, 3>
+{
+  using type = geometry_msgs::msg::Point;
+};
+
+template <>
+struct deduce_vec2<mat<double, 3, 3>, geometry_msgs::msg::Point, 3>
 {
   using type = geometry_msgs::msg::Point;
 };

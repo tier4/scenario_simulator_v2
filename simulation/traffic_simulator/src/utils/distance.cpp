@@ -18,7 +18,6 @@
 #include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/distance.hpp>
-#include <geometry/transform.hpp>
 #include <traffic_simulator/data_type/other_entity_statuses.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/distance.hpp>
