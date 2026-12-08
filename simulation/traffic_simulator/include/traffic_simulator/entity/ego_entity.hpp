@@ -47,6 +47,24 @@ public:
   auto operator=(EgoEntity &&) -> EgoEntity & = delete;
   auto operator=(const EgoEntity &) -> EgoEntity & = delete;
 
+  // The route and position requests, all four overloads each: declaring only the two-argument ones
+  // (as VehicleEntity does) would hide the one-argument ones of EntityBase from callers of an
+  // EgoEntity, as it did before the split.
+  void requestAcquirePosition(const CanonicalizedLaneletPose &) override = 0;
+  void requestAcquirePosition(
+    const CanonicalizedLaneletPose &, const traffic_simulator::RouteOption &) override = 0;
+  void requestAcquirePosition(const geometry_msgs::msg::Pose &) override = 0;
+  void requestAcquirePosition(
+    const geometry_msgs::msg::Pose &, const traffic_simulator::RouteOption &) override = 0;
+  void requestAssignRoute(const std::vector<CanonicalizedLaneletPose> &) override = 0;
+  void requestAssignRoute(
+    const std::vector<CanonicalizedLaneletPose> &, const traffic_simulator::RouteOption &)
+    override = 0;
+  void requestAssignRoute(const std::vector<geometry_msgs::msg::Pose> &) override = 0;
+  void requestAssignRoute(
+    const std::vector<geometry_msgs::msg::Pose> &, const traffic_simulator::RouteOption &)
+    override = 0;
+
   virtual auto getCurrentPose() const -> const geometry_msgs::msg::Pose & = 0;
   virtual auto updateFieldOperatorApplication() -> void = 0;
   virtual auto checkAndTriggerStuckJump() -> void = 0;
