@@ -80,7 +80,7 @@ auto calculateOrcaLine(
       u = boost::qvm::convert_to<geometry_msgs::msg::Point>(direction) * (combined_radius * inv_time_horizon - w_length);
     } else {
       const auto leg = std::sqrt(dist_sq - combined_radius_sq);
-      if (math::geometry::cross2d(relative_position, w) > 0.0f) {
+      if (boost::qvm::cross(relative_position, w).z > 0.0f) {
         direction.x = (relative_position.x * leg - relative_position.y * combined_radius) / dist_sq;
         direction.y = (relative_position.x * combined_radius + relative_position.y * leg) / dist_sq;
       } else {

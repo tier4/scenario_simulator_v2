@@ -15,7 +15,6 @@
 #ifndef CONTEXT_GAMMA_PLANNER__ORCA_SOLVER_HPP_
 #define CONTEXT_GAMMA_PLANNER__ORCA_SOLVER_HPP_
 
-#include <geometry/vector3/cross_2d.hpp>
 #include <geometry/vector3/inner_product.hpp>
 #include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>

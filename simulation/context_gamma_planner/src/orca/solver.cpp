@@ -24,11 +24,6 @@ namespace
 using math::geometry::operator+;
 using math::geometry::operator-;
 using math::geometry::operator*;
-
-inline double det(const geometry_msgs::msg::Vector3 & a, const geometry_msgs::msg::Vector3 & b)
-{
-  return math::geometry::cross2d(a, b);
-}
 }  // namespace
 
 auto applyConstraintOnLine(
@@ -62,9 +57,9 @@ auto applyConstraintOnLine(
     const auto & other_constraint_point = constraint_lines[i].point;
     const auto & other_constraint_direction = constraint_lines[i].direction;
     const auto denominator =
-      math::geometry::cross2d(constraint_direction, other_constraint_direction);
-    const auto numerator = math::geometry::cross2d(
-      other_constraint_direction, constraint_point - other_constraint_point);
+      boost::qvm::cross(constraint_direction, other_constraint_direction).z;
+    const auto numerator = boost::qvm::cross(
+      other_constraint_direction, constraint_point - other_constraint_point).z;
 
     if (std::fabs(denominator) <= ORCA_EPSILON) {
       if (numerator < 0.0f) {
@@ -126,7 +121,7 @@ static std::size_t solveLinearProgramForConstraints(
   }
 
   for (std::size_t i = 0; i < lines.size(); ++i) {
-    if (math::geometry::cross2d(lines[i].direction, lines[i].point - result) > 0.0) {
+    if (boost::qvm::cross(lines[i].direction, lines[i].point - result).z > 0.0) {
       const auto temp_result = result;
       const auto new_result = applyConstraintOnLine(lines, i, radius, opt_velocity, direction_opt);
       if (!new_result) {
@@ -149,13 +144,13 @@ static void resolveConstraintViolationViaIntersectionSearch(
   std::vector<line> proj_lines;
 
   for (std::size_t i = begin_line; i < lines.size(); ++i) {
-    const auto violation = math::geometry::cross2d(lines[i].direction, lines[i].point - result);
+    const auto violation = boost::qvm::cross(lines[i].direction, lines[i].point - result).z;
     if (violation > distance) {
       proj_lines.clear();
 
       for (std::size_t j = 0; j < i; ++j) {
         line l;
-        const double determinant = math::geometry::cross2d(lines[i].direction, lines[j].direction);
+        const double determinant = boost::qvm::cross(lines[i].direction, lines[j].direction).z;
 
         if (std::fabs(determinant) <= ORCA_EPSILON) {
           if (math::geometry::innerProduct(lines[i].direction, lines[j].direction) > 0.0) {
@@ -167,8 +162,8 @@ static void resolveConstraintViolationViaIntersectionSearch(
           }
         } else {
           l.point = lines[i].point +
-                    lines[i].direction * (math::geometry::cross2d(
-                                            lines[j].direction, lines[i].point - lines[j].point) /
+                    lines[i].direction * (boost::qvm::cross(
+                                            lines[j].direction, lines[i].point - lines[j].point).z /
                                           determinant);
         }
 
@@ -189,7 +184,7 @@ static void resolveConstraintViolationViaIntersectionSearch(
         result = temp_result;
       }
 
-      distance = math::geometry::cross2d(lines[i].direction, lines[i].point - result);
+      distance = boost::qvm::cross(lines[i].direction, lines[i].point - result).z;
     }
   }
 }
