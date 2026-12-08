@@ -109,35 +109,6 @@ TEST(BoundingBox, toPolygon2D_fullPose)
   EXPECT_BOOST_POINT_2D_AND_POINT_EQ(polygon.outer()[4], makePoint(x + 1.0, y + 2.0));
 }
 
-TEST(BoundingBox, getPolygonDistanceWithCollision)
-{
-  geometry_msgs::msg::Pose pose0;
-  traffic_simulator_msgs::msg::BoundingBox bbox0 = makeBbox(3.0, 3.0, 3.0);
-  geometry_msgs::msg::Pose pose1;
-  traffic_simulator_msgs::msg::BoundingBox bbox1 = makeBbox(1.0, 1.0, 1.0);
-  EXPECT_EQ(math::geometry::getPolygonDistance(pose0, bbox0, pose1, bbox1), std::nullopt);
-}
-
-TEST(BoundingBox, getPolygonDistanceTouch)
-{
-  geometry_msgs::msg::Pose pose0;
-  traffic_simulator_msgs::msg::BoundingBox bbox0 = makeBbox(4.0, 4.0, 4.0);
-  geometry_msgs::msg::Pose pose1 = makePose(3.0, 3.0, 3.0);
-  traffic_simulator_msgs::msg::BoundingBox bbox1 = makeBbox(2.0, 2.0, 2.0);
-  EXPECT_EQ(math::geometry::getPolygonDistance(pose0, bbox0, pose1, bbox1), std::nullopt);
-}
-
-TEST(BoundingBox, getPolygonDistanceWithoutCollision)
-{
-  geometry_msgs::msg::Pose pose0;
-  traffic_simulator_msgs::msg::BoundingBox bbox0 = makeBbox(3.0, 3.0, 3.0);
-  geometry_msgs::msg::Pose pose1 = makePose(0.0, 5.0);
-  traffic_simulator_msgs::msg::BoundingBox bbox1 = makeBbox(1.0, 1.0, 1.0);
-  const auto ans = math::geometry::getPolygonDistance(pose0, bbox0, pose1, bbox1);
-  EXPECT_TRUE(ans);
-  EXPECT_DOUBLE_EQ(ans.value(), 3.0);
-}
-
 TEST(BoundingBox, getClosestPoses)
 {
   traffic_simulator_msgs::msg::BoundingBox bbox = makeBbox(1.0, 1.0, 1.0);

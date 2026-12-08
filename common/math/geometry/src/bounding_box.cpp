@@ -31,34 +31,6 @@ namespace math
 {
 namespace geometry
 {
-/**
- * @brief Get the Polygon Distance object
- *
- * @param pose0 pose of the first bounding box
- * @param bbox0 size of the first bounding box
- * @param pose1 pose of the second bounding box
- * @param bbox1 size of the second bounding box
- * @retval std::nullopt bounding box intersects
- * @retval 0 <= distance between two bounding boxes
- */
-std::optional<double> getPolygonDistance(
-  const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
-  const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1)
-{
-  const auto poly0 = toPolygon2D(pose0, bbox0);
-  const auto poly1 = toPolygon2D(pose1, bbox1);
-  if (boost::geometry::intersects(poly0, poly1)) {
-    return std::nullopt;
-  }
-  if (boost::geometry::intersects(poly1, poly0)) {
-    return std::nullopt;
-  }
-  if (boost::geometry::disjoint(poly0, poly1)) {
-    return boost::geometry::distance(poly0, poly1);
-  }
-  return std::nullopt;
-}
-
 // inspiration taken from
 // https://stackoverflow.com/questions/62138176/how-to-find-two-points-that-form-closest-distance-between-two-rectangles
 std::optional<std::pair<geometry_msgs::msg::Pose, geometry_msgs::msg::Pose>> getClosestPoses(

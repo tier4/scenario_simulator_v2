@@ -132,7 +132,15 @@ auto boundingBoxDistance(
   const geometry_msgs::msg::Pose & to,
   const traffic_simulator_msgs::msg::BoundingBox & to_bounding_box) -> std::optional<double>
 {
-  return math::geometry::getPolygonDistance(from, from_bounding_box, to, to_bounding_box);
+  const auto from_polygon = math::geometry::toPolygon2D(from, from_bounding_box);
+  const auto to_polygon = math::geometry::toPolygon2D(to, to_bounding_box);
+  if (
+    boost::geometry::intersects(from_polygon, to_polygon) or
+    boost::geometry::intersects(to_polygon, from_polygon)) {
+    return std::nullopt;
+  } else {
+    return boost::geometry::distance(from_polygon, to_polygon);
+  }
 }
 
 auto boundingBoxLaneLateralDistance(
