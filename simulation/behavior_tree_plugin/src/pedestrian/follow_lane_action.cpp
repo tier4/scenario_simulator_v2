@@ -14,7 +14,9 @@
 
 #include <algorithm>
 #include <behavior_tree_plugin/pedestrian/follow_lane_action.hpp>
+#include <boost/qvm/vec_operations.hpp>
 #include <cmath>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/spline/catmull_rom_spline.hpp>
 #include <iostream>
 #include <memory>
@@ -64,7 +66,7 @@ bool FollowLaneAction::detectObstacleInLane(
         if (!status.isInLanelet()) {
           continue;
         }
-        const auto norm = math::geometry::norm(status.getMapPose().position - pedestrian_position);
+        const auto norm = boost::qvm::mag(status.getMapPose().position - pedestrian_position);
         if (!(norm < max_detect_length)) {
           continue;
         }

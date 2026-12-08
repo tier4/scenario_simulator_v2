@@ -15,7 +15,6 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
-#include <geometry/vector3/norm.hpp>
 #include <geometry/vector3/operator.hpp>
 
 #include "../expect_eq_macros.hpp"
@@ -33,20 +32,6 @@ struct CustomVector3
   CustomVector3() = default;
   CustomVector3(T x, T y, T z) : x(x), y(y), z(z) {}
 };
-
-TEST(Vector3, norm_msgVector)
-{
-  geometry_msgs::msg::Vector3 vec0 = makeVector(1.0, 2.0, 3.0);
-
-  EXPECT_DOUBLE_EQ(math::geometry::norm(vec0), std::sqrt(14.0));
-}
-
-TEST(Vector3, norm_customVector)
-{
-  CustomVector3<size_t> vec0(1u, 2u, 3u);
-
-  EXPECT_DOUBLE_EQ(math::geometry::norm(vec0), std::sqrt(14.0));
-}
 
 TEST(Vector3, addition_msgVector)
 {

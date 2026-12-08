@@ -167,7 +167,7 @@ void PedestrianPlugin::updateEgoPose(
   }
 
   ego_entity->setMapPose(map_pose);
-  ego_entity->setLinearVelocity(math::geometry::norm(velocity));
+  ego_entity->setLinearVelocity(boost::qvm::mag(velocity));
 }
 
 }  // namespace context_gamma_planner

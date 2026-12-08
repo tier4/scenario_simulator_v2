@@ -21,7 +21,6 @@
 #include <geometry/quaternion/direction_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/vector3/norm.hpp>
 #include <geometry/vector3/operator.hpp>
 #include <iostream>
 #include <scenario_simulator_exception/exception.hpp>
@@ -115,7 +114,6 @@ auto makeUpdatedStatus(
   using math::geometry::convertDirectionToQuaternion;
   using math::geometry::convertQuaternionToEulerAngle;
   using math::geometry::getRotation;
-  using math::geometry::norm;
 
   constexpr bool include_adjacent_lanelet{false};
   constexpr bool include_opposite_direction{false};
@@ -455,8 +453,8 @@ auto makeUpdatedStatus(
 
   const auto step_displacement_vector = [&entity_status,
                                          &step_time](const auto & desired_velocity) {
-    const auto current_speed = norm(entity_status.action_status.twist.linear);
-    const auto desired_speed = norm(desired_velocity);
+    const auto current_speed = boost::qvm::mag(entity_status.action_status.twist.linear);
+    const auto desired_speed = boost::qvm::mag(desired_velocity);
     Vector3 step_direction;
     if (desired_speed > std::numeric_limits<double>::epsilon()) {
       step_direction = desired_velocity / desired_speed;
@@ -473,7 +471,7 @@ auto makeUpdatedStatus(
                                                    &target_waypoint](const auto & entity_status) {
     const auto waypoint_to_waypoint_direction =
       target_waypoint().position.position - previous_waypoint().position.position;
-    if (norm(waypoint_to_waypoint_direction) > std::numeric_limits<double>::epsilon()) {
+    if (boost::qvm::mag(waypoint_to_waypoint_direction) > std::numeric_limits<double>::epsilon()) {
       return convertDirectionToQuaternion(waypoint_to_waypoint_direction);
     } else {
       return entity_status.pose.orientation;
@@ -541,7 +539,7 @@ auto makeUpdatedStatus(
 
     /// @note desired_velocity is in global frame, but twist.linear is in local (entity) frame
     /// @note in local frame, vehicle moves only forward (x-axis), so y and z components are zero
-    updated_status.action_status.twist.linear.x = norm(desired_velocity);
+    updated_status.action_status.twist.linear.x = boost::qvm::mag(desired_velocity);
     updated_status.action_status.twist.linear.y = 0;
     updated_status.action_status.twist.linear.z = 0;
 
@@ -747,7 +745,7 @@ auto makeUpdatedStatus(
   const auto handle_intermediate_waypoint =
     [&](const double distance, const double remaining_time) -> std::optional<EntityStatus> {
     const auto next_velocity = desired_velocity();
-    const auto this_step_distance = norm(step_displacement_vector(next_velocity));
+    const auto this_step_distance = boost::qvm::mag(step_displacement_vector(next_velocity));
 
     /// @note handle intermediate waypoint without arrival time defined
     if (not std::isfinite(remaining_time)) {
