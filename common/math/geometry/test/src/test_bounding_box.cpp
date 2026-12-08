@@ -14,12 +14,13 @@
 
 #include <gtest/gtest.h>
 
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <scenario_simulator_exception/exception.hpp>
 
 #include "expect_eq_macros.hpp"
-#include "geometry/distance.hpp"
 #include "test_utils.hpp"
 
 TEST(BoundingBox, getPointsFromBboxDefault)
@@ -166,6 +167,8 @@ TEST(BoundingBox, getClosestPoses)
 
 TEST(BoundingBox, getClosestPosesWithAlmostTouch)
 {
+  using boost::qvm::operator-;
+
   traffic_simulator_msgs::msg::BoundingBox bbox0 = makeBbox(1.0, 1.0, 1.0);
   geometry_msgs::msg::Pose pose0;
   traffic_simulator_msgs::msg::BoundingBox bbox1 = makeBbox(1.0, 10.0, 1.0);
@@ -174,14 +177,14 @@ TEST(BoundingBox, getClosestPosesWithAlmostTouch)
   {
     const auto actual = math::geometry::getClosestPoses(pose0, bbox0, pose1, bbox1);
     ASSERT_TRUE(actual);
-    const auto distance = math::geometry::getDistance(actual.value().first, actual.value().second);
+    const auto distance = boost::qvm::mag(actual.value().second.position - actual.value().first.position);
     EXPECT_NEAR(distance, 0.1, 0.0001);
   }
 
   {  // reverse order
     const auto actual = math::geometry::getClosestPoses(pose1, bbox1, pose0, bbox0);
     ASSERT_TRUE(actual);
-    const auto distance = math::geometry::getDistance(actual.value().first, actual.value().second);
+    const auto distance = boost::qvm::mag(actual.value().second.position - actual.value().first.position);
     EXPECT_NEAR(distance, 0.1, 0.0001);
   }
 }

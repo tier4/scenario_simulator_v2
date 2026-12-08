@@ -20,62 +20,6 @@
 
 #include "test_utils.hpp"
 
-TEST(Distance, PointToPoint)
-{
-  geometry_msgs::msg::Point p00, p01;
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p00, p01), 0.0);
-
-  geometry_msgs::msg::Point p10, p11 = makePoint(1.0, 0.0);
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p10, p11), 1.0);
-
-  geometry_msgs::msg::Point p20 = makePoint(0.0, 1.0);
-  geometry_msgs::msg::Point p21 = makePoint(1.0, 0.0);
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p20, p21), std::sqrt(2.0));
-}
-
-TEST(Distance, PoseToPose)
-{
-  geometry_msgs::msg::Pose p00, p01;
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p00, p01), 0.0);
-
-  geometry_msgs::msg::Pose p10, p11 = makePose(1, 0);
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p10, p11), 1.0);
-
-  geometry_msgs::msg::Pose p20 = makePose(0.0, 1.0);
-  geometry_msgs::msg::Pose p21 = makePose(1.0, 0.0);
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p20, p21), std::sqrt(2.0));
-}
-
-TEST(Distance, PointToPose)
-{
-  geometry_msgs::msg::Point p00;
-  geometry_msgs::msg::Pose p01;
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p00, p01), 0.0);
-
-  geometry_msgs::msg::Point p10;
-  geometry_msgs::msg::Pose p11 = makePose(1.0, 0.0);
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p10, p11), 1.0);
-
-  geometry_msgs::msg::Point p20 = makePoint(0.0, 1.0);
-  geometry_msgs::msg::Pose p21 = makePose(1.0, 0.0);
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p20, p21), std::sqrt(2.0));
-}
-
-TEST(Distance, PoseToPoint)
-{
-  geometry_msgs::msg::Pose p00;
-  geometry_msgs::msg::Point p01;
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p00, p01), 0.0);
-
-  geometry_msgs::msg::Pose p10;
-  geometry_msgs::msg::Point p11 = makePoint(1.0, 0.0);
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p10, p11), 1.0);
-
-  geometry_msgs::msg::Pose p20 = makePose(0.0, 1.0);
-  geometry_msgs::msg::Point p21 = makePoint(1.0, 0.0);
-  EXPECT_DOUBLE_EQ(math::geometry::getDistance(p20, p21), std::sqrt(2.0));
-}
-
 TEST(Distance, Distance2DDisjoint)
 {
   std::vector<geometry_msgs::msg::Point> polygon0(4), polygon1(4);

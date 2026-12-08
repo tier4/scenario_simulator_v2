@@ -240,8 +240,9 @@ auto splineDistanceToBoundingBox(
     const auto bounding_box_map_points = math::geometry::transformPoints(
       static_cast<geometry_msgs::msg::Pose>(target_lanelet_pose_alternative.value()),
       math::geometry::getPointsFromBbox(target_bounding_box));
+    using boost::qvm::operator-;
     const auto bounding_box_diagonal_length =
-      math::geometry::getDistance(bounding_box_map_points[0], bounding_box_map_points[2]);
+      boost::qvm::mag(bounding_box_map_points[2] - bounding_box_map_points[0]);
     if (const auto longitudinal_distance = distance::longitudinalDistance(
           from_lanelet_pose, target_lanelet_pose_alternative.value(), include_adjacent_lanelet,
           include_opposite_direction, routing_configuration);
@@ -647,8 +648,9 @@ auto distanceToSpline(
 
   const auto bounding_box_map_points =
     math::geometry::transformPoints(map_pose, math::geometry::getPointsFromBbox(bounding_box));
+  using boost::qvm::operator-;
   const auto bounding_box_diagonal_length =
-    math::geometry::getDistance(bounding_box_map_points[0], bounding_box_map_points[2]);
+    boost::qvm::mag(bounding_box_map_points[2] - bounding_box_map_points[0]);
 
   /// @note it may be a good idea to develop spline.getSquaredDistanceIn2D(point, s_start, s_end);
   std::vector<double> distances;

@@ -21,7 +21,6 @@
 #include <cmath>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
-#include <geometry/distance.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <limits>
@@ -197,7 +196,8 @@ auto ActionNode::getFrontEntityName(const math::geometry::CatmullRomSplineInterf
   const double horizon = spline.getLength() > stop_distance ? spline.getLength() : stop_distance;
   const auto & self_pose = other_entity_status_.selfStatus().getMapPose();
   for (const auto & [name, status] : other_entity_status_) {
-    const auto distance = math::geometry::getDistance(self_pose, status.getMapPose());
+    using boost::qvm::operator-;
+    const auto distance = boost::qvm::mag(status.getMapPose().position - self_pose.position);
     if (distance < horizon) {
       candidates_by_distance.emplace(distance, name);
     }

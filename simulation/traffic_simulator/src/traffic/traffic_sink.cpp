@@ -23,9 +23,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/vec_operations.hpp>
 #include <color_names/color_names.hpp>
 #include <functional>
-#include <geometry/distance.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry_msgs/msg/quaternion.hpp>
 #include <iostream>
 #include <memory>
@@ -86,12 +87,14 @@ auto TrafficSink::appendDebugMarker(visualization_msgs::msg::MarkerArray & marke
 
 auto TrafficSink::isEntitySinkable(const std::string & entity_name) const noexcept(false) -> bool
 {
+  using boost::qvm::operator-;
+
   const auto & entity = entity_manager_ptr_->getEntity(entity_name);
   if (
     config_.sinkable_entity_types.find(entity.getEntityType().type) ==
     config_.sinkable_entity_types.end()) {
     return false;
-  } else if (math::geometry::getDistance(config_.position, entity.getMapPose()) > config_.radius) {
+  } else if (boost::qvm::mag(entity.getMapPose().position - config_.position) > config_.radius) {
     return false;
   } else {
     return true;
