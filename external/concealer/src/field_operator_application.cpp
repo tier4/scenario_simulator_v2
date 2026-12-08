@@ -133,14 +133,22 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
        - "description": use the names listed by /api/fail_safe/list_mrm_description, which are
          configured by mrm_descriptions of /adapi/node/fail_safe
          (e.g. 11 -> "main_ecu_in_lane_moderate_stop"). MRM states received before the names are
-         loaded are ignored (see above). A behavior that is not listed there (e.g. 1 for NONE)
-         falls back to "legacy".
+         loaded are ignored (see above). 1 is named "NONE": it is not listed there, because it is
+         the behavior while no MRM is running (NoneBehavior of autoware_driving_mode_manager).
+         Any other behavior that is not listed there is an error.
     */
     auto behavior_name_of = [&mrm_behavior_names](auto behavior) -> std::string {
       if (mrm_behavior_name_source == "description") {
         if (const auto name = mrm_behavior_names->find(behavior);
             name != mrm_behavior_names->end()) {
           return name->second;
+        } else if (behavior == 1) {
+          return "NONE";
+        } else {
+          throw common::Error(
+            "MRM behavior ", behavior,
+            " is not listed by /api/fail_safe/list_mrm_description (mrm_descriptions of "
+            "/adapi/node/fail_safe).");
         }
       }
       if constexpr (DetectStaticMember_COMFORTABLE_STOP<MrmState>::value) {
