@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Eigen/Geometry>
 #include <algorithm>
 #include <autoware_perception_msgs/msg/detected_objects.hpp>
 #include <autoware_perception_msgs/msg/tracked_objects.hpp>
@@ -24,7 +25,6 @@
 #include <cmath>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
-#include <geometry/quaternion/get_angle_difference.hpp>
 #include <geometry/quaternion/get_normal_vector.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/transform.hpp>
@@ -96,8 +96,12 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
   constexpr static double max_downward_z_offset_ = 1.0;
 
   const auto hasEgoOrientationChanged = [this](const geometry_msgs::msg::Pose & ego_pose_ros) {
-    return math::geometry::getAngleDifference(
-             ego_pose_ros.orientation, ego_plane_pose_opt_->orientation) > rotation_threshold_;
+    const auto & from = ego_pose_ros.orientation;
+    const auto & to = ego_plane_pose_opt_->orientation;
+    return std::abs(Eigen::AngleAxisd(
+                      Eigen::Quaterniond(from.w, from.x, from.y, from.z).inverse() *
+                      Eigen::Quaterniond(to.w, to.x, to.y, to.z))
+                      .angle()) > rotation_threshold_;
   };
 
   // if other entity is at the same altitude as Ego or within max_downward_z_offset_ below Ego
