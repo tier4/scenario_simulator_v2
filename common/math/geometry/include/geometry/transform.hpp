@@ -22,24 +22,6 @@ namespace math
 namespace geometry
 {
 /**
- * @brief Get transformed pose in world frame.
- * @param pose pose world frame
- * @param point point in local frame
- * @return const geometry_msgs::msg::Point transformed point
- */
-const geometry_msgs::msg::Point transformPoint(
-  const geometry_msgs::msg::Pose & pose, const geometry_msgs::msg::Point & point);
-/**
- * @brief Get transformed pose in sensor frame.
- * @param pose pose in world frame
- * @param sensor_pose sensor pose in world frame
- * @param point point in local frame
- * @return const geometry_msgs::msg::Point transformed point
- */
-const geometry_msgs::msg::Point transformPoint(
-  const geometry_msgs::msg::Pose & pose, const geometry_msgs::msg::Pose & sensor_pose,
-  const geometry_msgs::msg::Point & point);
-/**
  * @brief Get transformed points in world frame.
  * @param pose pose in world frame
  * @param points points in local frame

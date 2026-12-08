@@ -12,13 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
 #include <boost/qvm/vec_operations.hpp>
 #include <cmath>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/intersection/intersection.hpp>
 #include <geometry/polygon/line_segment.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
-#include <geometry/transform.hpp>
 #include <iostream>
 #include <optional>
 #include <scenario_simulator_exception/exception.hpp>
@@ -138,14 +139,17 @@ auto LineSegment::getSValue(
   const geometry_msgs::msg::Pose & pose, double threshold_distance, bool denormalize_s) const
   -> std::optional<double>
 {
+  using boost::qvm::operator*;
+  using boost::qvm::operator+;
+
   return get2DIntersectionSValue(
     LineSegment(
-      math::geometry::transformPoint(
-        pose,
-        geometry_msgs::build<geometry_msgs::msg::Point>().x(0.0).y(threshold_distance).z(0.0)),
-      math::geometry::transformPoint(
-        pose,
-        geometry_msgs::build<geometry_msgs::msg::Point>().x(0.0).y(-threshold_distance).z(0.0))),
+      pose.position +
+        boost::qvm::normalized(pose.orientation) *
+          geometry_msgs::build<geometry_msgs::msg::Point>().x(0.0).y(threshold_distance).z(0.0),
+      pose.position +
+        boost::qvm::normalized(pose.orientation) *
+          geometry_msgs::build<geometry_msgs::msg::Point>().x(0.0).y(-threshold_distance).z(0.0)),
     denormalize_s);
 }
 

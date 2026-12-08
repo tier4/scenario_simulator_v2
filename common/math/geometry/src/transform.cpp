@@ -20,40 +20,6 @@ namespace math
 {
 namespace geometry
 {
-const geometry_msgs::msg::Point transformPoint(
-  const geometry_msgs::msg::Pose & pose, const geometry_msgs::msg::Point & point)
-{
-  auto mat = math::geometry::getRotationMatrix(pose.orientation);
-  Eigen::Vector3d v(point.x, point.y, point.z);
-  v = mat * v;
-  v(0) = v(0) + pose.position.x;
-  v(1) = v(1) + pose.position.y;
-  v(2) = v(2) + pose.position.z;
-  geometry_msgs::msg::Point transformed;
-  transformed.x = v(0);
-  transformed.y = v(1);
-  transformed.z = v(2);
-  return transformed;
-}
-
-const geometry_msgs::msg::Point transformPoint(
-  const geometry_msgs::msg::Pose & pose, const geometry_msgs::msg::Pose & sensor_pose,
-  const geometry_msgs::msg::Point & point)
-{
-  auto mat = math::geometry::getRotationMatrix(
-    math::geometry::getRotation(sensor_pose.orientation, pose.orientation));
-  Eigen::Vector3d v(point.x, point.y, point.z);
-  v = mat * v;
-  v(0) = v(0) + pose.position.x - sensor_pose.position.x;
-  v(1) = v(1) + pose.position.y - sensor_pose.position.y;
-  v(2) = v(2) + pose.position.z - sensor_pose.position.z;
-  geometry_msgs::msg::Point ret;
-  ret.x = v(0);
-  ret.y = v(1);
-  ret.z = v(2);
-  return ret;
-}
-
 namespace
 {
 auto transformPointWithMatrix(

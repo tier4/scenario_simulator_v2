@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/distance.hpp>
 #include <geometry/transform.hpp>
@@ -492,8 +496,12 @@ static auto distanceToCrossingTraffic(
     const auto pose = pose::toMapPose(lanelet_wrapper::pose::alongLaneletPose(
       from_status.getLaneletPose(), following_lanelets, distance - edges.front));
     for (const auto side : {edges.left, edges.right}) {
-      const auto corner = math::geometry::transformPoint(
-        pose, geometry_msgs::build<geometry_msgs::msg::Point>().x(edges.front).y(side).z(0.0));
+      using boost::qvm::operator*;
+      using boost::qvm::operator+;
+      const auto corner =
+        pose.position +
+        boost::qvm::normalized(pose.orientation) *
+          geometry_msgs::build<geometry_msgs::msg::Point>().x(edges.front).y(side).z(0.0);
       if (lanelet_wrapper::lanelet_map::isInLanelet(id, corner)) {
         return true;
       }

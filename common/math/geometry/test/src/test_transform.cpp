@@ -31,43 +31,6 @@ geometry_msgs::msg::Pose getFilledPose()
   return pose;
 }
 
-TEST(Transform, transformPointRealPose)
-{
-  geometry_msgs::msg::Pose pose = getFilledPose();
-  geometry_msgs::msg::Point point = makePoint(1.0, 2.0, 3.0);
-
-  geometry_msgs::msg::Point ans = makePoint(2.0, -1.0, 5.0);
-  EXPECT_POINT_EQ(math::geometry::transformPoint(pose, point), ans);
-}
-
-TEST(Transform, transformPointNoPose)
-{
-  geometry_msgs::msg::Pose pose;
-  geometry_msgs::msg::Point point = makePoint(1.0, 2.0, 3.0);
-  EXPECT_POINT_EQ(math::geometry::transformPoint(pose, point), point);
-}
-
-TEST(Transform, transformPointRealSensorPose)
-{
-  geometry_msgs::msg::Pose pose = getFilledPose();
-  geometry_msgs::msg::Pose sensor_pose = getFilledPose();
-  sensor_pose.orientation = geometry_msgs::msg::Quaternion();
-  geometry_msgs::msg::Point point = makePoint(1.0, 2.0, 3.0);
-
-  geometry_msgs::msg::Point ans = makePoint(1.0, -3.0, 2.0);
-  EXPECT_POINT_EQ(math::geometry::transformPoint(pose, sensor_pose, point), ans);
-}
-
-TEST(Transform, transformPointNoSensorPose)
-{
-  geometry_msgs::msg::Pose pose = getFilledPose();
-  geometry_msgs::msg::Pose sensor_pose;
-  geometry_msgs::msg::Point point = makePoint(1.0, 2.0, 3.0);
-
-  geometry_msgs::msg::Point ans = makePoint(2.0, -1.0, 5.0);
-  EXPECT_POINT_EQ(math::geometry::transformPoint(pose, sensor_pose, point), ans);
-}
-
 TEST(Transform, transformPointsRealPose)
 {
   geometry_msgs::msg::Pose pose = getFilledPose();

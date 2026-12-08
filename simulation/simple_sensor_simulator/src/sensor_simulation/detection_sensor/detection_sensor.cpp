@@ -28,7 +28,6 @@
 #include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
-#include <geometry/transform.hpp>
 #include <iomanip>
 #include <memory>
 #include <random>
@@ -438,6 +437,9 @@ auto DetectionSensor<autoware_perception_msgs::msg::DetectedObjects>::update(
     };
 
     auto apply_yaw_flip = [&](traffic_simulator_msgs::EntityStatus & entity) -> void {
+      using boost::qvm::operator*;
+      using boost::qvm::operator+;
+
       geometry_msgs::msg::Point local_center_point;
       simulation_interface::toMsg(entity.bounding_box().center(), local_center_point);
 
@@ -451,7 +453,8 @@ auto DetectionSensor<autoware_perception_msgs::msg::DetectedObjects>::update(
 
       geometry_msgs::msg::Pose flipped_center_pose;
       flipped_center_pose.position =
-        math::geometry::transformPoint(original_pose, local_center_point);
+        original_pose.position +
+        boost::qvm::normalized(original_pose.orientation) * local_center_point;
       flipped_center_pose.orientation = tf2::toMsg(original_orientation * flip_rotation);
 
       geometry_msgs::msg::Point center_offset_negative;
@@ -460,7 +463,8 @@ auto DetectionSensor<autoware_perception_msgs::msg::DetectedObjects>::update(
       center_offset_negative.z = -entity.bounding_box().center().z();
 
       const auto new_base_link_position =
-        math::geometry::transformPoint(flipped_center_pose, center_offset_negative);
+        flipped_center_pose.position +
+        boost::qvm::normalized(flipped_center_pose.orientation) * center_offset_negative;
 
       simulation_interface::toProto(
         new_base_link_position, *entity.mutable_pose()->mutable_position());
