@@ -186,10 +186,8 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   requestSetRtcAutoMode("/api/external/set/rtc_auto_mode", *this),
   requestSetVelocityLimit("/api/autoware/set/velocity_limit", *this),
   requestEnableAutowareControl("/api/operation_mode/enable_autoware_control", *this),
-  requestChangeToStop("/api/operation_mode/change_to_stop", *this)
-#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
-  , requestListMrmDescription("/api/fail_safe/list_mrm_description", *this)
-#endif
+  requestChangeToStop("/api/operation_mode/change_to_stop", *this),
+  requestListMrmDescription("/api/fail_safe/list_mrm_description", *this)
 // clang-format on
 {
   executor.add_node(get_node_base_interface());
@@ -438,7 +436,6 @@ auto FieldOperatorApplication::loadMrmBehaviorNames() -> void
       "Unexpected mrm_behavior_name_source: ", std::quoted(mrm_behavior_name_source),
       ". It must be \"legacy\" or \"description\".");
   }
-#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
   const auto response =
     requestListMrmDescription(std::make_shared<ListMrmDescription::Request>(), 10);
   std::lock_guard<std::mutex> lock(mrm_behavior_names_mutex);
@@ -448,11 +445,6 @@ auto FieldOperatorApplication::loadMrmBehaviorNames() -> void
       get_logger(), "MRM behavior " << description.behavior << " is named "
                                     << std::quoted(description.name) << ".");
   }
-#else
-  throw common::Error(
-    "mrm_behavior_name_source:=description requires autoware_adapi_v1_msgs::srv::"
-    "ListMrmDescription, but it is not available.");
-#endif
 }
 
 void FieldOperatorApplication::ResetMrm()
