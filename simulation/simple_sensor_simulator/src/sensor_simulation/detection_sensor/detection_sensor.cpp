@@ -17,6 +17,8 @@
 #include <autoware_perception_msgs/msg/detected_objects.hpp>
 #include <autoware_perception_msgs/msg/tracked_objects.hpp>
 #include <boost/lexical_cast.hpp>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
 #include <boost/qvm/vec_operations.hpp>
 #include <boost/uuid/string_generator.hpp>
 #include <boost/uuid/uuid.hpp>
@@ -25,7 +27,6 @@
 #include <cmath>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
-#include <geometry/quaternion/get_normal_vector.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/transform.hpp>
 #include <iomanip>
@@ -113,8 +114,8 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
     geometry_msgs::msg::Pose ego_pose_ros;
     simulation_interface::toMsg(ego_pose, ego_pose_ros);
     if (!ego_plane_pose_opt_ || hasEgoOrientationChanged(ego_pose_ros)) {
-      if (boost::qvm::mag(math::geometry::getNormalVector(ego_pose_ros.orientation)) == 0.0) {
-        THROW_SIMULATION_ERROR("Plane cannot be created using zero normal vector.");
+      if (boost::qvm::mag(ego_pose_ros.orientation) == 0.0) {
+        THROW_SIMULATION_ERROR("Plane cannot be created using orientation with zero norm.");
       } else if (
         std::isnan(ego_pose_ros.position.x) || std::isnan(ego_pose_ros.position.y) ||
         std::isnan(ego_pose_ros.position.z)) {
@@ -131,7 +132,9 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
        the z-axis of its orientation. The entity is on or above the plane if the value of the
        equation of the plane at the position of the entity is not negative.
     */
-    const auto normal = math::geometry::getNormalVector(ego_plane_pose_opt_->orientation);
+    using boost::qvm::operator*;
+    const auto normal = boost::qvm::normalized(ego_plane_pose_opt_->orientation) *
+                        geometry_msgs::build<geometry_msgs::msg::Vector3>().x(0.0).y(0.0).z(1.0);
     return boost::qvm::dot(normal, entity_pose_ros.position) -
              boost::qvm::dot(normal, ego_plane_pose_opt_->position) >=
            0.0;
