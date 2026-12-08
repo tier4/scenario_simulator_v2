@@ -15,9 +15,9 @@
 #ifndef GEOMETRY__QUATERNION__EULER_TO_QUATERNION_HPP_
 #define GEOMETRY__QUATERNION__EULER_TO_QUATERNION_HPP_
 
-#include <tf2/LinearMath/Matrix3x3.h>
-
-#include <cmath>
+#include <boost/qvm/quat.hpp>
+#include <boost/qvm/quat_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/vector3/is_like_vector3.hpp>
 #include <geometry_msgs/msg/quaternion.hpp>
 
@@ -29,16 +29,10 @@ template <
   typename T, std::enable_if_t<std::conjunction_v<IsLikeVector3<T>>, std::nullptr_t> = nullptr>
 auto convertEulerAngleToQuaternion(const T & v)
 {
-  const double & roll = v.x;
-  const double & pitch = v.y;
-  const double & yaw = v.z;
-  tf2::Quaternion tf_quat;
-  tf_quat.setRPY(roll, pitch, yaw);
-  return geometry_msgs::build<geometry_msgs::msg::Quaternion>()
-    .x(tf_quat.x())
-    .y(tf_quat.y())
-    .z(tf_quat.z())
-    .w(tf_quat.w());
+  using boost::qvm::operator*;
+
+  return boost::qvm::convert_to<geometry_msgs::msg::Quaternion>(
+    boost::qvm::rotz_quat(v.z) * boost::qvm::roty_quat(v.y) * boost::qvm::rotx_quat(v.x));
 }
 }  // namespace geometry
 }  // namespace math
