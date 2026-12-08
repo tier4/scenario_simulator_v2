@@ -3,9 +3,6 @@ add_subdirectory(src/polygon)
 add_subdirectory(src/solver)
 add_subdirectory(src/spline)
 
-ament_add_gtest(test_distance src/test_distance.cpp)
-target_link_libraries(test_distance geometry)
-
 ament_add_gtest(test_bounding_box src/test_bounding_box.cpp)
 target_link_libraries(test_bounding_box geometry)
 

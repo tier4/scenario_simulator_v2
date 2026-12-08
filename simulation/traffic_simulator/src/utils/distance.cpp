@@ -12,12 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/geometry.hpp>
+#include <boost/geometry/geometries/point_xy.hpp>
+#include <boost/geometry/geometries/polygon.hpp>
 #include <boost/qvm/quat_operations.hpp>
 #include <boost/qvm/quat_vec_operations.hpp>
 #include <boost/qvm/vec_operations.hpp>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
-#include <geometry/distance.hpp>
 #include <traffic_simulator/data_type/other_entity_statuses.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/distance.hpp>
@@ -288,6 +290,26 @@ auto splineDistanceToBoundingBox(
 }
 
 // Bounds
+namespace
+{
+auto getDistance2D(
+  const std::vector<geometry_msgs::msg::Point> & polygon0,
+  const std::vector<geometry_msgs::msg::Point> & polygon1) -> double
+{
+  using boost_point = boost::geometry::model::d2::point_xy<double>;
+  using boost_polygon = boost::geometry::model::polygon<boost_point>;
+  boost_polygon poly0;
+  for (const auto & point : polygon0) {
+    boost::geometry::exterior_ring(poly0).push_back(boost_point(point.x, point.y));
+  }
+  boost_polygon poly1;
+  for (const auto & point : polygon1) {
+    boost::geometry::exterior_ring(poly1).push_back(boost_point(point.x, point.y));
+  }
+  return boost::geometry::distance(poly0, poly1);
+}
+}  // namespace
+
 auto distanceToLeftLaneBound(
   const geometry_msgs::msg::Pose & map_pose,
   const traffic_simulator_msgs::msg::BoundingBox & bounding_box, const lanelet::Id lanelet_id)
@@ -301,7 +323,7 @@ auto distanceToLeftLaneBound(
              polygon.empty()) {
     THROW_SEMANTIC_ERROR("Failed to calculate 2d polygon.");
   } else {
-    return math::geometry::getDistance2D(bound, polygon);
+    return getDistance2D(bound, polygon);
   }
 }
 
@@ -337,7 +359,7 @@ auto distanceToRightLaneBound(
              polygon.empty()) {
     THROW_SEMANTIC_ERROR("Failed to calculate 2d polygon.");
   } else {
-    return math::geometry::getDistance2D(bound, polygon);
+    return getDistance2D(bound, polygon);
   }
 }
 
