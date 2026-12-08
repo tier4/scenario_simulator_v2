@@ -64,6 +64,9 @@ if(BUILD_TESTING)
   ament_add_gtest(test_sim_model_perfect_trajectory_tracker
     test/test_sim_model_perfect_trajectory_tracker.cpp)
   target_link_libraries(test_sim_model_perfect_trajectory_tracker simple_vehicle_models)
+  ament_add_gtest(test_sim_model_delay_steer_acc_geared_for_diffusion_planner
+    test/test_sim_model_delay_steer_acc_geared_for_diffusion_planner.cpp)
+  target_link_libraries(test_sim_model_delay_steer_acc_geared_for_diffusion_planner simple_vehicle_models)
 endif()
 
 ament_auto_package()

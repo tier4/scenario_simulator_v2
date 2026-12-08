@@ -419,6 +419,7 @@ auto EgoEntity::makeDelayModel(double step_time) const -> std::unique_ptr<DelayM
   // without these keys (j6_gen2 v3 has none) behaves exactly as if they were not called.
   model->setStartDeadTime(getParameter<double>(ns + "start_dead_time", 0.0));
   model->setFirstStartDeadTime(getParameter<double>(ns + "first_start_dead_time", 0.0));
+  model->setStateFeedbackDelay(getParameter<bool>(ns + "state_feedback_delay", true));
   model->setStructure(
     getParameter<double>(ns + "yaw_steer_time_constant", 0.0),
     getParameter<double>(ns + "yaw_steer_time_constant_per_speed", 0.0),

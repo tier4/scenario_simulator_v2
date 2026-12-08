@@ -293,6 +293,7 @@ auto EgoEntitySimulation::makeSimulationModel(
         common::getParameter<bool>(ns + "use_rk4", false));
       model->setStartDeadTime(common::getParameter<double>(ns + "start_dead_time", 0.0));
       model->setFirstStartDeadTime(common::getParameter<double>(ns + "first_start_dead_time", 0.0));
+      model->setStateFeedbackDelay(common::getParameter<bool>(ns + "state_feedback_delay", true));
       model->setStructure(
         common::getParameter<double>(ns + "yaw_steer_time_constant", 0.0),
         common::getParameter<double>(ns + "yaw_steer_time_constant_per_speed", 0.0),

@@ -123,6 +123,15 @@ public:
   }
 
   /**
+   * @brief whether the steer / accel channels also take their state feedback at t-d (full-RHS
+   *        delay, the default). false delays only the commands, as wo_fall_guard does: with no
+   *        other term set and Euler integration the model is then wo_fall_guard. A description
+   *        whose values were made for wo_fall_guard (input-only delay) can go unstable with the
+   *        full-RHS delay once delay / time_constant exceeds about pi/2.
+   */
+  void setStateFeedbackDelay(const bool delayed) { state_feedback_delay_ = delayed; }
+
+  /**
    * @brief structure terms beyond the base model; the defaults (all 0, decel = accel) keep it.
    * @param [in] yaw_steer_time_constant lag from the steer state to the tire angle that drives yaw [s]
    * @param [in] yaw_steer_time_constant_per_speed growth of that lag with |vx| [s/(m/s)]
@@ -188,6 +197,7 @@ private:
   const bool use_rk4_;                       //!< @brief whether to use Runge-Kutta integration
   double start_dead_time_ = 0.0;             //!< @brief hold after a start command at standstill [s]
   double first_start_dead_time_ = 0.0;       //!< @brief hold of the first start, when longer [s]
+  bool state_feedback_delay_ = true;         //!< @brief full-RHS delay (see setStateFeedbackDelay)
   int starts_held_ = 0;                      //!< @brief starts whose hold has run out
   double start_hold_elapsed_ = 0.0;          //!< @brief time held since the start command [s]
   double stopped_acc_des_ = 0.0;             //!< @brief last non-positive accel command at standstill

@@ -1110,10 +1110,18 @@ int run(const Options & options)
             << std::endl;
   {
     auto & parameters = common::getParameterNode();
+    const auto version =
+      parameters.get_parameter("delay_steer_acc_geared_for_diffusion_planner.version").as_int();
+    // Whether the steer / accel equations also read the state at t-d (the model's default) or only
+    // the commands are delayed (wo_fall_guard's values, which the full-RHS delay can make diverge).
+    const auto state_feedback_delay_name = "delay_steer_acc_geared_for_diffusion_planner.v" +
+                                           std::to_string(version) + ".state_feedback_delay";
+    const bool state_feedback_delay = not parameters.has_parameter(state_feedback_delay_name) or
+                                      parameters.get_parameter(state_feedback_delay_name).as_bool();
     std::cout << "ego parameters (" << parameters.get_fully_qualified_name() << "): vehicle_model_type "
               << parameters.get_parameter("vehicle_model_type").as_string() << ", wheel_base "
               << parameters.get_parameter("wheel_base").as_double() << ", diffusion planner model v"
-              << parameters.get_parameter("delay_steer_acc_geared_for_diffusion_planner.version").as_int()
+              << version << ", state feedback delay " << (state_feedback_delay ? "yes" : "no (input only)")
               << std::endl;
   }
 

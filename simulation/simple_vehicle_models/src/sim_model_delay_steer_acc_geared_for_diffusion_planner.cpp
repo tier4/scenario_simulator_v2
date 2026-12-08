@@ -131,6 +131,11 @@ void SimModelDelaySteerAccGearedForDiffusionPlanner::update(const double & dt)
   pedal_state_queue_.push_back(state_(IDX::PEDAL_ACCX));
   delayed_pedal_state_ = pedal_state_queue_.front();
   pedal_state_queue_.pop_front();
+  if (not state_feedback_delay_) {
+    // Input-only delay (wo_fall_guard): the derivatives use the current state.
+    delayed_steer_state_ = state_(IDX::STEER);
+    delayed_pedal_state_ = state_(IDX::PEDAL_ACCX);
+  }
 
   const auto prev_state = state_;
   if (use_rk4_) {
