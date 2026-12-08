@@ -19,12 +19,17 @@
 #include <thread>
 #include <chrono>
 #include <cstdlib>
+#include <mutex>
 #include <string>
+#include <unordered_map>
 
 #include <autoware_adapi_v1_msgs/msg/mrm_state.hpp>
 #include <autoware_adapi_v1_msgs/srv/change_operation_mode.hpp>
 #include <autoware_adapi_v1_msgs/srv/clear_route.hpp>
 #include <autoware_adapi_v1_msgs/srv/initialize_localization.hpp>
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+#include <autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>
+#endif
 #include <autoware_adapi_v1_msgs/srv/set_route.hpp>
 #include <autoware_adapi_v1_msgs/srv/set_route_points.hpp>
 #include <autoware_control_msgs/msg/control.hpp>
@@ -69,6 +74,14 @@ struct FieldOperatorApplication : public rclcpp::Node
 
   std::string minimum_risk_maneuver_behavior;
 
+  /*
+     Names of MRM behaviors listed by /api/fail_safe/list_mrm_description (keyed by behavior number).
+     Used only when mrm_behavior_name_source is "description".
+  */
+  std::unordered_map<std::uint16_t, std::string> mrm_behavior_names;
+
+  mutable std::mutex mrm_behavior_names_mutex;
+
   // clang-format off
   using AutowareState                   = autoware_system_msgs::msg::AutowareState;
   using Control                         = autoware_control_msgs::msg::Control;
@@ -90,6 +103,9 @@ struct FieldOperatorApplication : public rclcpp::Node
   using CooperateCommands               = tier4_rtc_msgs::srv::CooperateCommands;
   using Engage                          = tier4_external_api_msgs::srv::Engage;
   using InitializeLocalization          = autoware_adapi_v1_msgs::srv::InitializeLocalization;
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+  using ListMrmDescription              = autoware_adapi_v1_msgs::srv::ListMrmDescription;
+#endif
   using SetRoute                        = autoware_adapi_v1_msgs::srv::SetRoute;
   using SetRoutePoints                  = autoware_adapi_v1_msgs::srv::SetRoutePoints;
   using AutoModeWithModule              = tier4_rtc_msgs::srv::AutoModeWithModule;
@@ -123,6 +139,9 @@ struct FieldOperatorApplication : public rclcpp::Node
   Service<SetVelocityLimit>       requestSetVelocityLimit;
   Service<ChangeOperationMode>    requestEnableAutowareControl;
   Service<ChangeOperationMode>    requestChangeToStop;
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+  Service<ListMrmDescription>     requestListMrmDescription;
+#endif
   // clang-format on
 
   rclcpp::executors::SingleThreadedExecutor executor;
@@ -172,6 +191,8 @@ struct FieldOperatorApplication : public rclcpp::Node
   auto initialize(const geometry_msgs::msg::Pose &) -> void;
 
   auto ResetMrm() -> void;
+
+  auto loadMrmBehaviorNames() -> void;
 
   [[deprecated(
     "This function was deprecated since version 16.5.0 (released on 20250603). It will be deleted "
