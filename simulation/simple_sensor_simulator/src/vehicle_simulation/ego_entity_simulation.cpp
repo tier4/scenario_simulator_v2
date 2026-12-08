@@ -12,12 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Eigen/Geometry>
 #include <boost/qvm/quat_operations.hpp>
 #include <concealer/autoware_universe.hpp>
 #include <filesystem>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
-#include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <simple_sensor_simulator/vehicle_simulation/ego_entity_simulation.hpp>
 #include <traffic_simulator/helper/helper.hpp>
@@ -39,7 +39,12 @@ EgoEntitySimulation::EgoEntitySimulation(
   vehicle_model_ptr_(makeSimulationModel(vehicle_model_type_, step_time, parameters)),
   status_(initial_status, std::nullopt),
   initial_pose_(status_.getMapPose()),
-  initial_rotation_matrix_(math::geometry::getRotationMatrix(initial_pose_.orientation)),
+  initial_rotation_matrix_(
+    Eigen::Quaterniond(
+      initial_pose_.orientation.w, initial_pose_.orientation.x, initial_pose_.orientation.y,
+      initial_pose_.orientation.z)
+      .normalized()
+      .toRotationMatrix()),
   consider_acceleration_by_road_slope_(consider_acceleration_by_road_slope),
   vehicle_parameters(parameters)
 {
@@ -246,7 +251,6 @@ auto EgoEntitySimulation::overwrite(
   const double step_time, const bool is_npc_logic_started) -> void
 {
   using math::geometry::convertQuaternionToEulerAngle;
-  using math::geometry::getRotationMatrix;
 
   constexpr double min_linear_velocity_for_steer_calculation = 1e-9;
 
@@ -266,7 +270,12 @@ auto EgoEntitySimulation::overwrite(
   if (is_npc_logic_started) {
     const auto yaw = [&]() {
       const auto q = Eigen::Quaterniond(
-        initial_rotation_matrix_.transpose() * getRotationMatrix(status.pose.orientation));
+        initial_rotation_matrix_.transpose() *
+        Eigen::Quaterniond(
+          status.pose.orientation.w, status.pose.orientation.x, status.pose.orientation.y,
+          status.pose.orientation.z)
+          .normalized()
+          .toRotationMatrix());
       geometry_msgs::msg::Quaternion relative_orientation;
       relative_orientation.x = q.x();
       relative_orientation.y = q.y();
@@ -322,7 +331,6 @@ auto EgoEntitySimulation::overwrite(
 void EgoEntitySimulation::update(
   const double current_time, const double step_time, const bool is_npc_logic_started)
 {
-  using math::geometry::getRotationMatrix;
 
   autoware->rethrow();
 

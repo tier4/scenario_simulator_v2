@@ -73,7 +73,8 @@ void Raycaster::setDirection(
     configuration.horizontal_resolution());
   rotation_matrices_.clear();
   for (const auto & q : quat_directions) {
-    rotation_matrices_.push_back(math::geometry::getRotationMatrix(q));
+    rotation_matrices_.push_back(
+      Eigen::Quaterniond(q.w, q.x, q.y, q.z).normalized().toRotationMatrix());
   }
 }
 
