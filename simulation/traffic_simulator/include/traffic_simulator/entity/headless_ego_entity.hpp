@@ -45,6 +45,7 @@ namespace entity
 class HeadlessEgoEntity : public EgoEntity, private rclcpp::Node
 {
   bool is_controlled_by_simulator_{false};
+  bool replaying_{false};
   std::optional<double> target_speed_;
   traffic_simulator_msgs::msg::BehaviorParameter behavior_parameter_;
   std::shared_ptr<traffic_simulator_msgs::msg::PolylineTrajectory> polyline_trajectory_;
@@ -173,10 +174,10 @@ public:
 
   auto isControlledBySimulator() const -> bool override;
 
-  auto setControlledBySimulator(bool state) -> void override
-  {
-    is_controlled_by_simulator_ = state;
-  }
+  // Used by EgoBagReplayer: while true, the status is a recording written from outside and the
+  // vehicle model is seeded from it each step instead of being integrated. This does not lower
+  // isControlledBySimulator(): the headless ego always authors its own status in-process.
+  auto setControlledBySimulator(bool state) -> void override { replaying_ = state; }
 
   auto setBehaviorParameter(const traffic_simulator_msgs::msg::BehaviorParameter &)
     -> void override;

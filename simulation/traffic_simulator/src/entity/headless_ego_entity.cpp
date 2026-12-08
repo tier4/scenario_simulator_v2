@@ -188,6 +188,24 @@ void HeadlessEgoEntity::onUpdate(double current_time, double step_time)
 
   EntityBase::onUpdate(current_time, step_time);
 
+  if (replaying_) {
+    // The status is a recording that was just written from outside (EgoBagReplayer). Keep it,
+    // advance the time, and seed the delay model from it so that the step after the replay
+    // continues from the replayed state.
+    if (not is_driven_by_control_command_) {
+      THROW_SEMANTIC_ERROR(
+        "Replaying a recording needs vehicle_model_type DELAY_STEER_ACC_GEARED_FOR_DIFFUSION_PLANNER");
+    }
+    if (delay_model_) {
+      seedDelayModel();
+    }
+    auto replayed_status = static_cast<EntityStatus>(*status_);
+    replayed_status.time = current_time + step_time;
+    setStatus(replayed_status, status_->getLaneletIds());
+    EntityBase::onPostUpdate(current_time, step_time);
+    return;
+  }
+
   // 1. Current map pose -> initial-frame relative position (z preserved through the R^T/R roundtrip;
   //    SimModelInterface is 2D so z is carried outside the model state).
   const auto & map_pose = status_->getMapPose();
