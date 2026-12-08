@@ -1,3 +1,10 @@
+!!! warning
+    `random_test_runner` is deprecated and will be removed on or after 2027-03-01. No replacement will be provided.
+
+    `random_test_runner` does not start unless the launch argument `acknowledge_deprecation:=true` is given (`-p acknowledge_deprecation:=true` if the node is started with `ros2 run`).
+
+    If the removal affects you, please contact the code owners listed in [`.github/CODEOWNERS`](https://github.com/tier4/scenario_simulator_v2/blob/master/.github/CODEOWNERS).
+
 # Features
 
 - Full and partial randomization of the Ego goal position for multiple test cases.
@@ -62,6 +69,7 @@ Parameters have the following source precedence priorities:
 
 | Parameter name               | Default value                 | Description                                                                                                                                                                                                                 |
 |------------------------------|-------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `acknowledge_deprecation`    |  `false`                      | Set `true` to acknowledge that `random_test_runner` is deprecated and will be removed on or after 2027-03-01. `random_test_runner` does not start unless this is `true`.                                                    |
 | `test_parameters_filename`   |  `""`                         | Yaml filename within `random_test_runner/param` directory containing test parameters. Only [Node parameters](#node-parameters) can be specified in this file.                                                               |
 | `simulator_type`             |  `"simple_sensor_simulator"`  | Backend simulator. Currently supported value is `simple_sensor_simulator`. It's also accepted by the node but should be supplied as direct launch argument.                                                              |
 | `simulator_host`              | `"localhost"`                 | Simulation host. It can be either IP address or the host name that is resolvable in the environment (you can add a host by appending `"<SIMULATOR_IP> <SIMULATOR_NAME>"` line to the `/etc/hosts` file).                     |
@@ -94,14 +102,15 @@ Random test runner parameters are split into three categories:
 
 High level parameters not directly related to the test itself
 
-| Parameter name        | Default value               | Description                                                                                                           |
-|-----------------------|-----------------------------|-----------------------------------------------------------------------------------------------------------------------|
-| `input_dir`           | `""`                        | Directory containing the result.yaml file to be replayed. If not empty, tests will be replayed from result.yaml.      |
-| `output_dir`          | `"/tmp"`                    | Directory in which result.yaml and result.junit.xml files will be placed after the test suite is executed.            |
-| `test_count`          | `5`                         | Number of test cases to be performed in the test suite.                                                               |
-| `test_timeout`        | `60.0`                      | Timeout of each random test.                                                                                          |
-| `simulator_type`      | `"simple_sensor_simulator"` | Backend simulator. Currently supported value is `simple_sensor_simulator`. It should be set only via launch argument. |
-| `initialize_duration` | `35`                        | How long test runner will wait for Autoware to initialize.                                                            |
+| Parameter name            | Default value               | Description                                                                                                           |
+|---------------------------|-----------------------------|-----------------------------------------------------------------------------------------------------------------------|
+| `input_dir`               | `""`                        | Directory containing the result.yaml file to be replayed. If not empty, tests will be replayed from result.yaml.      |
+| `output_dir`              | `"/tmp"`                    | Directory in which result.yaml and result.junit.xml files will be placed after the test suite is executed.            |
+| `test_count`              | `5`                         | Number of test cases to be performed in the test suite.                                                               |
+| `test_timeout`            | `60.0`                      | Timeout of each random test.                                                                                          |
+| `simulator_type`          | `"simple_sensor_simulator"` | Backend simulator. Currently supported value is `simple_sensor_simulator`. It should be set only via launch argument. |
+| `initialize_duration`     | `35`                        | How long test runner will wait for Autoware to initialize.                                                            |
+| `initialize_localization` | `10`                        | Response timeout in seconds for each localization initialization request. Must be greater than zero.                  |
 
 ### Test suite parameters
 
