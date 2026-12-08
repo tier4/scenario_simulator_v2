@@ -19,7 +19,6 @@
 #include <geometry/polygon/line_segment.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/transform.hpp>
-#include <geometry/vector3/operator.hpp>
 #include <iostream>
 #include <optional>
 #include <scenario_simulator_exception/exception.hpp>
@@ -40,7 +39,7 @@ LineSegment::LineSegment(
               .x(end_point.x - start_point.x)
               .y(end_point.y - start_point.y)
               .z(0.0)),
-  length(boost::qvm::mag(start_point - end_point)),
+  length(boost::qvm::mag(vector)),
   length_2d(std::hypot(end_point.x - start_point.x, end_point.y - start_point.y))
 {
 }

@@ -25,7 +25,6 @@
 #include <boost/qvm/vec_operations.hpp>
 #include <geographic_msgs/msg/geo_point.hpp>
 #include <geometry/boost/qvm.hpp>
-#include <geometry/vector3/operator.hpp>
 #include <optional>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_wrapper.hpp>
@@ -100,8 +99,8 @@ std::optional<traffic_simulator_msgs::msg::LaneletPose> LaneletUtils::getOpposit
   // TODO: Multiple same-direction lane support
   // TODO: Find lane width for current s value
 
-  using math::geometry::operator*;
-  using math::geometry::operator+;
+  using boost::qvm::operator*;
+  using boost::qvm::operator+;
 
   if (!lanelet_map_ptr_->laneletLayer.exists(pose.lanelet_id)) {
     return {};

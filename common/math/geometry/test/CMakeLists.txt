@@ -3,7 +3,6 @@ add_subdirectory(src/polygon)
 add_subdirectory(src/quaternion)
 add_subdirectory(src/solver)
 add_subdirectory(src/spline)
-add_subdirectory(src/vector3)
 
 ament_add_gtest(test_distance src/test_distance.cpp)
 target_link_libraries(test_distance geometry)

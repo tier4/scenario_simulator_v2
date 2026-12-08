@@ -1,2 +1,0 @@
-ament_add_gtest(test_vector3 test_vector3.cpp)
-target_link_libraries(test_vector3 geometry)

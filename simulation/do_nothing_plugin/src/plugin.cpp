@@ -18,7 +18,6 @@
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry/quaternion/slerp.hpp>
-#include <geometry/vector3/operator.hpp>
 #include <geometry_msgs/msg/accel.hpp>
 #include <geometry_msgs/msg/twist.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
@@ -74,9 +73,9 @@ auto interpolateEntityStatusFromPolylineTrajectory(
   const std::shared_ptr<traffic_simulator::CanonicalizedEntityStatus> & entity_status,
   double current_time, double step_time) -> std::optional<traffic_simulator::EntityStatus>
 {
-  using math::geometry::operator*;
-  using math::geometry::operator-;
-  using math::geometry::operator+;
+  using boost::qvm::operator*;
+  using boost::qvm::operator-;
+  using boost::qvm::operator+;
 
   if (!trajectory) {
     return std::nullopt;

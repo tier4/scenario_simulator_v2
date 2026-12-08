@@ -12,7 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <geometry/vector3/operator.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <rclcpp/logging.hpp>
 #include <std_msgs/msg/header.hpp>
 #include <traffic_simulator/entity/entity_manager.hpp>
@@ -153,9 +154,9 @@ auto EntityManager::broadcastEntityTransform() -> void
   static bool is_send = false;
   static geometry_msgs::msg::Pose pose;
 
-  using math::geometry::operator/;
-  using math::geometry::operator*;
-  using math::geometry::operator+=;
+  using boost::qvm::operator/;
+  using boost::qvm::operator*;
+  using boost::qvm::operator+=;
   std::vector<std::string> names = getEntityNames();
   /**
    * @note This part of the process is intended to ensure that frames are issued in a position that makes

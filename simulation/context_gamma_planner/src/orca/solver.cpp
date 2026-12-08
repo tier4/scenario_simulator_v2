@@ -21,9 +21,9 @@ namespace context_gamma_planner
 {
 namespace
 {
-using math::geometry::operator+;
-using math::geometry::operator-;
-using math::geometry::operator*;
+using boost::qvm::operator+;
+using boost::qvm::operator-;
+using boost::qvm::operator*;
 }  // namespace
 
 auto applyConstraintOnLine(
@@ -31,9 +31,9 @@ auto applyConstraintOnLine(
   const geometry_msgs::msg::Vector3 & preferred_velocity, const bool prioritize_direction_alignment)
   -> std::optional<geometry_msgs::msg::Vector3>
 {
-  using math::geometry::operator+;
-  using math::geometry::operator-;
-  using math::geometry::operator*;
+  using boost::qvm::operator+;
+  using boost::qvm::operator-;
+  using boost::qvm::operator*;
 
   const auto & constraint_point = constraint_lines[line_no].point;
   const auto & constraint_direction = constraint_lines[line_no].direction;

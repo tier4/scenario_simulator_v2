@@ -17,7 +17,6 @@
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/operator.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/vector3/operator.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
 #include <traffic_simulator/lanelet_wrapper/pose.hpp>
@@ -30,8 +29,9 @@ namespace pose
 {
 auto toMapPose(const LaneletPose & lanelet_pose, const bool fill_pitch) -> PoseStamped
 {
+  using boost::qvm::operator*;
+  using boost::qvm::operator+=;
   using math::geometry::operator*;
-  using math::geometry::operator+=;
   if (
     const auto canonicalized_lanelet_pose =
       std::get<std::optional<LaneletPose>>(pose::canonicalizeLaneletPose(lanelet_pose))) {

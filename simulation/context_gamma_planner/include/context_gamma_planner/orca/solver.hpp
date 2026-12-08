@@ -15,7 +15,6 @@
 #ifndef CONTEXT_GAMMA_PLANNER__ORCA_SOLVER_HPP_
 #define CONTEXT_GAMMA_PLANNER__ORCA_SOLVER_HPP_
 
-#include <geometry/vector3/operator.hpp>
 #include <geometry_msgs/msg/point.hpp>
 #include <geometry_msgs/msg/vector3.hpp>
 #include <optional>

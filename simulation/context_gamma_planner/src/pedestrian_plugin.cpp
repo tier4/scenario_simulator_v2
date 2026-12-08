@@ -82,7 +82,7 @@ auto PedestrianPlugin::getCurrentAction() const -> const std::string &
 
 void PedestrianPlugin::update(double current_time, double step_time)
 {
-  using math::geometry::operator-;
+  using boost::qvm::operator-;
 
   tickOnce(current_time, step_time);
   while (getCurrentAction() == "root") {

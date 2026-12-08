@@ -28,10 +28,10 @@ auto calculateOrcaLine(
   const traffic_simulator_msgs::msg::BoundingBox & other_bbox, const double other_angle,
   const double step_time) -> line
 {
-  using math::geometry::operator+;
-  using math::geometry::operator-;
-  using math::geometry::operator*;
-  using math::geometry::operator/;
+  using boost::qvm::operator+;
+  using boost::qvm::operator-;
+  using boost::qvm::operator*;
+  using boost::qvm::operator/;
 
   const auto inv_time_horizon = 1.0 / 5.0;
 

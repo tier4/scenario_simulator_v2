@@ -21,7 +21,6 @@
 #include <geometry/quaternion/direction_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/vector3/operator.hpp>
 #include <iostream>
 #include <scenario_simulator_exception/exception.hpp>
 #include <traffic_simulator/behavior/follow_trajectory.hpp>
@@ -104,11 +103,11 @@ auto makeUpdatedStatus(
     return (b - a) > std::numeric_limits<double>::epsilon() * std::max(std::abs(a), std::abs(b));
   };
 
-  using math::geometry::operator+;
-  using math::geometry::operator-;
-  using math::geometry::operator*;
-  using math::geometry::operator/;
-  using math::geometry::operator+=;
+  using boost::qvm::operator+;
+  using boost::qvm::operator-;
+  using boost::qvm::operator*;
+  using boost::qvm::operator/;
+  using boost::qvm::operator+=;
 
   using geometry_msgs::msg::Vector3;
   using math::geometry::convertDirectionToQuaternion;
@@ -459,7 +458,6 @@ auto makeUpdatedStatus(
     if (desired_speed > std::numeric_limits<double>::epsilon()) {
       step_direction = desired_velocity / desired_speed;
     } else {
-      using boost::qvm::operator*;
       step_direction =
         boost::qvm::normalized(entity_status.pose.orientation) *
         geometry_msgs::build<geometry_msgs::msg::Vector3>().x(1.0).y(0.0).z(0.0);
@@ -509,7 +507,7 @@ auto makeUpdatedStatus(
   };
 
   const auto update_entity_status = [&](const auto & entity_status, const auto & desired_velocity) {
-    using math::geometry::operator+=;
+    using boost::qvm::operator+=;
 
     validate_entity_status();
     validate_trajectory();
@@ -574,7 +572,6 @@ auto makeUpdatedStatus(
       controller.accelerationWithJerkConstraint(
         speed, target_braking_speed, behavior_parameter.dynamic_constraints.max_deceleration_rate),
       -behavior_parameter.dynamic_constraints.max_deceleration);
-    using boost::qvm::operator*;
     return boost::qvm::normalized(orientation) *
            geometry_msgs::build<geometry_msgs::msg::Vector3>()
              .x(speed + deceleration * step_time)

@@ -56,7 +56,7 @@ bool FollowLaneAction::detectObstacleInLane(
 
   auto hasObstacleInPedestrianLanes =
     [this](const lanelet::Ids pedestrian_lanes_local, const double max_detect_length) {
-      using math::geometry::operator-;
+      using boost::qvm::operator-;
       const auto & pedestrian_position = canonicalized_entity_status_->getMapPose().position;
       lanelet::Ids other_entity_lane_ids;
       for (const auto & [_, status] : other_entity_status_) {
@@ -83,7 +83,7 @@ bool FollowLaneAction::detectObstacleInLane(
     };
 
   auto hasObstacleInFrontOfPedestrian = [this]() {
-    using math::geometry::operator-;
+    using boost::qvm::operator-;
 
     const auto & pedestrian_position = canonicalized_entity_status_->getMapPose().position;
 

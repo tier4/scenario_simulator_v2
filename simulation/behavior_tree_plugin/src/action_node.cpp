@@ -14,15 +14,16 @@
 
 #include <algorithm>
 #include <boost/container/small_vector.hpp>
+#include <boost/qvm/vec_operations.hpp>
 #include <behavior_tree_plugin/action_node.hpp>
 #include <cmath>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/distance.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/vector3/operator.hpp>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -476,9 +477,10 @@ auto ActionNode::calculateUpdatedEntityStatusInWorldFrame(
   const traffic_simulator_msgs::msg::DynamicConstraints & constraints) const
   -> traffic_simulator::EntityStatus
 {
+  using boost::qvm::operator*;
+  using boost::qvm::operator+;
+  using boost::qvm::operator+=;
   using math::geometry::operator*;
-  using math::geometry::operator+;
-  using math::geometry::operator+=;
 
   constexpr bool desired_velocity_is_global{false};
 
@@ -510,7 +512,11 @@ auto ActionNode::calculateUpdatedEntityStatusInWorldFrame(
         desired_twist.linear.x * time_step, desired_twist.linear.y * time_step,
         desired_twist.linear.z * time_step);
       const Eigen::Vector3d delta_position = rotation_matrix * translation;
-      updated_pose.position = status->getMapPose().position + delta_position;
+      updated_pose.position =
+        status->getMapPose().position + geometry_msgs::build<geometry_msgs::msg::Vector3>()
+                                          .x(delta_position.x())
+                                          .y(delta_position.y())
+                                          .z(delta_position.z());
 
       /// @note If it is the transition between lanelets: overwrite position to improve precision
       if (const auto canonicalized_lanelet_pose = status->getCanonicalizedLaneletPose()) {

@@ -12,10 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/vector3/operator.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
@@ -182,8 +183,8 @@ auto updatePositionForLaneletTransition(
   const geometry_msgs::msg::Vector3 & desired_velocity, const bool desired_velocity_is_global,
   const double step_time) -> std::optional<geometry_msgs::msg::Point>
 {
-  using math::geometry::operator*;
-  using math::geometry::operator+=;
+  using boost::qvm::operator*;
+  using boost::qvm::operator+=;
 
   const auto lanelet_pose = static_cast<LaneletPose>(canonicalized_lanelet_pose);
 
