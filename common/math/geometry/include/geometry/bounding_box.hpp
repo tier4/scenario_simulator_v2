@@ -49,7 +49,6 @@ boost_point pointToSegmentProjection(
   const boost_point & p, const boost_point & p1, const boost_point & p2);
 boost_point toBoostPoint(const geometry_msgs::msg::Point & point);
 boost_polygon toBoostPolygon(const std::vector<geometry_msgs::msg::Point> & points);
-geometry_msgs::msg::Pose toPose(const boost_point & point);
 auto toPolygon2D(const traffic_simulator_msgs::msg::BoundingBox & bounding_box)
   -> std::vector<geometry_msgs::msg::Point>;
 auto toPolygon2D(

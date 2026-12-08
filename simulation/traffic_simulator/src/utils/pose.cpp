@@ -274,10 +274,17 @@ auto boundingBoxRelativePose(
   const traffic_simulator_msgs::msg::BoundingBox & to_bounding_box)
   -> std::optional<geometry_msgs::msg::Pose>
 {
+  const auto toPose = [](const math::geometry::boost_point & point) {
+    geometry_msgs::msg::Pose pose;
+    pose.position.x = point.x();
+    pose.position.y = point.y();
+    return pose;
+  };
+
   // inspiration taken from
   // https://stackoverflow.com/questions/62138176/how-to-find-two-points-that-form-closest-distance-between-two-rectangles
   const auto getClosestPoses =
-    [](const auto & pose0, const auto & bbox0, const auto & pose1, const auto & bbox1)
+    [&](const auto & pose0, const auto & bbox0, const auto & pose1, const auto & bbox1)
     -> std::optional<std::pair<geometry_msgs::msg::Pose, geometry_msgs::msg::Pose>> {
     const auto poly0 = math::geometry::toPolygon2D(pose0, bbox0);
     const auto poly1 = math::geometry::toPolygon2D(pose1, bbox1);
@@ -313,18 +320,18 @@ auto boundingBoxRelativePose(
       findNearestPointInPolygon(poly0, poly1);
       findNearestPointInPolygon(poly1, poly0);
 
-      return std::make_pair(math::geometry::toPose(point0), math::geometry::toPose(point1));
+      return std::make_pair(toPose(point0), toPose(point1));
     }
     return std::nullopt;
   };
 
-  const auto subtractPoses = [](const auto & pose1, const auto & pose2) {
+  const auto subtractPoses = [&](const auto & pose1, const auto & pose2) {
     auto point1 = math::geometry::toBoostPoint(pose1.position);
     auto point2 = math::geometry::toBoostPoint(pose2.position);
 
     boost::geometry::subtract_point(point1, point2);
 
-    return math::geometry::toPose(point1);
+    return toPose(point1);
   };
 
   if (const auto closest_points = getClosestPoses(from, from_bounding_box, to, to_bounding_box);

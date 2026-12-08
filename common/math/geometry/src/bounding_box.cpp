@@ -163,15 +163,6 @@ boost_polygon toBoostPolygon(const std::vector<geometry_msgs::msg::Point> & poin
   return poly;
 }
 
-geometry_msgs::msg::Pose toPose(const boost_point & point)
-{
-  geometry_msgs::msg::Pose pose;
-  pose.position.x = point.x();
-  pose.position.y = point.y();
-
-  return pose;
-}
-
 std::vector<geometry_msgs::msg::Point> transformPoints(
   const geometry_msgs::msg::Pose & pose, const std::vector<geometry_msgs::msg::Point> & points)
 {
