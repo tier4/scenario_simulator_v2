@@ -169,23 +169,14 @@ auto transformRelativePoseToGlobal(
   const geometry_msgs::msg::Pose & global_pose, const geometry_msgs::msg::Pose & relative_pose)
   -> geometry_msgs::msg::Pose
 {
-  const auto rotation = [](const geometry_msgs::msg::Quaternion & q) -> Eigen::Matrix3d {
-    return Eigen::Quaterniond(q.w, q.x, q.y, q.z).normalized().toRotationMatrix();
+  const auto isometry = [](const geometry_msgs::msg::Pose & pose) -> Eigen::Isometry3d {
+    const auto & p = pose.position;
+    const auto & q = pose.orientation;
+    return Eigen::Translation3d(p.x, p.y, p.z) * Eigen::Quaterniond(q.w, q.x, q.y, q.z).normalized();
   };
-
-  const Eigen::Matrix3d global_rotation = rotation(global_pose.orientation);
-
-  const Eigen::Vector3d position =
-    global_rotation *
-      Eigen::Vector3d(relative_pose.position.x, relative_pose.position.y, relative_pose.position.z) +
-    Eigen::Vector3d(global_pose.position.x, global_pose.position.y, global_pose.position.z);
-
-  /*
-     The product is taken on rotation matrices and not on quaternions, because
-     the conversion from a matrix yields one fixed representative of q and -q.
-  */
-  const Eigen::Quaterniond orientation(
-    Eigen::Matrix3d(global_rotation * rotation(relative_pose.orientation)));
+  const Eigen::Isometry3d transform = isometry(global_pose) * isometry(relative_pose);
+  const Eigen::Vector3d position = transform.translation();
+  const Eigen::Quaterniond orientation(transform.linear());
 
   geometry_msgs::msg::Pose pose;
   pose.position.x = position.x();
