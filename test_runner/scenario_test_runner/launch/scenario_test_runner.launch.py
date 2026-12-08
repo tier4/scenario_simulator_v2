@@ -71,7 +71,6 @@ def default_rviz_config_file():
 
 def launch_setup(context, *args, **kwargs):
     # fmt: off
-    allow_vehicle_specific_mrm_behavior         = LaunchConfiguration("allow_vehicle_specific_mrm_behavior",         default=False)
     architecture_type                           = LaunchConfiguration("architecture_type",                           default="awf/universe/20240605")
     autoware_launch_file                        = LaunchConfiguration("autoware_launch_file",                        default=default_autoware_launch_file_of(architecture_type.perform(context)))
     autoware_launch_package                     = LaunchConfiguration("autoware_launch_package",                     default=default_autoware_launch_package_of(architecture_type.perform(context)))
@@ -88,6 +87,7 @@ def launch_setup(context, *args, **kwargs):
     launch_rviz                                 = LaunchConfiguration("launch_rviz",                                 default=False)
     launch_simple_sensor_simulator              = LaunchConfiguration("launch_simple_sensor_simulator",              default=True)
     launch_visualization                        = LaunchConfiguration("launch_visualization",                        default=True)
+    mrm_behavior_name_source                    = LaunchConfiguration("mrm_behavior_name_source",                    default="legacy")
     output_directory                            = LaunchConfiguration("output_directory",                            default=Path("/tmp"))
     override_parameters                         = LaunchConfiguration("override_parameters",                         default="")
     parameter_file_path                         = LaunchConfiguration("parameter_file_path",                         default=Path(get_package_share_directory("scenario_test_runner")) / "config/parameters.yaml")
@@ -114,7 +114,6 @@ def launch_setup(context, *args, **kwargs):
     vehicle_id                                  = LaunchConfiguration("vehicle_id",                                  default="default")
     # fmt: on
 
-    print(f"allow_vehicle_specific_mrm_behavior         := {allow_vehicle_specific_mrm_behavior.perform(context)}")
     print(f"architecture_type                           := {architecture_type.perform(context)}")
     print(f"autoware_launch_file                        := {autoware_launch_file.perform(context)}")
     print(f"autoware_launch_package                     := {autoware_launch_package.perform(context)}")
@@ -130,6 +129,7 @@ def launch_setup(context, *args, **kwargs):
     print(f"launch_autoware                             := {launch_autoware.perform(context)}")
     print(f"launch_rviz                                 := {launch_rviz.perform(context)}")
     print(f"launch_visualization                        := {launch_visualization.perform(context)}")
+    print(f"mrm_behavior_name_source                    := {mrm_behavior_name_source.perform(context)}")
     print(f"output_directory                            := {output_directory.perform(context)}")
     print(f"override_parameters                         := {override_parameters.perform(context)}")
     print(f"parameter_file_path                         := {parameter_file_path.perform(context)}")
@@ -163,7 +163,6 @@ def launch_setup(context, *args, **kwargs):
 
     def make_parameters():
         parameters = [
-            {"allow_vehicle_specific_mrm_behavior": allow_vehicle_specific_mrm_behavior},
             {"architecture_type": architecture_type},
             {"autoware_launch_file": autoware_launch_file},
             {"autoware_launch_package": autoware_launch_package},
@@ -173,6 +172,7 @@ def launch_setup(context, *args, **kwargs):
             {"initialize_duration": initialize_duration},
             {"initialize_localization": initialize_localization},
             {"launch_autoware": launch_autoware},
+            {"mrm_behavior_name_source": mrm_behavior_name_source},
             {"pedestrian_ignore_see_around": pedestrian_ignore_see_around},
             {"port": port},
             {"publish_empty_context" : publish_empty_context},
@@ -236,7 +236,6 @@ def launch_setup(context, *args, **kwargs):
 
     return [
         # fmt: off
-        DeclareLaunchArgument("allow_vehicle_specific_mrm_behavior",         default_value=allow_vehicle_specific_mrm_behavior        ),
         DeclareLaunchArgument("architecture_type",                           default_value=architecture_type                          ),
         DeclareLaunchArgument("autoware_launch_file",                        default_value=autoware_launch_file                       ),
         DeclareLaunchArgument("autoware_launch_package",                     default_value=autoware_launch_package                    ),
@@ -250,6 +249,7 @@ def launch_setup(context, *args, **kwargs):
         DeclareLaunchArgument("initialize_localization",                     default_value=initialize_localization                    ),
         DeclareLaunchArgument("launch_autoware",                             default_value=launch_autoware                            ),
         DeclareLaunchArgument("launch_rviz",                                 default_value=launch_rviz                                ),
+        DeclareLaunchArgument("mrm_behavior_name_source",                    default_value=mrm_behavior_name_source                   ),
         DeclareLaunchArgument("output_directory",                            default_value=output_directory                           ),
         DeclareLaunchArgument("parameter_file_path",                         default_value=parameter_file_path                        ),
         DeclareLaunchArgument("pedestrian_ignore_see_around",                default_value=pedestrian_ignore_see_around               ),
