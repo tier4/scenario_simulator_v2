@@ -20,10 +20,6 @@
 #include <geometry/bounding_box.hpp>
 #include <geometry/polygon/polygon.hpp>
 #include <iterator>
-
-// headers in Eigen
-#define EIGEN_MPL2_ONLY
-#include <Eigen/Core>
 #include <optional>
 #include <vector>
 
