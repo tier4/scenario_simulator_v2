@@ -132,8 +132,9 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
          (e.g. "EMERGENCY_STOP"). These constants are deprecated in favor of the description API.
        - "description": use the names listed by /api/fail_safe/list_mrm_description, which are
          configured by mrm_descriptions of /adapi/node/fail_safe
-         (e.g. 11 -> "main_ecu_in_lane_moderate_stop"). A behavior that is not listed there
-         (e.g. 1 for NONE) falls back to "legacy".
+         (e.g. 11 -> "main_ecu_in_lane_moderate_stop"). MRM states received before the names are
+         loaded are ignored (see above). A behavior that is not listed there (e.g. 1 for NONE)
+         falls back to "legacy".
     */
     auto behavior_name_of = [&mrm_behavior_names](auto behavior) -> std::string {
       if (mrm_behavior_name_source == "description") {
