@@ -17,16 +17,14 @@
 
 #include <boost/math/constants/constants.hpp>
 #include <cmath>
-#include <geometry/quaternion/is_like_quaternion.hpp>
+#include <geometry_msgs/msg/quaternion.hpp>
 #include <geometry_msgs/msg/vector3.hpp>
 
 namespace math
 {
 namespace geometry
 {
-template <
-  typename T, std::enable_if_t<std::conjunction_v<IsLikeQuaternion<T>>, std::nullptr_t> = nullptr>
-auto convertQuaternionToEulerAngle(const T & q)
+inline auto convertQuaternionToEulerAngle(const geometry_msgs::msg::Quaternion & q)
 {
   // The elements of the rotation matrix of q, in the same order of operations as tf2::Matrix3x3.
   const auto s = 2.0 / (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);

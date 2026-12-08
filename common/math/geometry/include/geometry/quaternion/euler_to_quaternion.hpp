@@ -18,16 +18,14 @@
 #include <boost/qvm/quat.hpp>
 #include <boost/qvm/quat_operations.hpp>
 #include <geometry/boost/qvm.hpp>
-#include <geometry/vector3/is_like_vector3.hpp>
 #include <geometry_msgs/msg/quaternion.hpp>
+#include <geometry_msgs/msg/vector3.hpp>
 
 namespace math
 {
 namespace geometry
 {
-template <
-  typename T, std::enable_if_t<std::conjunction_v<IsLikeVector3<T>>, std::nullptr_t> = nullptr>
-auto convertEulerAngleToQuaternion(const T & v)
+inline auto convertEulerAngleToQuaternion(const geometry_msgs::msg::Vector3 & v)
 {
   using boost::qvm::operator*;
 
