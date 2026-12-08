@@ -12,9 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry/transform.hpp>
-#include <geometry/vector3/hypot.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/lane_change.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
@@ -191,7 +192,8 @@ auto laneChangeTrajectory(
         lane_change_parameter.target.offset))) {
     const auto from_pose = pose::toMapPose(from_lanelet_pose).pose;
     const auto to_pose = pose::toMapPose(to_lanelet_pose->getLaneletPose()).pose;
-    const auto euclidean_distance = math::geometry::hypot(from_pose.position, to_pose.position);
+    using boost::qvm::operator-;
+    const auto euclidean_distance = boost::qvm::mag(to_pose.position - from_pose.position);
     const auto lane_change_trajectory = lane_change::laneChangeTrajectory(
       from_pose, to_lanelet_pose->getLaneletPose(), lane_change_parameter.trajectory_shape,
       euclidean_distance * 0.5);
@@ -243,7 +245,8 @@ auto laneChangeTrajectory(
         forward_distance_threshold) {
       continue;
     } else {
-      const auto euclidean_distance = math::geometry::hypot(from_pose.position, to_pose.position);
+      using boost::qvm::operator-;
+      const auto euclidean_distance = boost::qvm::mag(to_pose.position - from_pose.position);
       if (const auto lane_change_trajectory = lane_change::laneChangeTrajectory(
             from_pose, to_lanelet_pose, lane_change_parameter.trajectory_shape,
             euclidean_distance * 0.5);

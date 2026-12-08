@@ -15,7 +15,6 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
-#include <geometry/vector3/hypot.hpp>
 #include <geometry/vector3/norm.hpp>
 #include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
@@ -36,25 +35,6 @@ struct CustomVector3
   CustomVector3(T x, T y, T z) : x(x), y(y), z(z) {}
 };
 
-TEST(Vector3, hypot_msgVector)
-{
-  geometry_msgs::msg::Vector3 vec0 = makeVector(1.0, 2.0, 3.0);
-  geometry_msgs::msg::Vector3 vec1 = makeVector(-1.0, -2.0, -1.0);
-
-  EXPECT_DOUBLE_EQ(math::geometry::hypot(vec0, vec1), 6.0);
-}
-
-TEST(Vector3, hypot_customVector)
-{
-  CustomVector3<size_t> vec0(1.0, 2.0, 3.0);
-  geometry_msgs::msg::Vector3 vec1 = makeVector(-1.0, -2.0, -1.0);
-
-  EXPECT_DOUBLE_EQ(math::geometry::hypot(vec0, vec1), 6.0);
-}
-
-/**
- * @note Test function correctness with parameter that is ros message vector.
- */
 TEST(Vector3, norm_msgVector)
 {
   geometry_msgs::msg::Vector3 vec0 = makeVector(1.0, 2.0, 3.0);

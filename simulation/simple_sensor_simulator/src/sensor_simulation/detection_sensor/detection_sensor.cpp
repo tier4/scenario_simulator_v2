@@ -28,7 +28,6 @@
 #include <geometry/quaternion/get_normal_vector.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/transform.hpp>
-#include <geometry/vector3/hypot.hpp>
 #include <geometry/vector3/norm.hpp>
 #include <iomanip>
 #include <memory>

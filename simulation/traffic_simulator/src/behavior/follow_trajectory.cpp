@@ -15,12 +15,12 @@
 #include <boost/fusion/include/all.hpp>
 #include <boost/qvm/quat_operations.hpp>
 #include <boost/qvm/quat_vec_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
 #include <geometry/boost/fusion.hpp>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/direction_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/vector3/hypot.hpp>
 #include <geometry/vector3/norm.hpp>
 #include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
@@ -116,7 +116,6 @@ auto makeUpdatedStatus(
   using math::geometry::convertDirectionToQuaternion;
   using math::geometry::convertQuaternionToEulerAngle;
   using math::geometry::getRotation;
-  using math::geometry::hypot;
   using math::geometry::norm;
 
   constexpr bool include_adjacent_lanelet{false};
@@ -181,14 +180,14 @@ auto makeUpdatedStatus(
       const auto from_canonicalized = pose::toCanonicalizedLaneletPose(
         from_pose, entity_status.bounding_box, should_include_crosswalk, matching_distance);
       if (not from_canonicalized) {
-        return hypot(from, to);
+        return boost::qvm::mag(to - from);
       }
 
       const auto to_pose = geometry_msgs::build<Pose>().position(to).orientation(quaternion);
       const auto to_canonicalized = pose::toCanonicalizedLaneletPose(
         to_pose, entity_status.bounding_box, should_include_crosswalk, matching_distance);
       if (not to_canonicalized) {
-        return hypot(from, to);
+        return boost::qvm::mag(to - from);
       }
 
       /**
@@ -202,13 +201,13 @@ auto makeUpdatedStatus(
         from_canonicalized.value(), to_canonicalized.value(), include_adjacent_lanelet,
         include_opposite_direction, routing_configuration);
       if (not longitudinal_distance.has_value() or longitudinal_distance.value() < 0.0) {
-        return hypot(from, to);
+        return boost::qvm::mag(to - from);
       }
 
       const auto lateral_distance = distance::lateralDistance(
         from_canonicalized.value(), to_canonicalized.value(), routing_configuration);
       if (not lateral_distance) {
-        return hypot(from, to);
+        return boost::qvm::mag(to - from);
       }
 
       return std::hypot(longitudinal_distance.value(), lateral_distance.value());

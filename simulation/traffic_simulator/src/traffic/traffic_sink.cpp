@@ -26,7 +26,6 @@
 #include <color_names/color_names.hpp>
 #include <functional>
 #include <geometry/distance.hpp>
-#include <geometry/vector3/hypot.hpp>
 #include <geometry_msgs/msg/quaternion.hpp>
 #include <iostream>
 #include <memory>

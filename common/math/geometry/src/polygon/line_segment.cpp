@@ -12,12 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/vec_operations.hpp>
 #include <cmath>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/intersection/intersection.hpp>
 #include <geometry/polygon/line_segment.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/transform.hpp>
-#include <geometry/vector3/hypot.hpp>
 #include <geometry/vector3/operator.hpp>
 #include <iostream>
 #include <optional>
@@ -39,7 +40,7 @@ LineSegment::LineSegment(
               .x(end_point.x - start_point.x)
               .y(end_point.y - start_point.y)
               .z(0.0)),
-  length(hypot(end_point, start_point)),
+  length(boost::qvm::mag(start_point - end_point)),
   length_2d(std::hypot(end_point.x - start_point.x, end_point.y - start_point.y))
 {
 }

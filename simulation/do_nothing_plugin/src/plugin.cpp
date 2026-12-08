@@ -12,11 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/vec_operations.hpp>
 #include <do_nothing_plugin/plugin.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry/quaternion/slerp.hpp>
-#include <geometry/vector3/hypot.hpp>
 #include <geometry/vector3/operator.hpp>
 #include <geometry_msgs/msg/accel.hpp>
 #include <geometry_msgs/msg/twist.hpp>
@@ -97,7 +98,7 @@ auto interpolateEntityStatusFromPolylineTrajectory(
         .orientation(math::geometry::slerp(
           v0.position.orientation, v1.position.orientation, interpolation_ratio));
     const double linear_velocity =
-      math::geometry::hypot(v1.position.position, v0.position.position) / (v1.time - v0.time);
+      boost::qvm::mag(v0.position.position - v1.position.position) / (v1.time - v0.time);
     const auto linear_acceleration =
       (entity_status->getTwist().linear.x - linear_velocity) / (v1.time - v0.time);
     const auto linear_jerk =
