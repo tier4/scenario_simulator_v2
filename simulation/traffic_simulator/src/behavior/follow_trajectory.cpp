@@ -13,12 +13,12 @@
 // limitations under the License.
 
 #include <boost/fusion/include/all.hpp>
+#include <boost/qvm/quat.hpp>
 #include <boost/qvm/quat_operations.hpp>
 #include <boost/qvm/quat_vec_operations.hpp>
 #include <boost/qvm/vec_operations.hpp>
 #include <geometry/boost/fusion.hpp>
 #include <geometry/boost/qvm.hpp>
-#include <geometry/quaternion/direction_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <iostream>
@@ -110,7 +110,6 @@ auto makeUpdatedStatus(
   using boost::qvm::operator+=;
 
   using geometry_msgs::msg::Vector3;
-  using math::geometry::convertDirectionToQuaternion;
   using math::geometry::convertQuaternionToEulerAngle;
   using math::geometry::getRotation;
 
@@ -153,6 +152,11 @@ auto makeUpdatedStatus(
     return nearest_timed_waypoint() >= std::prev(polyline_trajectory.shape.vertices.end());
   };
 
+  const auto convertDirectionToQuaternion = [](const auto & v) {
+    return boost::qvm::convert_to<geometry_msgs::msg::Quaternion>(
+      boost::qvm::rotz_quat(std::atan2(v.y, v.x)) *
+      boost::qvm::roty_quat(std::atan2(-v.z, std::hypot(v.x, v.y))));
+  };
   const auto is_target_waypoint_final = [&polyline_trajectory]() {
     return polyline_trajectory.shape.vertices.size() == 2;
   };
@@ -164,8 +168,7 @@ auto makeUpdatedStatus(
   /// @note returns distance between two positions along lanelet
   /// @note falls back to Euclidean distance if lanelet matching fails
   const auto distance_along_lanelet =
-    [&entity_status, &should_include_crosswalk, &matching_distance, &allow_lane_change,
-     &include_adjacent_lanelet, &include_opposite_direction](const auto & from, const auto & to) {
+    [&](const auto & from, const auto & to) {
       using geometry_msgs::msg::Pose;
 
       const RoutingConfiguration routing_configuration{allow_lane_change};
@@ -465,8 +468,7 @@ auto makeUpdatedStatus(
     return step_direction * (current_speed + desired_speed) * 0.5 * step_time;
   };
 
-  const auto previous_target_waypoint_direction = [&previous_waypoint,
-                                                   &target_waypoint](const auto & entity_status) {
+  const auto previous_target_waypoint_direction = [&](const auto & entity_status) {
     const auto waypoint_to_waypoint_direction =
       target_waypoint().position.position - previous_waypoint().position.position;
     if (boost::qvm::mag(waypoint_to_waypoint_direction) > std::numeric_limits<double>::epsilon()) {
