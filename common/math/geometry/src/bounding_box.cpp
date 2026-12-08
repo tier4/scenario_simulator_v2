@@ -31,51 +31,6 @@ namespace math
 {
 namespace geometry
 {
-// inspiration taken from
-// https://stackoverflow.com/questions/62138176/how-to-find-two-points-that-form-closest-distance-between-two-rectangles
-std::optional<std::pair<geometry_msgs::msg::Pose, geometry_msgs::msg::Pose>> getClosestPoses(
-  const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
-  const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1)
-{
-  const auto poly0 = toPolygon2D(pose0, bbox0);
-  const auto poly1 = toPolygon2D(pose1, bbox1);
-
-  if (boost::geometry::disjoint(poly0, poly1)) {
-    auto point0 = boost_point();
-    auto point1 = boost_point();
-    auto min_distance = boost::numeric::bounds<double>::highest();
-
-    auto findNearestPointToSegment = [&](const auto & segment, const auto & points) {
-      for (auto && point : points) {
-        auto nearest_point_from_segment =
-          pointToSegmentProjection(point, *segment.first, *segment.second);
-        auto distance = boost::geometry::distance(point, nearest_point_from_segment);
-        if (distance < min_distance) {
-          min_distance = distance;
-          point0 = point;
-          point1 = nearest_point_from_segment;
-        }
-      }
-    };
-
-    auto findNearestPointInPolygon = [&](const auto & poly0, const auto & poly1) {
-      auto segments = boost::make_iterator_range(
-        boost::geometry::segments_begin(poly0), boost::geometry::segments_end(poly0));
-      auto points = boost::geometry::exterior_ring(poly1);
-
-      for (auto && segment : segments) {
-        findNearestPointToSegment(segment, points);
-      }
-    };
-
-    findNearestPointInPolygon(poly0, poly1);
-    findNearestPointInPolygon(poly1, poly0);
-
-    return std::make_pair(toPose(point0), toPose(point1));
-  }
-  return std::nullopt;
-}
-
 boost_point pointToSegmentProjection(
   const boost_point & p, const boost_point & p1, const boost_point & p2)
 {
@@ -215,17 +170,6 @@ geometry_msgs::msg::Pose toPose(const boost_point & point)
   pose.position.y = point.y();
 
   return pose;
-}
-
-geometry_msgs::msg::Pose subtractPoses(
-  const geometry_msgs::msg::Pose & pose1, const geometry_msgs::msg::Pose & pose2)
-{
-  auto point1 = toBoostPoint(pose1.position);
-  auto point2 = toBoostPoint(pose2.position);
-
-  boost::geometry::subtract_point(point1, point2);
-
-  return toPose(point1);
 }
 
 std::vector<geometry_msgs::msg::Point> transformPoints(

@@ -274,14 +274,65 @@ auto boundingBoxRelativePose(
   const traffic_simulator_msgs::msg::BoundingBox & to_bounding_box)
   -> std::optional<geometry_msgs::msg::Pose>
 {
-  if (const auto closest_points =
-        math::geometry::getClosestPoses(from, from_bounding_box, to, to_bounding_box);
+  // inspiration taken from
+  // https://stackoverflow.com/questions/62138176/how-to-find-two-points-that-form-closest-distance-between-two-rectangles
+  const auto getClosestPoses =
+    [](const auto & pose0, const auto & bbox0, const auto & pose1, const auto & bbox1)
+    -> std::optional<std::pair<geometry_msgs::msg::Pose, geometry_msgs::msg::Pose>> {
+    const auto poly0 = math::geometry::toPolygon2D(pose0, bbox0);
+    const auto poly1 = math::geometry::toPolygon2D(pose1, bbox1);
+
+    if (boost::geometry::disjoint(poly0, poly1)) {
+      auto point0 = math::geometry::boost_point();
+      auto point1 = math::geometry::boost_point();
+      auto min_distance = boost::numeric::bounds<double>::highest();
+
+      auto findNearestPointToSegment = [&](const auto & segment, const auto & points) {
+        for (auto && point : points) {
+          auto nearest_point_from_segment =
+            math::geometry::pointToSegmentProjection(point, *segment.first, *segment.second);
+          auto distance = boost::geometry::distance(point, nearest_point_from_segment);
+          if (distance < min_distance) {
+            min_distance = distance;
+            point0 = point;
+            point1 = nearest_point_from_segment;
+          }
+        }
+      };
+
+      auto findNearestPointInPolygon = [&](const auto & poly0, const auto & poly1) {
+        auto segments = boost::make_iterator_range(
+          boost::geometry::segments_begin(poly0), boost::geometry::segments_end(poly0));
+        auto points = boost::geometry::exterior_ring(poly1);
+
+        for (auto && segment : segments) {
+          findNearestPointToSegment(segment, points);
+        }
+      };
+
+      findNearestPointInPolygon(poly0, poly1);
+      findNearestPointInPolygon(poly1, poly0);
+
+      return std::make_pair(math::geometry::toPose(point0), math::geometry::toPose(point1));
+    }
+    return std::nullopt;
+  };
+
+  const auto subtractPoses = [](const auto & pose1, const auto & pose2) {
+    auto point1 = math::geometry::toBoostPoint(pose1.position);
+    auto point2 = math::geometry::toBoostPoint(pose2.position);
+
+    boost::geometry::subtract_point(point1, point2);
+
+    return math::geometry::toPose(point1);
+  };
+
+  if (const auto closest_points = getClosestPoses(from, from_bounding_box, to, to_bounding_box);
       closest_points) {
     const auto from_pose_bounding_box = relativePose(from, closest_points.value().first);
     const auto to_pose_bounding_box = relativePose(from, closest_points.value().second);
     if (from_pose_bounding_box && to_pose_bounding_box) {
-      return math::geometry::subtractPoses(
-        from_pose_bounding_box.value(), to_pose_bounding_box.value());
+      return subtractPoses(from_pose_bounding_box.value(), to_pose_bounding_box.value());
     }
   }
   return std::nullopt;

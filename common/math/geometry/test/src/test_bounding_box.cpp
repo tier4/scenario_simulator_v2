@@ -14,8 +14,6 @@
 
 #include <gtest/gtest.h>
 
-#include <boost/qvm/vec_operations.hpp>
-#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <scenario_simulator_exception/exception.hpp>
@@ -107,67 +105,6 @@ TEST(BoundingBox, toPolygon2D_fullPose)
   EXPECT_BOOST_POINT_2D_AND_POINT_EQ(polygon.outer()[2], makePoint(-x + 1.0, -y + 2.0));
   EXPECT_BOOST_POINT_2D_AND_POINT_EQ(polygon.outer()[3], makePoint(y + 1.0, -x + 2.0));
   EXPECT_BOOST_POINT_2D_AND_POINT_EQ(polygon.outer()[4], makePoint(x + 1.0, y + 2.0));
-}
-
-TEST(BoundingBox, getClosestPoses)
-{
-  traffic_simulator_msgs::msg::BoundingBox bbox = makeBbox(1.0, 1.0, 1.0);
-  geometry_msgs::msg::Pose pose0;
-  geometry_msgs::msg::Pose pose1 = makePose(5.0, 5.0);
-
-  {
-    const auto actual = math::geometry::getClosestPoses(pose0, bbox, pose1, bbox);
-    ASSERT_TRUE(actual);
-
-    geometry_msgs::msg::Pose expected_pose0 = makePose(0.5, 0.5);
-    geometry_msgs::msg::Pose expected_pose1 = makePose(4.5, 4.5);
-    EXPECT_POSE_EQ(actual.value().first, expected_pose1);
-    EXPECT_POSE_EQ(actual.value().second, expected_pose0);
-  }
-
-  {  // reverse order
-    const auto actual = math::geometry::getClosestPoses(pose1, bbox, pose0, bbox);
-    ASSERT_TRUE(actual);
-
-    geometry_msgs::msg::Pose expected_pose0 = makePose(0.5, 0.5);
-    geometry_msgs::msg::Pose expected_pose1 = makePose(4.5, 4.5);
-    EXPECT_POSE_EQ(actual.value().first, expected_pose0);
-    EXPECT_POSE_EQ(actual.value().second, expected_pose1);
-  }
-}
-
-TEST(BoundingBox, getClosestPosesWithAlmostTouch)
-{
-  using boost::qvm::operator-;
-
-  traffic_simulator_msgs::msg::BoundingBox bbox0 = makeBbox(1.0, 1.0, 1.0);
-  geometry_msgs::msg::Pose pose0;
-  traffic_simulator_msgs::msg::BoundingBox bbox1 = makeBbox(1.0, 10.0, 1.0);
-  geometry_msgs::msg::Pose pose1 = makePose(1.1, 0.0);
-
-  {
-    const auto actual = math::geometry::getClosestPoses(pose0, bbox0, pose1, bbox1);
-    ASSERT_TRUE(actual);
-    const auto distance = boost::qvm::mag(actual.value().second.position - actual.value().first.position);
-    EXPECT_NEAR(distance, 0.1, 0.0001);
-  }
-
-  {  // reverse order
-    const auto actual = math::geometry::getClosestPoses(pose1, bbox1, pose0, bbox0);
-    ASSERT_TRUE(actual);
-    const auto distance = boost::qvm::mag(actual.value().second.position - actual.value().first.position);
-    EXPECT_NEAR(distance, 0.1, 0.0001);
-  }
-}
-
-TEST(BoundingBox, getClosestPosesWithIntersection)
-{
-  traffic_simulator_msgs::msg::BoundingBox bbox = makeBbox(1.0, 1.0, 1.0);
-  geometry_msgs::msg::Pose pose0;
-  geometry_msgs::msg::Pose pose1 = makePose(0.6, 0.6);
-
-  const auto actual = math::geometry::getClosestPoses(pose0, bbox, pose1, bbox);
-  ASSERT_FALSE(actual);
 }
 
 TEST(BoundingBox, getClosestPointOnPolygonAtVertex)

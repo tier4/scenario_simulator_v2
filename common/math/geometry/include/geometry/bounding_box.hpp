@@ -45,16 +45,11 @@ struct DistancesFromCenterToEdge
   double down;
 };
 
-std::optional<std::pair<geometry_msgs::msg::Pose, geometry_msgs::msg::Pose>> getClosestPoses(
-  const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
-  const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1);
 boost_point pointToSegmentProjection(
   const boost_point & p, const boost_point & p1, const boost_point & p2);
 boost_point toBoostPoint(const geometry_msgs::msg::Point & point);
 boost_polygon toBoostPolygon(const std::vector<geometry_msgs::msg::Point> & points);
 geometry_msgs::msg::Pose toPose(const boost_point & point);
-geometry_msgs::msg::Pose subtractPoses(
-  const geometry_msgs::msg::Pose & pose1, const geometry_msgs::msg::Pose & pose2);
 auto toPolygon2D(const traffic_simulator_msgs::msg::BoundingBox & bounding_box)
   -> std::vector<geometry_msgs::msg::Point>;
 auto toPolygon2D(
