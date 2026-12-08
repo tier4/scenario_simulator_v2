@@ -1,4 +1,4 @@
-// Copyright 2021 The Autoware Foundation.
+// Copyright 2025 The Autoware Foundation.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,24 +12,48 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_ideal_steer_vel.hpp>
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_ideal_steer_vel.hpp"
+
+namespace autoware::simulator::simple_planning_simulator
+{
 
 SimModelIdealSteerVel::SimModelIdealSteerVel(double wheelbase)
 : SimModelInterface(3 /* dim x */, 2 /* dim u */), wheelbase_(wheelbase)
 {
 }
 
-double SimModelIdealSteerVel::getX() { return state_(IDX::X); }
-double SimModelIdealSteerVel::getY() { return state_(IDX::Y); }
-double SimModelIdealSteerVel::getYaw() { return state_(IDX::YAW); }
-double SimModelIdealSteerVel::getVx() { return input_(IDX_U::VX_DES); }
-double SimModelIdealSteerVel::getVy() { return 0.0; }
-double SimModelIdealSteerVel::getAx() { return current_ax_; }
+double SimModelIdealSteerVel::getX()
+{
+  return state_(IDX::X);
+}
+double SimModelIdealSteerVel::getY()
+{
+  return state_(IDX::Y);
+}
+double SimModelIdealSteerVel::getYaw()
+{
+  return state_(IDX::YAW);
+}
+double SimModelIdealSteerVel::getVx()
+{
+  return input_(IDX_U::VX_DES);
+}
+double SimModelIdealSteerVel::getVy()
+{
+  return 0.0;
+}
+double SimModelIdealSteerVel::getAx()
+{
+  return current_ax_;
+}
 double SimModelIdealSteerVel::getWz()
 {
   return input_(IDX_U::VX_DES) * std::tan(input_(IDX_U::STEER_DES)) / wheelbase_;
 }
-double SimModelIdealSteerVel::getSteer() { return input_(IDX_U::STEER_DES); }
+double SimModelIdealSteerVel::getSteer()
+{
+  return input_(IDX_U::STEER_DES);
+}
 void SimModelIdealSteerVel::update(const double & dt)
 {
   updateRungeKutta(dt, input_);
@@ -51,3 +75,5 @@ Eigen::VectorXd SimModelIdealSteerVel::calcModel(
 
   return d_state;
 }
+
+}  // namespace autoware::simulator::simple_planning_simulator

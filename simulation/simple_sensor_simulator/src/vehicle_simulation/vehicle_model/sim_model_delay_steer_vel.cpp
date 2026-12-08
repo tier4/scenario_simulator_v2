@@ -1,4 +1,4 @@
-// Copyright 2021 The Autoware Foundation.
+// Copyright 2025 The Autoware Foundation.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,13 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_delay_steer_vel.hpp"
+
 #include <algorithm>
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_delay_steer_vel.hpp>
+
+namespace autoware::simulator::simple_planning_simulator
+{
 
 SimModelDelaySteerVel::SimModelDelaySteerVel(
   double vx_lim, double steer_lim, double vx_rate_lim, double steer_rate_lim, double wheelbase,
   double dt, double vx_delay, double vx_time_constant, double steer_delay,
-  double steer_time_constant, double steer_dead_band)
+  double steer_time_constant, double steer_dead_band, double steer_bias)
 : SimModelInterface(5 /* dim x */, 2 /* dim u */),
   MIN_TIME_CONSTANT(0.03),
   vx_lim_(vx_lim),
@@ -30,22 +34,44 @@ SimModelDelaySteerVel::SimModelDelaySteerVel(
   vx_time_constant_(std::max(vx_time_constant, MIN_TIME_CONSTANT)),
   steer_delay_(steer_delay),
   steer_time_constant_(std::max(steer_time_constant, MIN_TIME_CONSTANT)),
-  steer_dead_band_(steer_dead_band)
+  steer_dead_band_(steer_dead_band),
+  steer_bias_(steer_bias)
 {
   initializeInputQueue(dt);
 }
 
-double SimModelDelaySteerVel::getX() { return state_(IDX::X); }
-double SimModelDelaySteerVel::getY() { return state_(IDX::Y); }
-double SimModelDelaySteerVel::getYaw() { return state_(IDX::YAW); }
-double SimModelDelaySteerVel::getVx() { return state_(IDX::VX); }
-double SimModelDelaySteerVel::getVy() { return 0.0; }
-double SimModelDelaySteerVel::getAx() { return current_ax_; }
+double SimModelDelaySteerVel::getX()
+{
+  return state_(IDX::X);
+}
+double SimModelDelaySteerVel::getY()
+{
+  return state_(IDX::Y);
+}
+double SimModelDelaySteerVel::getYaw()
+{
+  return state_(IDX::YAW);
+}
+double SimModelDelaySteerVel::getVx()
+{
+  return state_(IDX::VX);
+}
+double SimModelDelaySteerVel::getVy()
+{
+  return 0.0;
+}
+double SimModelDelaySteerVel::getAx()
+{
+  return current_ax_;
+}
 double SimModelDelaySteerVel::getWz()
 {
   return state_(IDX::VX) * std::tan(state_(IDX::STEER)) / wheelbase_;
 }
-double SimModelDelaySteerVel::getSteer() { return state_(IDX::STEER); }
+double SimModelDelaySteerVel::getSteer()
+{
+  return state_(IDX::STEER) + steer_bias_;
+}
 void SimModelDelaySteerVel::update(const double & dt)
 {
   Eigen::VectorXd delayed_input = Eigen::VectorXd::Zero(dim_u_);
@@ -87,7 +113,7 @@ Eigen::VectorXd SimModelDelaySteerVel::calcModel(
   const double delay_vx_des = sat(delay_input_vx, vx_lim_, -vx_lim_);
   const double vx_rate = sat(-(vx - delay_vx_des) / vx_time_constant_, vx_rate_lim_, -vx_rate_lim_);
   const double delay_steer_des = sat(delay_input_steer, steer_lim_, -steer_lim_);
-  const double steer_diff = steer - delay_steer_des;
+  const double steer_diff = getSteer() - delay_steer_des;
   const double steer_diff_with_dead_band = std::invoke([&]() {
     if (steer_diff > steer_dead_band_) {
       return steer_diff - steer_dead_band_;
@@ -109,3 +135,5 @@ Eigen::VectorXd SimModelDelaySteerVel::calcModel(
 
   return d_state;
 }
+
+}  // namespace autoware::simulator::simple_planning_simulator

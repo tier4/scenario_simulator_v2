@@ -26,6 +26,8 @@
 
 namespace vehicle_simulation
 {
+using autoware::simulator::simple_planning_simulator::SimModelInterface;
+
 enum class VehicleModelType {
   DELAY_STEER_ACC,
   DELAY_STEER_ACC_GEARED,

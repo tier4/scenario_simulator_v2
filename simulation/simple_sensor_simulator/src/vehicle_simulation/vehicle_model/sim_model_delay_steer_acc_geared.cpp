@@ -1,4 +1,4 @@
-// Copyright 2021 The Autoware Foundation.
+// Copyright 2025 The Autoware Foundation.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,15 +12,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc_geared.hpp"
+
+#include "autoware_vehicle_msgs/msg/gear_command.hpp"
+
 #include <algorithm>
-#include <autoware_vehicle_msgs/msg/gear_command.hpp>
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc_geared.hpp>
+
+namespace autoware::simulator::simple_planning_simulator
+{
 
 SimModelDelaySteerAccGeared::SimModelDelaySteerAccGeared(
   double vx_lim, double steer_lim, double vx_rate_lim, double steer_rate_lim, double wheelbase,
   double dt, double acc_delay, double acc_time_constant, double steer_delay,
-  double steer_time_constant, double steer_dead_band, double debug_acc_scaling_factor,
-  double debug_steer_scaling_factor)
+  double steer_time_constant, double steer_dead_band, double steer_bias,
+  double debug_acc_scaling_factor, double debug_steer_scaling_factor)
 : SimModelInterface(6 /* dim x */, 2 /* dim u */),
   MIN_TIME_CONSTANT(0.03),
   vx_lim_(vx_lim),
@@ -33,23 +38,46 @@ SimModelDelaySteerAccGeared::SimModelDelaySteerAccGeared(
   steer_delay_(steer_delay),
   steer_time_constant_(std::max(steer_time_constant, MIN_TIME_CONSTANT)),
   steer_dead_band_(steer_dead_band),
+  steer_bias_(steer_bias),
   debug_acc_scaling_factor_(std::max(debug_acc_scaling_factor, 0.0)),
   debug_steer_scaling_factor_(std::max(debug_steer_scaling_factor, 0.0))
 {
   initializeInputQueue(dt);
 }
 
-double SimModelDelaySteerAccGeared::getX() { return state_(IDX::X); }
-double SimModelDelaySteerAccGeared::getY() { return state_(IDX::Y); }
-double SimModelDelaySteerAccGeared::getYaw() { return state_(IDX::YAW); }
-double SimModelDelaySteerAccGeared::getVx() { return state_(IDX::VX); }
-double SimModelDelaySteerAccGeared::getVy() { return 0.0; }
-double SimModelDelaySteerAccGeared::getAx() { return state_(IDX::ACCX); }
+double SimModelDelaySteerAccGeared::getX()
+{
+  return state_(IDX::X);
+}
+double SimModelDelaySteerAccGeared::getY()
+{
+  return state_(IDX::Y);
+}
+double SimModelDelaySteerAccGeared::getYaw()
+{
+  return state_(IDX::YAW);
+}
+double SimModelDelaySteerAccGeared::getVx()
+{
+  return state_(IDX::VX);
+}
+double SimModelDelaySteerAccGeared::getVy()
+{
+  return 0.0;
+}
+double SimModelDelaySteerAccGeared::getAx()
+{
+  return state_(IDX::ACCX);
+}
 double SimModelDelaySteerAccGeared::getWz()
 {
   return state_(IDX::VX) * std::tan(state_(IDX::STEER)) / wheelbase_;
 }
-double SimModelDelaySteerAccGeared::getSteer() { return state_(IDX::STEER); }
+double SimModelDelaySteerAccGeared::getSteer()
+{
+  // return measured values with bias added to actual values
+  return state_(IDX::STEER) + steer_bias_;
+}
 void SimModelDelaySteerAccGeared::update(const double & dt)
 {
   Eigen::VectorXd delayed_input = Eigen::VectorXd::Zero(dim_u_);
@@ -96,7 +124,10 @@ Eigen::VectorXd SimModelDelaySteerAccGeared::calcModel(
     sat(input(IDX_U::ACCX_DES), vx_rate_lim_, -vx_rate_lim_) * debug_acc_scaling_factor_;
   const double steer_des =
     sat(input(IDX_U::STEER_DES), steer_lim_, -steer_lim_) * debug_steer_scaling_factor_;
-  const double steer_diff = steer - steer_des;
+  // NOTE: `steer_des` is calculated by control from measured values. getSteer() also gets the
+  // measured value. The steer_rate used in the motion calculation is obtained from these
+  // differences.
+  const double steer_diff = getSteer() - steer_des;
   const double steer_diff_with_dead_band = std::invoke([&]() {
     if (steer_diff > steer_dead_band_) {
       return steer_diff - steer_dead_band_;
@@ -148,9 +179,9 @@ void SimModelDelaySteerAccGeared::updateStateWithGear(
     if (state(IDX::VX) > 0.0) {
       setStopState();
     }
-  } else if (gear == GearCommand::PARK) {
-    setStopState();
-  } else {
+  } else {  // including 'gear == GearCommand::PARK'
     setStopState();
   }
 }
+
+}  // namespace autoware::simulator::simple_planning_simulator
