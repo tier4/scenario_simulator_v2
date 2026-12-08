@@ -27,7 +27,6 @@
 #include <cmath>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
-#include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <iomanip>
 #include <memory>
 #include <random>
@@ -194,12 +193,10 @@ auto make(const traffic_simulator_msgs::EntityStatus & status) -> geometry_msgs:
   auto center_point = geometry_msgs::msg::Point();
   simulation_interface::toMsg(status.bounding_box().center(), center_point);
 
-  Eigen::Vector3d center = math::geometry::getRotationMatrix(pose.orientation) *
-                           Eigen::Vector3d(center_point.x, center_point.y, center_point.z);
+  using boost::qvm::operator*;
+  using boost::qvm::operator+=;
 
-  pose.position.x = pose.position.x + center.x();
-  pose.position.y = pose.position.y + center.y();
-  pose.position.z = pose.position.z + center.z();
+  pose.position += boost::qvm::normalized(pose.orientation) * center_point;
 
   return pose;
 }
