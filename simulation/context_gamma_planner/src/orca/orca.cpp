@@ -14,6 +14,9 @@
 
 #include "context_gamma_planner/orca/orca.hpp"
 
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
+
 namespace context_gamma_planner
 {
 
@@ -74,7 +77,7 @@ auto calculateOrcaLine(
       const auto unit_w = w / w_length;
       direction.x = unit_w.y;
       direction.y = unit_w.x * -1.0;
-      u = math::geometry::castToPoint(direction) * (combined_radius * inv_time_horizon - w_length);
+      u = boost::qvm::convert_to<geometry_msgs::msg::Point>(direction) * (combined_radius * inv_time_horizon - w_length);
     } else {
       const auto leg = std::sqrt(dist_sq - combined_radius_sq);
       if (math::geometry::cross2d(relative_position, w) > 0.0f) {
@@ -88,7 +91,7 @@ auto calculateOrcaLine(
       }
       const auto dot_product2 =
         relative_velocity.x * direction.x + relative_velocity.y * direction.y;
-      u = math::geometry::castToPoint(direction * dot_product2 - relative_velocity);
+      u = boost::qvm::convert_to<geometry_msgs::msg::Point>(direction * dot_product2 - relative_velocity);
     }
 
   } else {
@@ -100,9 +103,9 @@ auto calculateOrcaLine(
     const auto unit_w = w / w_length;
     direction.x = unit_w.y;
     direction.y = unit_w.x * -1.0;
-    u = math::geometry::castToPoint(unit_w * (combined_radius * inv_time_step - w_length));
+    u = boost::qvm::convert_to<geometry_msgs::msg::Point>(unit_w * (combined_radius * inv_time_step - w_length));
   }
-  const auto point = math::geometry::castToPoint(ego_velocity + u * 0.5);
+  const auto point = boost::qvm::convert_to<geometry_msgs::msg::Point>(ego_velocity + u * 0.5);
   return {point, direction};
 }
 

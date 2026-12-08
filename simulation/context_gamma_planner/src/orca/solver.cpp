@@ -14,6 +14,9 @@
 
 #include "context_gamma_planner/orca/solver.hpp"
 
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
+
 namespace context_gamma_planner
 {
 namespace
@@ -85,10 +88,10 @@ auto applyConstraintOnLine(
 
   if (prioritize_direction_alignment) {
     if (math::geometry::innerProduct(preferred_velocity, constraint_direction) > 0.0) {
-      return math::geometry::castToVec(constraint_point) +
+      return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * parameter_upper_bound;
     } else {
-      return math::geometry::castToVec(constraint_point) +
+      return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * parameter_lower_bound;
     }
   } else {
@@ -96,13 +99,13 @@ auto applyConstraintOnLine(
       math::geometry::innerProduct(constraint_direction, (preferred_velocity - constraint_point));
 
     if (preferred_parameter < parameter_lower_bound) {
-      return math::geometry::castToVec(constraint_point) +
+      return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * parameter_lower_bound;
     } else if (preferred_parameter > parameter_upper_bound) {
-      return math::geometry::castToVec(constraint_point) +
+      return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * parameter_upper_bound;
     } else {
-      return math::geometry::castToVec(constraint_point) +
+      return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * preferred_parameter;
     }
   }

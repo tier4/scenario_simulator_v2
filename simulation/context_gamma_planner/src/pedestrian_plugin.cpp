@@ -14,6 +14,9 @@
 
 #include "context_gamma_planner/pedestrian_plugin.hpp"
 
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
+
 namespace context_gamma_planner
 {
 
@@ -136,7 +139,7 @@ void PedestrianPlugin::update(double current_time, double step_time)
   const auto planning_speed = getPlanningSpeed() ? getPlanningSpeed().value() : 0.0;
 
   const auto optimized_velocity = optimizeVelocityWithConstraints(
-    orca_lines, planning_speed, math::geometry::castToVec(getNextGoal() - ego_pose.position),
+    orca_lines, planning_speed, boost::qvm::convert_to<geometry_msgs::msg::Vector3>(getNextGoal() - ego_pose.position),
     false);
   if (optimized_velocity) {
     updateEgoPose(optimized_velocity.value(), step_time);

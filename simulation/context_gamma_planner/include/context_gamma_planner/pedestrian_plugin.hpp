@@ -22,7 +22,6 @@
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry/vector3/norm.hpp>
 #include <geometry/vector3/operator.hpp>
-#include <geometry/vector3/ros_msg_converter.hpp>
 #include <pugixml.hpp>
 #include <traffic_simulator/behavior/behavior_plugin_base.hpp>
 
