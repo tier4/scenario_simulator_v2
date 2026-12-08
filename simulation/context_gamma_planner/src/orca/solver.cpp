@@ -39,10 +39,10 @@ auto applyConstraintOnLine(
   const auto & constraint_direction = constraint_lines[line_no].direction;
 
   const auto point_direction_projection =
-    math::geometry::innerProduct(constraint_point, constraint_direction);
+    boost::qvm::dot(constraint_point, constraint_direction);
   const auto discriminant = point_direction_projection * point_direction_projection +
                             maximum_speed * maximum_speed -
-                            math::geometry::innerProduct(constraint_point, constraint_point);
+                            boost::qvm::dot(constraint_point, constraint_point);
 
   if (discriminant < 0.0) {
     return std::nullopt;
@@ -82,7 +82,7 @@ auto applyConstraintOnLine(
   }
 
   if (prioritize_direction_alignment) {
-    if (math::geometry::innerProduct(preferred_velocity, constraint_direction) > 0.0) {
+    if (boost::qvm::dot(preferred_velocity, constraint_direction) > 0.0) {
       return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * parameter_upper_bound;
     } else {
@@ -91,7 +91,7 @@ auto applyConstraintOnLine(
     }
   } else {
     const auto preferred_parameter =
-      math::geometry::innerProduct(constraint_direction, (preferred_velocity - constraint_point));
+      boost::qvm::dot(constraint_direction, (preferred_velocity - constraint_point));
 
     if (preferred_parameter < parameter_lower_bound) {
       return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
@@ -114,7 +114,7 @@ static std::size_t solveLinearProgramForConstraints(
 {
   if (direction_opt) {
     result = opt_velocity * radius;
-  } else if (math::geometry::innerProduct(opt_velocity, opt_velocity) > radius * radius) {
+  } else if (boost::qvm::dot(opt_velocity, opt_velocity) > radius * radius) {
     result = math::geometry::normalize(opt_velocity) * radius;
   } else {
     result = opt_velocity;
@@ -153,7 +153,7 @@ static void resolveConstraintViolationViaIntersectionSearch(
         const double determinant = boost::qvm::cross(lines[i].direction, lines[j].direction).z;
 
         if (std::fabs(determinant) <= ORCA_EPSILON) {
-          if (math::geometry::innerProduct(lines[i].direction, lines[j].direction) > 0.0) {
+          if (boost::qvm::dot(lines[i].direction, lines[j].direction) > 0.0) {
             // Line i and line j point in the same direction.
             continue;
           } else {

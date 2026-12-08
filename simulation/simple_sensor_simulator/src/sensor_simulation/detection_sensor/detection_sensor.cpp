@@ -16,18 +16,19 @@
 #include <autoware_perception_msgs/msg/detected_objects.hpp>
 #include <autoware_perception_msgs/msg/tracked_objects.hpp>
 #include <boost/lexical_cast.hpp>
+#include <boost/qvm/vec_operations.hpp>
 #include <boost/uuid/string_generator.hpp>
 #include <boost/uuid/uuid.hpp>
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
 #include <cmath>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/quaternion/get_angle_difference.hpp>
 #include <geometry/quaternion/get_normal_vector.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/transform.hpp>
 #include <geometry/vector3/hypot.hpp>
-#include <geometry/vector3/inner_product.hpp>
 #include <geometry/vector3/norm.hpp>
 #include <iomanip>
 #include <memory>
@@ -129,8 +130,8 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
        equation of the plane at the position of the entity is not negative.
     */
     const auto normal = math::geometry::getNormalVector(ego_plane_pose_opt_->orientation);
-    return math::geometry::innerProduct(normal, entity_pose_ros.position) -
-             math::geometry::innerProduct(normal, ego_plane_pose_opt_->position) >=
+    return boost::qvm::dot(normal, entity_pose_ros.position) -
+             boost::qvm::dot(normal, ego_plane_pose_opt_->position) >=
            0.0;
   }
 }

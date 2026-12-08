@@ -16,7 +16,6 @@
 
 #include <cmath>
 #include <geometry/vector3/hypot.hpp>
-#include <geometry/vector3/inner_product.hpp>
 #include <geometry/vector3/norm.hpp>
 #include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
@@ -209,24 +208,6 @@ TEST(Vector3, normalize)
   geometry_msgs::msg::Vector3 ans = makeVector(0.31622776601683794, 0.0, 0.94868329805051377);
   EXPECT_VECTOR3_EQ(vec, ans);
   EXPECT_DOUBLE_EQ(math::geometry::norm(vec), 1.0);
-}
-
-TEST(Vector3, innerProduct_getInnerProduct)
-{
-  geometry_msgs::msg::Vector3 vec0 = makeVector(1.0, 0.0, 3.0), vec1 = makeVector(-1.0, 0.0, -3.0);
-  EXPECT_DOUBLE_EQ(math::geometry::innerProduct(vec0, vec1), -10.0);
-}
-
-TEST(Vector3, innerProduct_identical)
-{
-  geometry_msgs::msg::Vector3 vec0 = makeVector(1.0, 0.0, 3.0);
-  EXPECT_DOUBLE_EQ(math::geometry::innerProduct(vec0, vec0), 10.0);
-}
-
-TEST(Vector3, innerProduct_zero)
-{
-  geometry_msgs::msg::Vector3 vec0, vec1 = makeVector(1.0, 0.0, 3.0);
-  EXPECT_DOUBLE_EQ(math::geometry::innerProduct(vec0, vec1), 0.0);
 }
 
 int main(int argc, char ** argv)

@@ -11,12 +11,13 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/operator.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry/vector3/hypot.hpp>
-#include <geometry/vector3/inner_product.hpp>
 #include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
 #include <traffic_simulator/helper/helper.hpp>
@@ -104,7 +105,7 @@ auto toLaneletPose(
     } else {
       double lanelet_pose_offset = std::sqrt(
         lanelet_spline->getSquaredDistanceIn2D(map_pose.position, lanelet_pose_s.value()));
-      if (const double inner_product = math::geometry::innerProduct(
+      if (const double inner_product = boost::qvm::dot(
             lanelet_spline->getNormalVector(lanelet_pose_s.value()),
             lanelet_spline->getSquaredDistanceVector(map_pose.position, lanelet_pose_s.value()));
           inner_product < 0) {
