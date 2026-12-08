@@ -19,7 +19,6 @@
 #include <boost/qvm/vec_operations.hpp>
 #include <geometry/boost/fusion.hpp>
 #include <geometry/boost/qvm.hpp>
-#include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <iostream>
 #include <scenario_simulator_exception/exception.hpp>
@@ -111,7 +110,6 @@ auto makeUpdatedStatus(
 
   using geometry_msgs::msg::Vector3;
   using math::geometry::convertQuaternionToEulerAngle;
-  using math::geometry::getRotation;
 
   constexpr bool include_adjacent_lanelet{false};
   constexpr bool include_opposite_direction{false};
@@ -545,7 +543,7 @@ auto makeUpdatedStatus(
 
     updated_status.action_status.twist.angular =
       convertQuaternionToEulerAngle(
-        getRotation(entity_status.pose.orientation, updated_status.pose.orientation)) /
+        boost::qvm::conjugate(entity_status.pose.orientation) * updated_status.pose.orientation) /
       step_time;
 
     updated_status.action_status.accel.linear =

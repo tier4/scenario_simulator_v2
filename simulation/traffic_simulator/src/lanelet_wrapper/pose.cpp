@@ -11,11 +11,10 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+#include <boost/qvm/quat_operations.hpp>
 #include <boost/qvm/vec_operations.hpp>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
-#include <geometry/quaternion/get_rotation.hpp>
-#include <geometry/quaternion/operator.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
@@ -31,7 +30,6 @@ auto toMapPose(const LaneletPose & lanelet_pose, const bool fill_pitch) -> PoseS
 {
   using boost::qvm::operator*;
   using boost::qvm::operator+=;
-  using math::geometry::operator*;
   if (
     const auto canonicalized_lanelet_pose =
       std::get<std::optional<LaneletPose>>(pose::canonicalizeLaneletPose(lanelet_pose))) {
@@ -81,6 +79,8 @@ auto toLaneletPose(
   const Pose & map_pose, const lanelet::Id lanelet_id, const double matching_distance)
   -> std::optional<LaneletPose>
 {
+  using boost::qvm::operator*;
+
   /// @note yaw_threshold_deg is used to determine whether the entity is going straight,
   /// it defines the maximum allowed rotation with respect to the lanelet centerline.
   constexpr double yaw_threshold_deg = 45.0;
@@ -96,7 +96,7 @@ auto toLaneletPose(
     constexpr double yaw_range_min_rad = M_PI * yaw_threshold_deg / 180.0;
     constexpr double yaw_range_max_rad = M_PI - yaw_range_min_rad;
     if (const auto lanelet_pose_rpy = math::geometry::convertQuaternionToEulerAngle(
-          math::geometry::getRotation(pose_on_centerline.orientation, map_pose.orientation));
+          boost::qvm::conjugate(pose_on_centerline.orientation) * map_pose.orientation);
         std::fabs(lanelet_pose_rpy.z) > yaw_range_min_rad and
         std::fabs(lanelet_pose_rpy.z) < yaw_range_max_rad) {
       return std::nullopt;

@@ -21,8 +21,8 @@
 #include <geometry/bounding_box.hpp>
 #include <geometry/distance.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
-#include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
+#include <geometry/quaternion/operator.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <limits>
 #include <memory>

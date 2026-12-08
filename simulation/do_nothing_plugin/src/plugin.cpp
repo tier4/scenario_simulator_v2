@@ -12,11 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/quat_operations.hpp>
 #include <boost/qvm/vec_operations.hpp>
 #include <cmath>
 #include <do_nothing_plugin/plugin.hpp>
 #include <geometry/boost/qvm.hpp>
-#include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry_msgs/msg/accel.hpp>
 #include <geometry_msgs/msg/twist.hpp>
@@ -123,7 +123,7 @@ auto interpolateEntityStatusFromPolylineTrajectory(
 
     const double angular_velocity =
       math::geometry::convertQuaternionToEulerAngle(
-        math::geometry::getRotation(v0.position.orientation, v1.position.orientation))
+        boost::qvm::conjugate(v0.position.orientation) * v1.position.orientation)
         .z /
       (v1.time - v0.time);
     const auto angular_acceleration =
