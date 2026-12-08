@@ -13,13 +13,14 @@
 // limitations under the License.
 
 #include <boost/qvm/vec_operations.hpp>
+#include <cmath>
 #include <do_nothing_plugin/plugin.hpp>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/quaternion/slerp.hpp>
 #include <geometry_msgs/msg/accel.hpp>
 #include <geometry_msgs/msg/twist.hpp>
+#include <limits>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
 
 namespace entity_behavior
@@ -89,13 +90,30 @@ auto interpolateEntityStatusFromPolylineTrajectory(
       static_cast<traffic_simulator_msgs::msg::EntityStatus>(*entity_status);
     interpolated_entity_status.lanelet_pose_valid = false;
     interpolated_entity_status.lanelet_pose = traffic_simulator_msgs::msg::LaneletPose();
+    const auto slerp = [](const auto & quat1, const auto & quat2, const double t) {
+      const double qr = quat1.w * quat2.w + quat1.x * quat2.x + quat1.y * quat2.y + quat1.z * quat2.z;
+      const double ss = 1.0 - qr * qr;
+      if (std::fabs(ss) <= std::numeric_limits<double>::epsilon()) {
+        return quat1;
+      } else {
+        const double sp = std::sqrt(ss);
+        const double ph = std::acos(qr);
+        const double pt = ph * t;
+        const double t1 = std::sin(pt) / sp;
+        const double t0 = std::sin(ph - pt) / sp;
+        return geometry_msgs::build<geometry_msgs::msg::Quaternion>()
+          .x(quat1.x * t0 + quat2.x * t1)
+          .y(quat1.y * t0 + quat2.y * t1)
+          .z(quat1.z * t0 + quat2.z * t1)
+          .w(quat1.w * t0 + quat2.w * t1);
+      }
+    };
     interpolated_entity_status.pose =
       geometry_msgs::build<geometry_msgs::msg::Pose>()
         .position(
           v0.position.position * (1 - interpolation_ratio) +
           v1.position.position * interpolation_ratio)
-        .orientation(math::geometry::slerp(
-          v0.position.orientation, v1.position.orientation, interpolation_ratio));
+        .orientation(slerp(v0.position.orientation, v1.position.orientation, interpolation_ratio));
     const double linear_velocity =
       boost::qvm::mag(v0.position.position - v1.position.position) / (v1.time - v0.time);
     const auto linear_acceleration =
