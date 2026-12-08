@@ -26,6 +26,8 @@
 
 namespace vehicle_simulation
 {
+auto toString(const VehicleModelType) -> std::string;
+
 EgoEntitySimulation::EgoEntitySimulation(
   const traffic_simulator_msgs::msg::EntityStatus & initial_status,
   const traffic_simulator_msgs::msg::VehicleParameters & parameters, double step_time,
