@@ -12,11 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/quat_operations.hpp>
 #include <concealer/autoware_universe.hpp>
 #include <filesystem>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
-#include <geometry/quaternion/operator.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <simple_sensor_simulator/vehicle_simulation/ego_entity_simulation.hpp>
 #include <traffic_simulator/helper/helper.hpp>
@@ -411,7 +412,7 @@ auto EgoEntitySimulation::getCurrentTwist() const -> geometry_msgs::msg::Twist
 
 auto EgoEntitySimulation::getCurrentPose(const double pitch_angle) const -> geometry_msgs::msg::Pose
 {
-  using math::geometry::operator*;
+  using boost::qvm::operator*;
   const auto relative_position =
     Eigen::Vector3d(initial_rotation_matrix_ * world_relative_position_);
   const auto relative_orientation = math::geometry::convertEulerAngleToQuaternion(

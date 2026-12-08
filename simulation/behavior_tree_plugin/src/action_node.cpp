@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <boost/container/small_vector.hpp>
+#include <boost/qvm/quat_operations.hpp>
 #include <boost/qvm/vec_operations.hpp>
 #include <behavior_tree_plugin/action_node.hpp>
 #include <cmath>
@@ -22,7 +23,6 @@
 #include <geometry/distance.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
-#include <geometry/quaternion/operator.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <limits>
 #include <memory>
@@ -480,7 +480,6 @@ auto ActionNode::calculateUpdatedEntityStatusInWorldFrame(
   using boost::qvm::operator*;
   using boost::qvm::operator+;
   using boost::qvm::operator+=;
-  using math::geometry::operator*;
 
   constexpr bool desired_velocity_is_global{false};
 

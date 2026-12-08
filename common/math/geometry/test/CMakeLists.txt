@@ -1,6 +1,5 @@
 add_subdirectory(src/intersection)
 add_subdirectory(src/polygon)
-add_subdirectory(src/quaternion)
 add_subdirectory(src/solver)
 add_subdirectory(src/spline)
 
