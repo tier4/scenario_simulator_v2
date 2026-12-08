@@ -16,7 +16,6 @@
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry/vector3/norm.hpp>
-#include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <traffic_simulator/helper/helper.hpp>

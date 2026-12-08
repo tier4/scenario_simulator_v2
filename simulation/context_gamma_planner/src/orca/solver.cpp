@@ -115,7 +115,7 @@ static std::size_t solveLinearProgramForConstraints(
   if (direction_opt) {
     result = opt_velocity * radius;
   } else if (boost::qvm::dot(opt_velocity, opt_velocity) > radius * radius) {
-    result = math::geometry::normalize(opt_velocity) * radius;
+    result = boost::qvm::normalized(opt_velocity) * radius;
   } else {
     result = opt_velocity;
   }
@@ -167,7 +167,7 @@ static void resolveConstraintViolationViaIntersectionSearch(
                                           determinant);
         }
 
-        l.direction = math::geometry::normalize(lines[j].direction - lines[i].direction);
+        l.direction = boost::qvm::normalized(lines[j].direction - lines[i].direction);
         proj_lines.push_back(l);
       }
 

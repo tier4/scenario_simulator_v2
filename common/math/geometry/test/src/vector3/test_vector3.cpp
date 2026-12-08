@@ -16,7 +16,6 @@
 
 #include <cmath>
 #include <geometry/vector3/norm.hpp>
-#include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
 
 #include "../expect_eq_macros.hpp"
@@ -47,30 +46,6 @@ TEST(Vector3, norm_customVector)
   CustomVector3<size_t> vec0(1u, 2u, 3u);
 
   EXPECT_DOUBLE_EQ(math::geometry::norm(vec0), std::sqrt(14.0));
-}
-
-TEST(Vector3, normalize_msgVector)
-{
-  geometry_msgs::msg::Vector3 vec0 = makeVector(1.0, 2.0, 3.0);
-
-  const double norm = std::sqrt(14.0);
-  EXPECT_VECTOR3_EQ(
-    math::geometry::normalize(vec0), makeVector(1.0 / norm, 2.0 / norm, 3.0 / norm));
-
-  geometry_msgs::msg::Vector3 vec1;
-  EXPECT_DOUBLE_EQ(math::geometry::norm(vec1), 0.0);
-
-  geometry_msgs::msg::Vector3 vec2 = makeVector(1.0, 0.0, 3.0);
-  EXPECT_DOUBLE_EQ(math::geometry::norm(vec2), std::sqrt(10.0));
-}
-
-TEST(Vector3, normalize_customVector)
-{
-  CustomVector3<float> vec0(1.0, 2.0, 3.0);
-
-  const double norm = std::sqrt(14.0);
-  EXPECT_VECTOR3_NEAR(
-    math::geometry::normalize(vec0), makeVector(1.0 / norm, 2.0 / norm, 3.0 / norm), EPS);
 }
 
 TEST(Vector3, addition_msgVector)
@@ -169,25 +144,6 @@ TEST(Vector3, additionAssignment_customVector)
   vec0 += vec1;
 
   EXPECT_VECTOR3_EQ(vec0, makeVector(0.0, 0.0, 2.0));
-}
-
-/**
- * @note Test function correctness when one of the vectors has length of 0.
- */
-TEST(Vector3, normalize_zeroLength)
-{
-  geometry_msgs::msg::Vector3 vec;
-  EXPECT_THROW(math::geometry::normalize(vec), common::SimulationError);
-}
-
-TEST(Vector3, normalize)
-{
-  geometry_msgs::msg::Vector3 vec = makeVector(1.0, 0.0, 3.0);
-  vec = math::geometry::normalize(vec);
-
-  geometry_msgs::msg::Vector3 ans = makeVector(0.31622776601683794, 0.0, 0.94868329805051377);
-  EXPECT_VECTOR3_EQ(vec, ans);
-  EXPECT_DOUBLE_EQ(math::geometry::norm(vec), 1.0);
 }
 
 int main(int argc, char ** argv)

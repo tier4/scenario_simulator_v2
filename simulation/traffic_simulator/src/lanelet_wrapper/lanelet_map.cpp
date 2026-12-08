@@ -16,7 +16,6 @@
 
 #include <boost/qvm/vec_operations.hpp>
 #include <geometry/boost/qvm.hpp>
-#include <geometry/vector3/normalize.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
 #include <traffic_simulator/lanelet_wrapper/pose.hpp>
 

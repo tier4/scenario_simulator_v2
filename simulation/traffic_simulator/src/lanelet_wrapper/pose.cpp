@@ -17,7 +17,6 @@
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/operator.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
@@ -43,7 +42,7 @@ auto toMapPose(const LaneletPose & lanelet_pose, const bool fill_pitch) -> PoseS
     /// @note map position
     pose_stamped.pose = lanelet_spline->getPose(canonicalized_lanelet_pose->s);
     pose_stamped.pose.position +=
-      math::geometry::normalize(lanelet_spline->getNormalVector(canonicalized_lanelet_pose->s)) *
+      boost::qvm::normalized(lanelet_spline->getNormalVector(canonicalized_lanelet_pose->s)) *
       canonicalized_lanelet_pose->offset;
     /// @note map orientation
     const auto tangent_vector = lanelet_spline->getTangentVector(canonicalized_lanelet_pose->s);
