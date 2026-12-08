@@ -66,48 +66,6 @@ TEST(Transform, transformPointsEmptyVector)
   EXPECT_EQ(ans.size(), size_t(0));
 }
 
-TEST(Transform, transformPointsRealSensorPose)
-{
-  geometry_msgs::msg::Pose pose = getFilledPose();
-  geometry_msgs::msg::Pose sensor_pose = getFilledPose();
-  sensor_pose.orientation = geometry_msgs::msg::Quaternion();
-  std::vector<geometry_msgs::msg::Point> points{makePoint(1.0, 2.0, 3.0), makePoint(1.0, 4.0, 3.0)};
-
-  std::vector<geometry_msgs::msg::Point> ans =
-    math::geometry::transformPoints(pose, sensor_pose, points);
-  geometry_msgs::msg::Point ans0 = makePoint(1.0, -3.0, 2.0);
-  geometry_msgs::msg::Point ans1 = makePoint(1.0, -3.0, 4.0);
-  EXPECT_EQ(ans.size(), size_t(2));
-  EXPECT_POINT_NEAR(ans[0], ans0, EPS);
-  EXPECT_POINT_NEAR(ans[1], ans1, EPS);
-}
-
-TEST(Transform, transformPointsNoSensorPose)
-{
-  geometry_msgs::msg::Pose pose = getFilledPose();
-  geometry_msgs::msg::Pose sensor_pose;
-  std::vector<geometry_msgs::msg::Point> points{makePoint(1.0, 2.0, 3.0), makePoint(1.0, 4.0, 3.0)};
-
-  std::vector<geometry_msgs::msg::Point> ans =
-    math::geometry::transformPoints(pose, sensor_pose, points);
-  geometry_msgs::msg::Point ans0 = makePoint(2.0, -1.0, 5.0);
-  geometry_msgs::msg::Point ans1 = makePoint(2.0, -1.0, 7.0);
-  EXPECT_EQ(ans.size(), size_t(2));
-  EXPECT_POINT_NEAR(ans[0], ans0, EPS);
-  EXPECT_POINT_NEAR(ans[1], ans1, EPS);
-}
-
-TEST(Transform, transformPointsEmptyVectorWithSensorPose)
-{
-  geometry_msgs::msg::Pose pose = getFilledPose();
-  geometry_msgs::msg::Pose sensor_pose = getFilledPose();
-  std::vector<geometry_msgs::msg::Point> points;
-
-  std::vector<geometry_msgs::msg::Point> ans;
-  EXPECT_NO_THROW(ans = math::geometry::transformPoints(pose, sensor_pose, points));
-  EXPECT_EQ(ans.size(), size_t(0));
-}
-
 int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);

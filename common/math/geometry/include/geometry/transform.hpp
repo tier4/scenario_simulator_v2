@@ -29,15 +29,6 @@ namespace geometry
  */
 std::vector<geometry_msgs::msg::Point> transformPoints(
   const geometry_msgs::msg::Pose & pose, const std::vector<geometry_msgs::msg::Point> & points);
-/**
- * @brief Get transformed points in sensor frame.
- * @param pose pose in world frame
- * @param points points in local frame
- * @return std::vector<geometry_msgs::msg::Point> transformed points
- */
-std::vector<geometry_msgs::msg::Point> transformPoints(
-  const geometry_msgs::msg::Pose & pose, const geometry_msgs::msg::Pose & sensor_pose,
-  const std::vector<geometry_msgs::msg::Point> & points);
 }  // namespace geometry
 }  // namespace math
 

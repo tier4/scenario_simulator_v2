@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/transform.hpp>
 
@@ -46,26 +45,6 @@ std::vector<geometry_msgs::msg::Point> transformPoints(
     points.begin(), points.end(), std::back_inserter(ret),
     [&rotation, &pose](const geometry_msgs::msg::Point & point) {
       return transformPointWithMatrix(rotation, pose.position, point);
-    });
-  return ret;
-}
-
-std::vector<geometry_msgs::msg::Point> transformPoints(
-  const geometry_msgs::msg::Pose & pose, const geometry_msgs::msg::Pose & sensor_pose,
-  const std::vector<geometry_msgs::msg::Point> & points)
-{
-  std::vector<geometry_msgs::msg::Point> ret;
-  ret.reserve(points.size());
-  const auto rotation = math::geometry::getRotationMatrix(
-    math::geometry::getRotation(sensor_pose.orientation, pose.orientation));
-  auto translation = pose.position;
-  translation.x -= sensor_pose.position.x;
-  translation.y -= sensor_pose.position.y;
-  translation.z -= sensor_pose.position.z;
-  std::transform(
-    points.begin(), points.end(), std::back_inserter(ret),
-    [&rotation, &translation](const geometry_msgs::msg::Point & point) {
-      return transformPointWithMatrix(rotation, translation, point);
     });
   return ret;
 }
