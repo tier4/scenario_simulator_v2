@@ -31,23 +31,6 @@ geometry_msgs::msg::Pose getFilledPose()
   return pose;
 }
 
-TEST(Transform, getRelativePoseDifferent)
-{
-  geometry_msgs::msg::Pose pose0 = getFilledPose();
-  geometry_msgs::msg::Pose pose1 = makePose(3.0, 0.0);
-
-  geometry_msgs::msg::Pose ans = makePose(
-    2.0, -3.0, 2.0,
-    math::geometry::convertEulerAngleToQuaternion(makeVector(-90.0 * M_PI / 180.0, 0.0)));
-  EXPECT_POSE_NEAR(math::geometry::getRelativePose(pose0, pose1), ans, EPS);
-}
-
-TEST(Transform, getRelativePoseIdentical)
-{
-  geometry_msgs::msg::Pose pose = getFilledPose();
-  EXPECT_POSE_EQ(math::geometry::getRelativePose(pose, pose), geometry_msgs::msg::Pose());
-}
-
 TEST(Transform, transformPointRealPose)
 {
   geometry_msgs::msg::Pose pose = getFilledPose();

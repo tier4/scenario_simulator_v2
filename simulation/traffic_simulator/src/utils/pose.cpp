@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
 #include <boost/qvm/vec_operations.hpp>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
@@ -240,8 +242,14 @@ auto isAltitudeMatching(
 auto relativePose(const geometry_msgs::msg::Pose & from, const geometry_msgs::msg::Pose & to)
   -> std::optional<geometry_msgs::msg::Pose>
 {
+  using boost::qvm::operator*;
+  using boost::qvm::operator-;
+
   try {
-    return math::geometry::getRelativePose(from, to);
+    const auto rotation = boost::qvm::conjugate(boost::qvm::normalized(from.orientation));
+    return geometry_msgs::build<geometry_msgs::msg::Pose>()
+      .position(rotation * (to.position - from.position))
+      .orientation(rotation * boost::qvm::normalized(to.orientation));
   } catch (...) {
     return std::nullopt;
   }

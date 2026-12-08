@@ -16,11 +16,11 @@
 #include <behavior_tree_plugin/vehicle/behavior_tree.hpp>
 #include <behavior_tree_plugin/vehicle/lane_change_action.hpp>
 #include <geometry/spline/catmull_rom_spline.hpp>
-#include <geometry/transform.hpp>
 #include <memory>
 #include <optional>
 #include <scenario_simulator_exception/exception.hpp>
 #include <string>
+#include <traffic_simulator/utils/pose.hpp>
 #include <traffic_simulator/utils/route.hpp>
 #include <vector>
 
@@ -98,10 +98,10 @@ BT::NodeStatus LaneChangeAction::doAction()
       curve_ = traj_with_goal->first;
       target_canonicalized_lanelet_pose_ = traj_with_goal->second;
       const double offset =
-        std::fabs(math::geometry::getRelativePose(
+        std::fabs(traffic_simulator::pose::relativePose(
                     traffic_simulator::pose::toMapPose(along_pose),
                     traffic_simulator::pose::toMapPose(traj_with_goal->second.getLaneletPose()))
-                    .position.y);
+                    .value().position.y);
       switch (lane_change_parameters_->constraint.type) {
         case traffic_simulator::lane_change::Constraint::Type::NONE:
           lane_change_velocity_ = canonicalized_entity_status_->getTwist().linear.x;

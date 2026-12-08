@@ -96,6 +96,12 @@ struct quat_traits<geometry_msgs::msg::Quaternion>
 };
 
 template <>
+struct deduce_vec2<geometry_msgs::msg::Quaternion, geometry_msgs::msg::Point, 3>
+{
+  using type = geometry_msgs::msg::Point;
+};
+
+template <>
 struct deduce_vec2<geometry_msgs::msg::Quaternion, geometry_msgs::msg::Vector3, 3>
 {
   using type = geometry_msgs::msg::Vector3;

@@ -15,7 +15,6 @@
 #include <boost/qvm/vec_operations.hpp>
 #include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/transform.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/lane_change.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
@@ -241,7 +240,7 @@ auto laneChangeTrajectory(
       helper::constructLaneletPose(lane_change_parameter.target.lanelet_id, to_lanelet_pose_s, 0.0);
     // skip those poses that are too close
     if (const auto to_pose = pose::toMapPose(to_lanelet_pose).pose;
-        math::geometry::getRelativePose(from_pose, to_pose).position.x <=
+        traffic_simulator::pose::relativePose(from_pose, to_pose).value().position.x <=
         forward_distance_threshold) {
       continue;
     } else {

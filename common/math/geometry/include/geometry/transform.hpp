@@ -22,14 +22,6 @@ namespace math
 namespace geometry
 {
 /**
- * @brief Get the relative pose between two poses.
- * @param from origin pose
- * @param to target pose
- * @return const geometry_msgs::msg::Pose relative pose from origin to target
- */
-const geometry_msgs::msg::Pose getRelativePose(
-  const geometry_msgs::msg::Pose & from, const geometry_msgs::msg::Pose & to);
-/**
  * @brief Get transformed pose in world frame.
  * @param pose pose world frame
  * @param point point in local frame

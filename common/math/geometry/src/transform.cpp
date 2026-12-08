@@ -12,56 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <tf2/LinearMath/Quaternion.h>
-
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/transform.hpp>
-#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 namespace math
 {
 namespace geometry
 {
-const geometry_msgs::msg::Pose getRelativePose(
-  const geometry_msgs::msg::Pose & from, const geometry_msgs::msg::Pose & to)
-{
-  geometry_msgs::msg::Transform from_translation;
-  {
-    from_translation.translation.x = from.position.x;
-    from_translation.translation.y = from.position.y;
-    from_translation.translation.z = from.position.z;
-    from_translation.rotation = from.orientation;
-  }
-
-  tf2::Transform from_tf;
-  {
-    tf2::fromMsg(from_translation, from_tf);
-  }
-
-  geometry_msgs::msg::Transform to_translation;
-  {
-    to_translation.translation.x = to.position.x;
-    to_translation.translation.y = to.position.y;
-    to_translation.translation.z = to.position.z;
-    to_translation.rotation = to.orientation;
-  }
-
-  tf2::Transform to_tf;
-  {
-    tf2::fromMsg(to_translation, to_tf);
-  }
-
-  tf2::Transform tf_delta = from_tf.inverse() * to_tf;
-
-  geometry_msgs::msg::Pose ret;
-  {
-    tf2::toMsg(tf_delta, ret);
-  }
-
-  return ret;
-}
-
 const geometry_msgs::msg::Point transformPoint(
   const geometry_msgs::msg::Pose & pose, const geometry_msgs::msg::Point & point)
 {
