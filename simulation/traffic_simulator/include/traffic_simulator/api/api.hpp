@@ -21,8 +21,10 @@
 #include <simulation_interface/zmq_multi_client.hpp>
 #include <std_msgs/msg/float64.hpp>
 #include <traffic_simulator/api/entity_behavior.hpp>
+#include <traffic_simulator/entity/autoware_ego_entity.hpp>
 #include <traffic_simulator/entity/entity_base.hpp>
 #include <traffic_simulator/entity/entity_manager.hpp>
+#include <traffic_simulator/entity/headless_ego_entity.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/replay/ego_bag_replayer.hpp>
 #include <traffic_simulator/simulation_clock/simulation_clock.hpp>
@@ -106,6 +108,9 @@ public:
   // update
   auto updateFrame() -> bool;
 
+  // True when the simulation runs in-process with no ZeroMQ backend (the headless ego).
+  auto isStandaloneMode() const -> bool { return configuration_.standalone_mode; }
+
   // entities, ego - spawn
   template <
     typename PoseType, typename ParamsType,
@@ -124,8 +129,14 @@ public:
     auto register_to_entity_manager = [&]() -> entity::EntityBase & {
       if constexpr (std::is_same_v<ParamsType, VehicleParameters>) {
         if (behavior == VehicleBehavior::autoware()) {
-          return entity_manager_ptr_->spawnEntity<entity::EgoEntity>(
-            name, pose, parameters, getCurrentTime(), configuration_, node_parameters_);
+          // The headless ego runs in-process, so it is the ego of a standalone (no ZeroMQ) simulation.
+          if (configuration_.standalone_mode) {
+            return entity_manager_ptr_->spawnEntity<entity::HeadlessEgoEntity>(
+              name, pose, parameters, getCurrentTime(), configuration_, node_parameters_);
+          } else {
+            return entity_manager_ptr_->spawnEntity<entity::AutowareEgoEntity>(
+              name, pose, parameters, getCurrentTime(), configuration_, node_parameters_);
+          }
         } else {
           return entity_manager_ptr_->spawnEntity<entity::VehicleEntity>(
             name, pose, parameters, getCurrentTime(),

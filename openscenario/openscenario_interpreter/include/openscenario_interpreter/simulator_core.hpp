@@ -213,7 +213,6 @@ public:
 
     static auto getTurnIndicatorsCommandName(const std::string & ego_ref) -> std::string;
 
-#ifdef SSV2_HEADLESS_EGO
     static auto getEntityNamesHeadless() -> std::vector<std::string>;
 
     static auto getEntityRef(const std::string & name) -> traffic_simulator::entity::EntityBase &;
@@ -225,7 +224,6 @@ public:
 
     static auto generateConventionalTrafficLightsUpdateRequest()
       -> simulation_api_schema::UpdateTrafficLightsRequest;
-#endif
   };
 };
 }  // namespace openscenario_interpreter

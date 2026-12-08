@@ -311,9 +311,8 @@ auto SimulatorCore::ActionApplication::applyAssignControllerAction(
     return message;
   }());
 
-#ifndef SSV2_HEADLESS_EGO
   // Sensor attachment and cooperation use the external simulator, absent in headless mode.
-  if (controller.isAutoware()) {
+  if (controller.isAutoware() and not core->isStandaloneMode()) {
     core->attachImuSensor(entity_ref, [&]() {
       simulation_api_schema::ImuSensorConfiguration configuration;
       configuration.set_entity(entity_ref);
@@ -430,7 +429,6 @@ auto SimulatorCore::ActionApplication::applyAssignControllerAction(
       }
     }
   }
-#endif  // SSV2_HEADLESS_EGO
 }
 
 auto SimulatorCore::ConditionEvaluation::evaluateAcceleration(const std::string & name) -> double
@@ -620,7 +618,6 @@ auto SimulatorCore::NonStandardOperation::getTurnIndicatorsCommandName(const std
   return core->getEgoEntity(ego_ref).getTurnIndicatorsCommandName();
 }
 
-#ifdef SSV2_HEADLESS_EGO
 auto SimulatorCore::NonStandardOperation::getEntityNamesHeadless() -> std::vector<std::string>
 {
   return core->getEntityNames();
@@ -649,6 +646,5 @@ auto SimulatorCore::NonStandardOperation::generateConventionalTrafficLightsUpdat
 {
   return core->getConventionalTrafficLights()->generateUpdateTrafficLightsRequest();
 }
-#endif  // SSV2_HEADLESS_EGO
 
 }  // namespace openscenario_interpreter

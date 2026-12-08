@@ -12,18 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Headless implementation of traffic_simulator::entity::EgoEntity, selected in CMake when
-// SSV2_HEADLESS_EGO is defined (the non-headless implementation lives in ego_entity.cpp).
+// HeadlessEgoEntity: the ego driven in-process, chosen when the ego is spawned in a standalone
+// (Configuration::standalone_mode) simulation. The Autoware-driven implementation is
+// AutowareEgoEntity (autoware_ego_entity.cpp).
 //
-// This variant removes all concealer / FieldOperatorApplication coupling: there is no Autoware
-// launch, no ZeroMQ, no ROS control loop. The ego is driven in-process by a Diffusion-Planner
-// trajectory injected through setDiffusionTrajectory() and integrated by a
-// SimModelPerfectTrajectoryTracker (wired into onUpdate at R1c). All Autoware-facing methods are
-// stubbed. The class keeps the exact type name and public signatures of the full EgoEntity so
-// that every dynamic_cast<EgoEntity*> / is<EgoEntity> reference elsewhere compiles unchanged.
-//
-// R1b scope: make the traffic_simulator library compile under -Werror with SSV2_HEADLESS_EGO ON.
-// onUpdate and routing are intentionally minimal here; functional in-process driving is R1c.
+// There is no concealer / FieldOperatorApplication coupling here: no Autoware launch, no ZeroMQ,
+// no ROS control loop. The ego is driven by a Diffusion-Planner trajectory injected through
+// setDiffusionTrajectory() and integrated by a SimModelPerfectTrajectoryTracker, or by control
+// commands integrated by the delay model. The Autoware-facing methods are stubbed.
 
 #include <algorithm>
 #include <autoware_vehicle_msgs/msg/gear_command.hpp>
@@ -40,7 +36,7 @@
 #include <optional>
 #include <scenario_simulator_exception/exception.hpp>
 #include <string>
-#include <traffic_simulator/entity/ego_entity.hpp>
+#include <traffic_simulator/entity/headless_ego_entity.hpp>
 #include <traffic_simulator/utils/pose.hpp>
 #include <traffic_simulator/utils/route.hpp>
 #include <traffic_simulator_msgs/msg/waypoints_array.hpp>
@@ -63,12 +59,12 @@ namespace traffic_simulator
 {
 namespace entity
 {
-EgoEntity::EgoEntity(
+HeadlessEgoEntity::HeadlessEgoEntity(
   const std::string & name, const CanonicalizedEntityStatus & entity_status,
   const traffic_simulator_msgs::msg::VehicleParameters & parameters,
   const Configuration & configuration,
   const rclcpp::node_interfaces::NodeParametersInterface::SharedPtr & node_parameters)
-: VehicleEntity(name, entity_status, parameters),
+: EgoEntity(name, entity_status, parameters),
   rclcpp::Node(makeNodeName(name), rclcpp::NodeOptions())
 {
   // Autoware launch / concealer configuration is intentionally absent in the headless build.
@@ -113,23 +109,23 @@ EgoEntity::EgoEntity(
   initialized_ = true;
 }
 
-auto EgoEntity::engage() -> void {}
+auto HeadlessEgoEntity::engage() -> void {}
 
-auto EgoEntity::isEngaged() const -> bool { return true; }
+auto HeadlessEgoEntity::isEngaged() const -> bool { return true; }
 
-auto EgoEntity::isEngageable() const -> bool { return true; }
+auto HeadlessEgoEntity::isEngageable() const -> bool { return true; }
 
-auto EgoEntity::sendCooperateCommand(const std::string &, const std::string &) -> void {}
+auto HeadlessEgoEntity::sendCooperateCommand(const std::string &, const std::string &) -> void {}
 
-auto EgoEntity::requestAutoModeForCooperation(const std::string &, bool) -> void {}
+auto HeadlessEgoEntity::requestAutoModeForCooperation(const std::string &, bool) -> void {}
 
-auto EgoEntity::getMinimumRiskManeuverBehaviorName() const -> std::string { return ""; }
+auto HeadlessEgoEntity::getMinimumRiskManeuverBehaviorName() const -> std::string { return ""; }
 
-auto EgoEntity::getMinimumRiskManeuverStateName() const -> std::string { return ""; }
+auto HeadlessEgoEntity::getMinimumRiskManeuverStateName() const -> std::string { return ""; }
 
-auto EgoEntity::getEmergencyStateName() const -> std::string { return ""; }
+auto HeadlessEgoEntity::getEmergencyStateName() const -> std::string { return ""; }
 
-auto EgoEntity::getTurnIndicatorsCommandName() const -> std::string
+auto HeadlessEgoEntity::getTurnIndicatorsCommandName() const -> std::string
 {
   switch (turn_indicators_command_.command) {
     case autoware_vehicle_msgs::msg::TurnIndicatorsCommand::DISABLE:
@@ -145,47 +141,47 @@ auto EgoEntity::getTurnIndicatorsCommandName() const -> std::string
   }
 }
 
-auto EgoEntity::getCurrentAction() const -> std::string { return ""; }
+auto HeadlessEgoEntity::getCurrentAction() const -> std::string { return ""; }
 
-auto EgoEntity::getBehaviorParameter() const -> traffic_simulator_msgs::msg::BehaviorParameter
+auto HeadlessEgoEntity::getBehaviorParameter() const -> traffic_simulator_msgs::msg::BehaviorParameter
 {
   return behavior_parameter_;
 }
 
-auto EgoEntity::getEntityTypename() const -> const std::string &
+auto HeadlessEgoEntity::getEntityTypename() const -> const std::string &
 {
   static const std::string result = "EgoEntity";
   return result;
 }
 
-auto EgoEntity::getObstacle() -> std::optional<traffic_simulator_msgs::msg::Obstacle>
+auto HeadlessEgoEntity::getObstacle() -> std::optional<traffic_simulator_msgs::msg::Obstacle>
 {
   return std::nullopt;
 }
 
-auto EgoEntity::getRouteLanelets(double /*unused horizon*/) -> lanelet::Ids
+auto HeadlessEgoEntity::getRouteLanelets(double /*unused horizon*/) -> lanelet::Ids
 {
   // Headless: no Autoware path. Route lanelets are supplied by the route sidecar at R1c.
   return lanelet::Ids{};
 }
 
-auto EgoEntity::getCurrentPose() const -> const geometry_msgs::msg::Pose &
+auto HeadlessEgoEntity::getCurrentPose() const -> const geometry_msgs::msg::Pose &
 {
   return status_->getMapPose();
 }
 
-auto EgoEntity::getWaypoints() -> const traffic_simulator_msgs::msg::WaypointsArray
+auto HeadlessEgoEntity::getWaypoints() -> const traffic_simulator_msgs::msg::WaypointsArray
 {
   return traffic_simulator_msgs::msg::WaypointsArray{};
 }
 
-auto EgoEntity::updateFieldOperatorApplication() -> void {}
+auto HeadlessEgoEntity::updateFieldOperatorApplication() -> void {}
 
-auto EgoEntity::isTeleportRequested() const -> bool { return teleport_requested_; }
+auto HeadlessEgoEntity::isTeleportRequested() const -> bool { return teleport_requested_; }
 
-auto EgoEntity::checkAndTriggerStuckJump() -> void { teleport_requested_ = false; }
+auto HeadlessEgoEntity::checkAndTriggerStuckJump() -> void { teleport_requested_ = false; }
 
-void EgoEntity::onUpdate(double current_time, double step_time)
+void HeadlessEgoEntity::onUpdate(double current_time, double step_time)
 {
   using math::geometry::convertEulerAngleToQuaternion;
   using math::geometry::operator*;
@@ -240,33 +236,33 @@ void EgoEntity::onUpdate(double current_time, double step_time)
   EntityBase::onPostUpdate(current_time, step_time);
 }
 
-void EgoEntity::requestAcquirePosition(const CanonicalizedLaneletPose & lanelet_pose)
+void HeadlessEgoEntity::requestAcquirePosition(const CanonicalizedLaneletPose & lanelet_pose)
 {
   traffic_simulator::RouteOption option;
   option.allow_goal_modification = get_parameter_or<bool>("allow_goal_modification", false);
   return requestAcquirePosition(lanelet_pose, option);
 }
 
-void EgoEntity::requestAcquirePosition(const geometry_msgs::msg::Pose & map_pose)
+void HeadlessEgoEntity::requestAcquirePosition(const geometry_msgs::msg::Pose & map_pose)
 {
   traffic_simulator::RouteOption option;
   option.allow_goal_modification = get_parameter_or<bool>("allow_goal_modification", false);
   return requestAcquirePosition(map_pose, option);
 }
 
-void EgoEntity::requestAcquirePosition(
+void HeadlessEgoEntity::requestAcquirePosition(
   const CanonicalizedLaneletPose & lanelet_pose, const traffic_simulator::RouteOption & option)
 {
   requestAssignRoute({lanelet_pose}, option);
 }
 
-void EgoEntity::requestAcquirePosition(
+void HeadlessEgoEntity::requestAcquirePosition(
   const geometry_msgs::msg::Pose & map_pose, const traffic_simulator::RouteOption & option)
 {
   requestAssignRoute({map_pose}, option);
 }
 
-void EgoEntity::requestAssignRoute(const std::vector<CanonicalizedLaneletPose> & route)
+void HeadlessEgoEntity::requestAssignRoute(const std::vector<CanonicalizedLaneletPose> & route)
 {
   traffic_simulator::RouteOption option;
   option.allow_goal_modification = get_parameter_or<bool>("allow_goal_modification", false);
@@ -277,28 +273,28 @@ void EgoEntity::requestAssignRoute(const std::vector<CanonicalizedLaneletPose> &
   return requestAssignRoute(route_poses, option);
 }
 
-void EgoEntity::requestAssignRoute(const std::vector<geometry_msgs::msg::Pose> & route)
+void HeadlessEgoEntity::requestAssignRoute(const std::vector<geometry_msgs::msg::Pose> & route)
 {
   traffic_simulator::RouteOption option;
   option.allow_goal_modification = get_parameter_or<bool>("allow_goal_modification", false);
   return requestAssignRoute(route, option);
 }
 
-void EgoEntity::requestAssignRoute(
+void HeadlessEgoEntity::requestAssignRoute(
   const std::vector<CanonicalizedLaneletPose> &, const traffic_simulator::RouteOption &)
 {
   // Headless: goal/route handling is delegated to the route sidecar (R1c); no Autoware planner.
 }
 
-void EgoEntity::requestAssignRoute(
+void HeadlessEgoEntity::requestAssignRoute(
   const std::vector<geometry_msgs::msg::Pose> &, const traffic_simulator::RouteOption &)
 {
   // Headless: goal/route handling is delegated to the route sidecar (R1c); no Autoware planner.
 }
 
-auto EgoEntity::isControlledBySimulator() const -> bool { return is_controlled_by_simulator_; }
+auto HeadlessEgoEntity::isControlledBySimulator() const -> bool { return is_controlled_by_simulator_; }
 
-auto EgoEntity::requestFollowTrajectory(
+auto HeadlessEgoEntity::requestFollowTrajectory(
   const std::shared_ptr<traffic_simulator_msgs::msg::PolylineTrajectory> & parameter) -> void
 {
   polyline_trajectory_ = parameter;
@@ -306,7 +302,7 @@ auto EgoEntity::requestFollowTrajectory(
   is_controlled_by_simulator_ = true;
 }
 
-auto EgoEntity::requestLaneChange(const lanelet::Id) -> void
+auto HeadlessEgoEntity::requestLaneChange(const lanelet::Id) -> void
 {
   THROW_SEMANTIC_ERROR(
     "From scenario, a lane change was requested to Ego type entity ", std::quoted(name),
@@ -314,7 +310,7 @@ auto EgoEntity::requestLaneChange(const lanelet::Id) -> void
     "everything but their destination");
 }
 
-auto EgoEntity::requestLaneChange(const traffic_simulator::lane_change::Parameter &) -> void
+auto HeadlessEgoEntity::requestLaneChange(const traffic_simulator::lane_change::Parameter &) -> void
 {
   THROW_SEMANTIC_ERROR(
     "From scenario, a lane change was requested to Ego type entity ", std::quoted(name),
@@ -322,14 +318,14 @@ auto EgoEntity::requestLaneChange(const traffic_simulator::lane_change::Paramete
     "everything but their destination");
 }
 
-auto EgoEntity::requestSpeedChange(
+auto HeadlessEgoEntity::requestSpeedChange(
   const double target_speed, const speed_change::Transition, const speed_change::Constraint,
   const bool) -> void
 {
   requestSpeedChange(target_speed, false);
 }
 
-auto EgoEntity::requestSpeedChange(
+auto HeadlessEgoEntity::requestSpeedChange(
   const speed_change::RelativeTargetSpeed &, const speed_change::Transition,
   const speed_change::Constraint, const bool) -> void
 {
@@ -338,27 +334,27 @@ auto EgoEntity::requestSpeedChange(
     "purposes only.");
 }
 
-auto EgoEntity::requestClearRoute() -> void {}
+auto HeadlessEgoEntity::requestClearRoute() -> void {}
 
-auto EgoEntity::requestReplanRoute(const std::vector<geometry_msgs::msg::PoseStamped> &, const bool)
+auto HeadlessEgoEntity::requestReplanRoute(const std::vector<geometry_msgs::msg::PoseStamped> &, const bool)
   -> void
 {
   // Headless: route replanning is delegated to the route sidecar (R1c); no Autoware planner.
 }
 
-auto EgoEntity::getDefaultDynamicConstraints() const
+auto HeadlessEgoEntity::getDefaultDynamicConstraints() const
   -> const traffic_simulator_msgs::msg::DynamicConstraints &
 {
   THROW_SEMANTIC_ERROR("getDefaultDynamicConstraints function does not support EgoEntity");
 }
 
-auto EgoEntity::setBehaviorParameter(
+auto HeadlessEgoEntity::setBehaviorParameter(
   const traffic_simulator_msgs::msg::BehaviorParameter & behavior_parameter) -> void
 {
   behavior_parameter_ = behavior_parameter;
 }
 
-auto EgoEntity::requestSpeedChange(double value, bool /* continuous */) -> void
+auto HeadlessEgoEntity::requestSpeedChange(double value, bool /* continuous */) -> void
 {
   if (status_->getTime() > 0.0) {
     THROW_SEMANTIC_ERROR("You cannot set target speed to the ego vehicle after starting scenario.");
@@ -367,7 +363,7 @@ auto EgoEntity::requestSpeedChange(double value, bool /* continuous */) -> void
   }
 }
 
-auto EgoEntity::requestSpeedChange(
+auto HeadlessEgoEntity::requestSpeedChange(
   const speed_change::RelativeTargetSpeed & /*target_speed*/, bool /*continuous*/) -> void
 {
   THROW_SEMANTIC_ERROR(
@@ -375,12 +371,12 @@ auto EgoEntity::requestSpeedChange(
     "purposes only.");
 }
 
-auto EgoEntity::setVelocityLimit(double value) -> void
+auto HeadlessEgoEntity::setVelocityLimit(double value) -> void
 {
   behavior_parameter_.dynamic_constraints.max_speed = value;
 }
 
-auto EgoEntity::setMapPose(const geometry_msgs::msg::Pose & map_pose) -> void
+auto HeadlessEgoEntity::setMapPose(const geometry_msgs::msg::Pose & map_pose) -> void
 {
   auto entity_status = static_cast<EntityStatus>(*status_);
   entity_status.pose = map_pose;
@@ -390,7 +386,7 @@ auto EgoEntity::setMapPose(const geometry_msgs::msg::Pose & map_pose) -> void
     getDefaultMatchingDistanceForLaneletPoseCalculation());
 }
 
-auto EgoEntity::makeDelayModel(double step_time) const -> std::unique_ptr<DelayModel>
+auto HeadlessEgoEntity::makeDelayModel(double step_time) const -> std::unique_ptr<DelayModel>
 {
   // Same parameter names and defaults as simple_sensor_simulator's EgoEntitySimulation, so the
   // simulator_model.param.yaml a vehicle description releases configures both alike.
@@ -430,7 +426,7 @@ auto EgoEntity::makeDelayModel(double step_time) const -> std::unique_ptr<DelayM
   return model;
 }
 
-auto EgoEntity::relativeYaw(double map_yaw) const -> double
+auto HeadlessEgoEntity::relativeYaw(double map_yaw) const -> double
 {
   // The inverse of onUpdate's reconstruction of the map orientation, initial_orientation * Rz(yaw),
   // whose map yaw is the heading of R0 (cos yaw, sin yaw, 0) = cos yaw c0 + sin yaw c1 projected
@@ -449,7 +445,7 @@ auto EgoEntity::relativeYaw(double map_yaw) const -> double
            : yaw;
 }
 
-auto EgoEntity::seedDelayModel() -> void
+auto HeadlessEgoEntity::seedDelayModel() -> void
 {
   using math::geometry::convertQuaternionToEulerAngle;
 
@@ -498,7 +494,7 @@ auto EgoEntity::seedDelayModel() -> void
   // inert while start_dead_time and first_start_dead_time are 0, as in j6_gen2 v3.
 }
 
-auto EgoEntity::updateByControlCommand(double step_time) -> void
+auto HeadlessEgoEntity::updateByControlCommand(double step_time) -> void
 {
   if (not delay_model_) {
     delay_model_ = makeDelayModel(step_time);
@@ -524,7 +520,7 @@ auto EgoEntity::updateByControlCommand(double step_time) -> void
   model.update(step_time);
 }
 
-auto EgoEntity::setControlCommand(double acceleration, double steering_angle) -> void
+auto HeadlessEgoEntity::setControlCommand(double acceleration, double steering_angle) -> void
 {
   if (not is_driven_by_control_command_) {
     THROW_SEMANTIC_ERROR(
@@ -534,7 +530,7 @@ auto EgoEntity::setControlCommand(double acceleration, double steering_angle) ->
   commanded_steering_angle_ = steering_angle;
 }
 
-auto EgoEntity::setEgoState(
+auto HeadlessEgoEntity::setEgoState(
   double x, double y, double z, double yaw, double longitudinal_velocity,
   double longitudinal_acceleration, double steering_angle) -> void
 {
@@ -582,7 +578,7 @@ auto EgoEntity::setEgoState(
   }
 }
 
-auto EgoEntity::getSteeringAngle() const -> double
+auto HeadlessEgoEntity::getSteeringAngle() const -> double
 {
   // getSteer() reports the steer state divided back by the understeer ratio, as the vehicle
   // interface republishes it, so it is not state(4) when steer_us_comp is set.
@@ -590,11 +586,11 @@ auto EgoEntity::getSteeringAngle() const -> double
                       : seed_steering_angle_;
 }
 
-auto EgoEntity::getVehicleModelWheelBase() const -> double { return delay_model_wheel_base_; }
+auto HeadlessEgoEntity::getVehicleModelWheelBase() const -> double { return delay_model_wheel_base_; }
 
-auto EgoEntity::getTargetSpeed() const -> std::optional<double> { return target_speed_; }
+auto HeadlessEgoEntity::getTargetSpeed() const -> std::optional<double> { return target_speed_; }
 
-auto EgoEntity::setDiffusionTrajectory(
+auto HeadlessEgoEntity::setDiffusionTrajectory(
   const rclcpp::Time & stamp, const autoware_planning_msgs::msg::Trajectory & trajectory) -> void
 {
   if (is_driven_by_control_command_) {
@@ -606,7 +602,7 @@ auto EgoEntity::setDiffusionTrajectory(
   }
 }
 
-auto EgoEntity::setTurnIndicators(const autoware_vehicle_msgs::msg::TurnIndicatorsCommand & command)
+auto HeadlessEgoEntity::setTurnIndicators(const autoware_vehicle_msgs::msg::TurnIndicatorsCommand & command)
   -> void
 {
   turn_indicators_command_ = command;

@@ -15,7 +15,6 @@
 #ifndef OPENSCENARIO_INTERPRETER__HEADLESS_BRIDGE_HPP_
 #define OPENSCENARIO_INTERPRETER__HEADLESS_BRIDGE_HPP_
 
-#ifdef SSV2_HEADLESS_EGO
 
 // Exported (non-inline) bridge over SimulatorCore's private static `core`, compiled INSIDE
 // libopenscenario_interpreter. The pybind facade (openscenario_python, a separate .so loaded by
@@ -129,5 +128,4 @@ auto laneletMap() -> lanelet::LaneletMapConstPtr;
 }  // namespace headless
 }  // namespace openscenario_interpreter
 
-#endif  // SSV2_HEADLESS_EGO
 #endif  // OPENSCENARIO_INTERPRETER__HEADLESS_BRIDGE_HPP_

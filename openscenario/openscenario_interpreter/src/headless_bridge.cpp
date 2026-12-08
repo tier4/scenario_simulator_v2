@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifdef SSV2_HEADLESS_EGO
 
 #include <autoware_perception_msgs/msg/traffic_light_element.hpp>
 #include <openscenario_interpreter/headless_bridge.hpp>
@@ -164,4 +163,3 @@ auto laneletMap() -> lanelet::LaneletMapConstPtr
 }  // namespace headless
 }  // namespace openscenario_interpreter
 
-#endif  // SSV2_HEADLESS_EGO

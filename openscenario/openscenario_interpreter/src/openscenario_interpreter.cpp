@@ -103,7 +103,7 @@ auto Interpreter::currentScenarioDefinition() const -> const std::shared_ptr<Sce
   return scenarios.front();
 }
 
-auto Interpreter::makeCurrentConfiguration() const -> traffic_simulator::Configuration
+auto Interpreter::makeCurrentConfiguration() -> traffic_simulator::Configuration
 {
   const auto logic_file = currentScenarioDefinition()->road_network.logic_file;
   const auto is_directly_lanelet2_map_file =
@@ -116,11 +116,11 @@ auto Interpreter::makeCurrentConfiguration() const -> traffic_simulator::Configu
                          ? traffic_simulator::Configuration(
                              map_files_path, logic_file.filepath.filename().string(), osc_path)
                          : traffic_simulator::Configuration(map_files_path, osc_path);
-#ifdef SSV2_HEADLESS_EGO
-  // Headless in-process operation: no ZeroMQ sensor-sim backend. The ego is driven by the
-  // headless EgoEntity; NPCs and traffic lights are computed in traffic_simulator itself.
-  configuration.standalone_mode = true;
-#endif
+  // Headless in-process operation (the `headless` parameter, set by the pybind facade and the
+  // lockstep runner): no ZeroMQ sensor-sim backend. The ego is the HeadlessEgoEntity; NPCs and
+  // traffic lights are computed in traffic_simulator itself.
+  configuration.standalone_mode =
+    common::getParameter<bool>(get_node_parameters_interface(), "headless", false);
   return configuration;
 }
 
@@ -262,7 +262,6 @@ auto Interpreter::evaluateFrame() -> void
   }
 }
 
-#ifdef SSV2_HEADLESS_EGO
 auto Interpreter::step() -> StepOutcome
 {
   return withExceptionHandler(
@@ -285,7 +284,6 @@ auto Interpreter::resultKind() const -> std::string
       [](const common::junit::Error &) -> std::string { return "Error"; }),
     result);
 }
-#endif
 
 auto Interpreter::on_activate(const rclcpp_lifecycle::State &) -> Result
 {

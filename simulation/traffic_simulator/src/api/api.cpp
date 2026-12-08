@@ -126,8 +126,7 @@ auto API::updateTrafficLightsInSim() -> bool
 
 auto API::updateFrame() -> bool
 {
-#ifdef SSV2_HEADLESS_EGO
-  // Headless standalone Diffusion-Planner driving: the ego runs in-process (no concealer), and
+  // Standalone (headless) Diffusion-Planner driving: the ego is a HeadlessEgoEntity (no concealer), and
   // there is no ZeroMQ sensor-sim backend. The standalone-ego prohibition is therefore lifted,
   // and the backend status sync (updateEntitiesStatusInSim) is skipped in standalone mode. All
   // entity statuses — including the DP-driven ego — are produced by entity_manager update below.
@@ -140,19 +139,6 @@ auto API::updateFrame() -> bool
       return false;
     }
   }
-#else
-  if (configuration_.standalone_mode && entity_manager_ptr_->isAnyEgoSpawned()) {
-    THROW_SEMANTIC_ERROR("Ego simulation is no longer supported in standalone mode");
-  }
-
-  if (ego_bag_replayer_) {
-    ego_bag_replayer_->update(getCurrentTime(), *entity_manager_ptr_);
-  }
-
-  if (!updateEntitiesStatusInSim()) {
-    return false;
-  }
-#endif
 
   entity_manager_ptr_->update(getCurrentTime(), clock_.getStepTime());
   traffic_controller_ptr_->execute(getCurrentTime(), clock_.getStepTime());
