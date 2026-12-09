@@ -222,30 +222,21 @@ auto PerceptionReproducerSensor::updatePositionBased(
   // 初回は大域探索。走行中は前回 playhead 近傍の窓に限定した pose-sync + 単調 (後退禁止)。
   // 停止中は記録の実ペースで時間前進し、実機の dwell→先行車発進を再生する (pose-sync の
   // playhead 凍結による先行車発進の喪失=デッドロックを防ぐ)。
+  // 中身は lockstep runner と共有している (traffic_simulator/replay/playback.hpp)。
   const size_t nearest_idx = [&]() {
-    if (not playhead_) {
-      playhead_ = odometry_stream_.findNearestIndex(ego_pose);
-    } else if (ego_speed > stop_velocity_threshold_) {
-      dwell_anchor_.reset();
-      const size_t lo = *playhead_ > playhead_window_back_ ? *playhead_ - playhead_window_back_ : 0;
-      playhead_ = std::max(
-        *playhead_,
-        odometry_stream_.findNearestIndex(ego_pose, lo, *playhead_ + playhead_window_forward_));
-    } else {
-      if (not dwell_anchor_) {
-        dwell_anchor_ = {current_scenario_time, odometry_stream_.getTimeAt(*playhead_)};
-        RCLCPP_INFO(
-          logger_, "Ego stopped (%.2f m/s): advancing replay at recorded pace from bag time %.3f",
-          ego_speed, dwell_anchor_->bag_time);
-      }
-      const double target_bag_time =
-        dwell_anchor_->bag_time + (current_scenario_time - dwell_anchor_->scenario_time);
-      while (*playhead_ + 1 < odometry_stream_.size() &&
-             odometry_stream_.getTimeAt(*playhead_ + 1) <= target_bag_time) {
-        ++*playhead_;
-      }
+    const bool was_dwelling = playhead_.dwelling();
+    const size_t index = playhead_.advance(
+      odometry_stream_.size(), [&](size_t i) { return odometry_stream_.getTimeAt(i); },
+      [&](size_t i) -> const geometry_msgs::msg::Point & {
+        return odometry_stream_.getPoseAt(i).position;
+      },
+      ego_pose.position.x, ego_pose.position.y, ego_speed, current_scenario_time);
+    if (not was_dwelling and playhead_.dwelling()) {
+      RCLCPP_INFO(
+        logger_, "Ego stopped (%.2f m/s): advancing replay at recorded pace from bag time %.3f",
+        ego_speed, playhead_.dwellBagTime());
     }
-    return *playhead_;
+    return index;
   }();
   const double target_time_s = odometry_stream_.getTimeAt(nearest_idx);
 
@@ -403,7 +394,6 @@ auto PerceptionReproducerSensor::applyGoverningSignalFilter() -> void
 auto PerceptionReproducerSensor::reset() -> void
 {
   playhead_.reset();
-  dwell_anchor_.reset();
   detected_objects_stream_.reset();
   tracked_objects_stream_.reset();
   trajectory_stream_.reset();

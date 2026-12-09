@@ -1,0 +1,2 @@
+ament_add_gtest(test_playback test_playback.cpp)
+target_link_libraries(test_playback traffic_simulator)

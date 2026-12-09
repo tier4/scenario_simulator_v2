@@ -22,6 +22,7 @@
 // Reads only what is needed: topic filter, seek to the epoch, lazy forward reading.
 
 #include <lockstep_runner/seams.hpp>
+#include <traffic_simulator/replay/traffic_light_stamp.hpp>
 
 #include <rclcpp/serialization.hpp>
 #include <rclcpp/serialized_message.hpp>
@@ -66,30 +67,12 @@ constexpr auto signals_topic = "/perception/traffic_light_recognition/traffic_si
 
 using Message = autoware_perception_msgs::msg::TrafficLightGroupArray;
 
-Nanoseconds to_ns(const builtin_interfaces::msg::Time & t)
-{
-  return static_cast<Nanoseconds>(t.sec) * 1'000'000'000 + t.nanosec;
-}
-
-builtin_interfaces::msg::Time to_time(Nanoseconds ns)
-{
-  builtin_interfaces::msg::Time t;
-  t.sec = static_cast<int32_t>(ns / 1'000'000'000);
-  t.nanosec = static_cast<uint32_t>(ns % 1'000'000'000);
-  return t;
-}
-
-// SSS's publishWithTimestampFix: the message is stamped with the ROS time it is published at, and a
-// prediction keeps its lead over the original stamp.
+// The message is stamped with the ROS time it is published at, and a prediction keeps its lead over
+// the original stamp. The rule is shared with the psim side (traffic_simulator/replay).
 void restamp(Message & message, Nanoseconds ros_time)
 {
-  const Nanoseconds original = to_ns(message.stamp);
-  message.stamp = to_time(ros_time);
-  for (auto & group : message.traffic_light_groups) {
-    for (auto & prediction : group.predictions) {
-      prediction.predicted_stamp = to_time(ros_time + (to_ns(prediction.predicted_stamp) - original));
-    }
-  }
+  message = traffic_simulator::replay::restampTrafficLightGroupArray(
+    std::move(message), rclcpp::Time(ros_time));
 }
 
 class Signals : public RecordedTrafficSignals

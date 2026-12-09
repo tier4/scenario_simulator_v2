@@ -23,6 +23,7 @@
 // SSv2 sees; the margin widens until it does or reaches the bag's start), and reads forward lazily.
 
 #include <lockstep_runner/seams.hpp>
+#include <traffic_simulator/replay/playback.hpp>
 
 #include <autoware_vehicle_msgs/msg/steering_report.hpp>
 #include <geometry_msgs/msg/accel_with_covariance_stamped.hpp>
@@ -74,7 +75,7 @@ constexpr auto odometry_topic = "/localization/kinematic_state";
 constexpr auto acceleration_topic = "/localization/acceleration";
 constexpr auto steering_topic = "/vehicle/status/steering_status";
 
-double lerp(double a, double b, double t) { return a + (b - a) * t; }
+using traffic_simulator::replay::lerp;
 
 struct Odometry
 {
@@ -97,17 +98,12 @@ struct Series
     const T * next;
     double t;
   };
+  // The lookup itself is shared with the psim side (traffic_simulator/replay/playback.hpp).
   Around around(Nanoseconds time) const
   {
-    const auto upper = std::upper_bound(
-      samples.begin(), samples.end(), time,
-      [](Nanoseconds value, const auto & s) { return value < s.first; });
-    if (upper == samples.begin()) return {&samples.front().second, &samples.front().second, 0.0};
-    if (upper == samples.end()) return {&samples.back().second, &samples.back().second, 0.0};
-    const auto & previous = *std::prev(upper);
-    const double t =
-      static_cast<double>(time - previous.first) / static_cast<double>(upper->first - previous.first);
-    return {&previous.second, &upper->second, t};
+    const auto b = traffic_simulator::replay::bracket(
+      samples.begin(), samples.end(), time, [](const auto & s) { return s.first; });
+    return {&b.previous->second, &b.next->second, b.ratio};
   }
   bool past(Nanoseconds time) const { return !samples.empty() && samples.back().first > time; }
 };

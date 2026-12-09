@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <simple_sensor_simulator/sensor_simulation/perception_reproducer_sensor/traffic_light_bag_stream.hpp>
+#include <traffic_simulator/replay/traffic_light_stamp.hpp>
 
 #ifdef PERCEPTION_REPRODUCER_HAS_TRAFFIC_LIGHT_GROUP_ARRAY
 
@@ -36,21 +37,8 @@ auto TrafficLightBagStream::pushMessage(
 auto TrafficLightBagStream::publishWithTimestampFix(
   TrafficLightGroupArray msg, const rclcpp::Time & ros_time) -> void
 {
-  const rclcpp::Time original_stamp(msg.stamp);
-  msg.stamp = ros_time;
-  // TrafficLightGroup.predictions exists only in the TIER IV autoware_perception_msgs fork.
-  // Guard by header presence so this builds against upstream autowarefoundation msgs too.
-#if __has_include(<autoware_perception_msgs/msg/predicted_traffic_light_state.hpp>)
-  for (auto & group : msg.traffic_light_groups) {
-    for (auto & pred : group.predictions) {
-      const auto diff = rclcpp::Time(pred.predicted_stamp) - original_stamp;
-      pred.predicted_stamp = ros_time + diff;
-    }
-  }
-#else
-  static_cast<void>(original_stamp);
-#endif
-  publisher_->publish(msg);
+  // The stamping rule is shared with the lockstep runner (traffic_simulator/replay).
+  publisher_->publish(traffic_simulator::replay::restampTrafficLightGroupArray(std::move(msg), ros_time));
 }
 
 auto TrafficLightBagStream::publishUpTo(double scenario_time, const rclcpp::Time & ros_time) -> void

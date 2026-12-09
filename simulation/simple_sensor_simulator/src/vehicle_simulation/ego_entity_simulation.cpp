@@ -26,6 +26,7 @@
 #include <simple_sensor_simulator/vehicle_simulation/ego_entity_simulation.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/pose.hpp>
+#include <traffic_simulator/replay/playback.hpp>
 #include <traffic_simulator/utils/pose.hpp>
 #include <type_traits>
 #include <utility>
@@ -465,19 +466,14 @@ auto EgoEntitySimulation::replaySteeringAt(const double scenario_time) const
     return std::nullopt;
   }
   const auto time_ns = static_cast<int64_t>(scenario_time * 1e9);
-  const auto upper = std::upper_bound(
+  const auto around = traffic_simulator::replay::bracket(
     replay_steering_.begin(), replay_steering_.end(), time_ns,
-    [](int64_t value, const auto & element) { return value < element.first; });
-  if (upper == replay_steering_.begin()) {
-    return upper->second;
+    [](const auto & element) { return element.first; });
+  if (around.clamped()) {
+    return around.previous->second;
   }
-  if (upper == replay_steering_.end()) {
-    return replay_steering_.back().second;
-  }
-  const auto & previous = *std::prev(upper);
-  const auto t = static_cast<double>(time_ns - previous.first) /
-                 static_cast<double>(upper->first - previous.first);
-  return previous.second + (upper->second - previous.second) * t;
+  return traffic_simulator::replay::lerp(
+    around.previous->second, around.next->second, around.ratio);
 }
 
 auto EgoEntitySimulation::overwrite(

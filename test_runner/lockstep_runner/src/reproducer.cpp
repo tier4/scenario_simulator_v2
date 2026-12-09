@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The reproducer: recorded objects played back by the ego's position, in process. A copy of
-// simple_sensor_simulator's PerceptionReproducerSensor::updatePositionBased (SSv2 31b054ea3) and of
-// what it relies on (loadAllBagData's time axis, TFStreamFromOdometry::findNearestIndex,
-// BagStreamBase::nearestIndex, TrafficLightBagStream::publishWithTimestampFix). Differences: the
+// The reproducer: recorded objects played back by the ego's position, in process. It follows
+// simple_sensor_simulator's PerceptionReproducerSensor::updatePositionBased (loadAllBagData's time
+// axis); the lookups (nearest sample by time or position, the playhead, the traffic light stamping)
+// are the code in traffic_simulator/replay that the sensor itself uses. Differences: the
 // header stamps of the objects are left as recorded (the runner restamps them), the governing-signal
 // filter is not applied (psim's sim.sh passes replay_filter_signals_to_driven_lanes:=false), and the
 // TF / marker / occupancy grid / trajectory outputs are not made.
@@ -25,6 +25,8 @@
 // the first message at or after the time asked for.
 
 #include <lockstep_runner/seams.hpp>
+#include <traffic_simulator/replay/playback.hpp>
+#include <traffic_simulator/replay/traffic_light_stamp.hpp>
 
 #include <rclcpp/serialization.hpp>
 #include <rclcpp/serialized_message.hpp>
@@ -56,9 +58,6 @@ using nav_msgs::msg::Odometry;
 
 constexpr const char * ODOMETRY_TOPIC = "/localization/kinematic_state";
 constexpr const char * SIGNALS_TOPIC = "/perception/traffic_light_recognition/traffic_signals";
-constexpr size_t PLAYHEAD_WINDOW_BACK = 50;
-constexpr size_t PLAYHEAD_WINDOW_FORWARD = 600;
-constexpr double STOP_VELOCITY_THRESHOLD = 0.5;  // [m/s]
 // Read a little before the epoch: the sensor's cut is in double seconds, the epoch in integer ns.
 constexpr Nanoseconds SEEK_MARGIN_NS = 1'000'000;
 
@@ -86,18 +85,6 @@ bool ends_with(const std::string & s, const std::string & suffix)
   return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
-builtin_interfaces::msg::Time to_time(Nanoseconds ns)
-{
-  builtin_interfaces::msg::Time t;
-  t.sec = static_cast<int32_t>(ns / 1'000'000'000);
-  t.nanosec = static_cast<uint32_t>(ns % 1'000'000'000);
-  return t;
-}
-
-Nanoseconds to_ns(const builtin_interfaces::msg::Time & t)
-{
-  return static_cast<Nanoseconds>(t.sec) * 1'000'000'000 + t.nanosec;
-}
 
 // One topic of the bag on the sensor's time axis: shifted_time_s = (log - starting) seconds - start.
 // rclcpp::Duration::seconds() divides the nanoseconds by 1e9 as a double.
@@ -140,13 +127,10 @@ public:
   // BagStreamBase::nearestIndex over what has been read; call read_until(t) first.
   size_t nearest_index(double t) const
   {
-    const auto it = std::lower_bound(
-      data_.begin(), data_.end(), t, [](const auto & e, double v) { return e.first < v; });
-    if (it == data_.end()) return data_.size() - 1;
-    if (it == data_.begin()) return 0;
-    const auto prev = std::prev(it);
-    return (t - prev->first <= it->first - t) ? static_cast<size_t>(prev - data_.begin())
-                                              : static_cast<size_t>(it - data_.begin());
+    return static_cast<size_t>(
+      traffic_simulator::replay::nearestByTime(
+        data_.begin(), data_.end(), t, [](const auto & e) { return e.first; }) -
+      data_.begin());
   }
 
   const std::vector<std::pair<double, Message>> & data() const { return data_; }
@@ -216,7 +200,7 @@ public:
     if (!last_t_ || scenario_t != *last_t_) {
       last_t_ = scenario_t;
       move_playhead(t, ego);
-      const double target = odometry_.data()[*playhead_].first;
+      const double target = odometry_.data()[*playhead_.index()].first;
       objects_index_ = find_nearest(objects_, target);
       signals_index_ = find_nearest(signals_, target);
       ros_time_ = epoch_ + scenario_t;
@@ -228,23 +212,17 @@ public:
   std::optional<TrafficLightGroupArray> traffic_signals() const override
   {
     if (!signals_index_) return std::nullopt;
-    auto message = signals_.data()[*signals_index_].second;
-    const Nanoseconds original = to_ns(message.stamp);
-    message.stamp = to_time(ros_time_);
-    for (auto & group : message.traffic_light_groups) {
-      for (auto & prediction : group.predictions) {
-        prediction.predicted_stamp = to_time(ros_time_ + (to_ns(prediction.predicted_stamp) - original));
-      }
-    }
-    return message;
+    return traffic_simulator::replay::restampTrafficLightGroupArray(
+      signals_.data()[*signals_index_].second, rclcpp::Time(ros_time_));
   }
 
   double playhead_time() const override
   {
-    return playhead_ ? odometry_.data()[*playhead_].first : std::numeric_limits<double>::quiet_NaN();
+    const auto & index = playhead_.index();
+    return index ? odometry_.data()[*index].first : std::numeric_limits<double>::quiet_NaN();
   }
 
-  size_t playhead_index() const override { return playhead_.value_or(0); }
+  size_t playhead_index() const override { return playhead_.index().value_or(0); }
 
 private:
   static Nanoseconds read_starting_time(const ReplayConfig & config)
@@ -257,43 +235,15 @@ private:
     return reader.get_metadata().starting_time.time_since_epoch().count();
   }
 
-  // TFStreamFromOdometry::findNearestIndex.
-  size_t find_nearest_sample(double x, double y, size_t lo, size_t hi) const
-  {
-    const auto & data = odometry_.data();
-    double min_dist_sq = std::numeric_limits<double>::max();
-    hi = std::min(hi, data.size());
-    lo = std::min(lo, hi > 0 ? hi - 1 : 0);
-    size_t nearest = lo;
-    for (size_t i = lo; i < hi; ++i) {
-      const auto & p = data[i].second.pose.pose.position;
-      const double dx = p.x - x;
-      const double dy = p.y - y;
-      const double d = dx * dx + dy * dy;
-      if (d < min_dist_sq) {
-        min_dist_sq = d;
-        nearest = i;
-      }
-    }
-    return nearest;
-  }
-
   // updatePositionBased's playhead.
   void move_playhead(double t, const EgoState & ego)
   {
     const double speed = std::hypot(ego.longitudinal_velocity, ego.lateral_velocity);
-    if (!playhead_) {
-      playhead_ = find_nearest_sample(ego.x, ego.y, 0, std::numeric_limits<size_t>::max());
-    } else if (speed > STOP_VELOCITY_THRESHOLD) {
-      dwell_anchor_.reset();
-      const size_t lo = *playhead_ > PLAYHEAD_WINDOW_BACK ? *playhead_ - PLAYHEAD_WINDOW_BACK : 0;
-      playhead_ = std::max(*playhead_, find_nearest_sample(ego.x, ego.y, lo, *playhead_ + PLAYHEAD_WINDOW_FORWARD));
-    } else {
-      const auto & data = odometry_.data();
-      if (!dwell_anchor_) dwell_anchor_ = std::make_pair(t, data[*playhead_].first);
-      const double target = dwell_anchor_->second + (t - dwell_anchor_->first);
-      while (*playhead_ + 1 < data.size() && data[*playhead_ + 1].first <= target) ++*playhead_;
-    }
+    const auto & data = odometry_.data();
+    playhead_.advance(
+      data.size(), [&](size_t i) { return data[i].first; },
+      [&](size_t i) -> const geometry_msgs::msg::Point & { return data[i].second.pose.pose.position; },
+      ego.x, ego.y, speed, t);
   }
 
   template <typename Message>
@@ -316,8 +266,7 @@ private:
   Stream<Odometry> odometry_;
   Stream<TrackedObjects> objects_;
   Stream<TrafficLightGroupArray> signals_;
-  std::optional<size_t> playhead_;
-  std::optional<std::pair<double, double>> dwell_anchor_;  // scenario time, bag time
+  traffic_simulator::replay::Playhead playhead_;
   std::optional<Nanoseconds> last_t_;
   std::optional<size_t> objects_index_, signals_index_;
   Nanoseconds ros_time_{0};

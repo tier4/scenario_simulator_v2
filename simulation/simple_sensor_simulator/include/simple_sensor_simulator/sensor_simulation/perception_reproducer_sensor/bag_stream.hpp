@@ -20,6 +20,7 @@
 #include <rclcpp/serialization.hpp>
 #include <rosbag2_storage/serialized_bag_message.hpp>
 #include <string>
+#include <traffic_simulator/replay/playback.hpp>
 #include <utility>
 #include <vector>
 
@@ -62,19 +63,11 @@ protected:
 
   auto nearestIndex(double target_time_s) const -> size_t
   {
-    const auto it = std::lower_bound(
-      data_.begin(), data_.end(), target_time_s,
-      [](const std::pair<double, T> & elem, double val) { return elem.first < val; });
-    if (it == data_.end()) {
-      return data_.size() - 1;
-    }
-    if (it == data_.begin()) {
-      return 0;
-    }
-    const auto prev = std::prev(it);
-    const size_t prev_idx = static_cast<size_t>(prev - data_.begin());
-    const size_t curr_idx = static_cast<size_t>(it - data_.begin());
-    return (target_time_s - prev->first <= it->first - target_time_s) ? prev_idx : curr_idx;
+    return static_cast<size_t>(
+      traffic_simulator::replay::nearestByTime(
+        data_.begin(), data_.end(), target_time_s,
+        [](const std::pair<double, T> & elem) { return elem.first; }) -
+      data_.begin());
   }
 
   const std::string topic_name_;

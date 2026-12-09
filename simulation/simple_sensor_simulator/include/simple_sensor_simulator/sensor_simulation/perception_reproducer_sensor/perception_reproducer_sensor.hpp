@@ -59,21 +59,11 @@ public:
     const geometry_msgs::msg::Pose & ego_pose, size_t lo = 0,
     size_t hi = std::numeric_limits<size_t>::max()) const -> size_t
   {
-    double min_dist_sq = std::numeric_limits<double>::max();
-    hi = std::min(hi, data_.size());
-    lo = std::min(lo, hi > 0 ? hi - 1 : 0);
-    size_t nearest = lo;
-    for (size_t i = lo; i < hi; ++i) {
-      const auto & pos = data_[i].second.pose.pose.position;
-      const double dx = pos.x - ego_pose.position.x;
-      const double dy = pos.y - ego_pose.position.y;
-      const double dist_sq = dx * dx + dy * dy;
-      if (dist_sq < min_dist_sq) {
-        min_dist_sq = dist_sq;
-        nearest = i;
-      }
-    }
-    return nearest;
+    return traffic_simulator::replay::nearestByPosition(
+      data_.size(), ego_pose.position.x, ego_pose.position.y, lo, hi,
+      [this](size_t i) -> const geometry_msgs::msg::Point & {
+        return data_[i].second.pose.pose.position;
+      });
   }
 
   auto getTimeAt(size_t idx) const -> double { return data_[idx].first; }
@@ -172,31 +162,10 @@ private:
 
   ReplayConfig config_;
 
-  /// @note Playhead (odometry sample index) for position-based replay. Monotonic: it never
-  /// moves backwards, and the nearest-neighbour search is restricted to a window around the
-  /// previous playhead so that self-overlapping courses cannot teleport the replay to a
-  /// far-away arc of the recording. The window widths are in odometry samples (~50 Hz, so
-  /// 50 back ≒ 1 s, 600 forward ≒ 12 s).
-  std::optional<size_t> playhead_;
-
-  static constexpr size_t playhead_window_back_ = 50;
-
-  static constexpr size_t playhead_window_forward_ = 600;
-
-  /// @note While the sim ego is stopped (speed <= stop_velocity_threshold_), the playhead
-  /// advances at the recording's real pace instead of pose-sync. Pure pose-sync would freeze
-  /// the playhead while the ego is stopped, so the recorded lead vehicle would never depart
-  /// and the ego would never be released (deadlock). Advancing in recorded time replays the
-  /// dwell -> departure sequence exactly as the real vehicle experienced it.
-  struct DwellAnchor
-  {
-    double scenario_time;
-    double bag_time;
-  };
-
-  std::optional<DwellAnchor> dwell_anchor_;
-
-  static constexpr double stop_velocity_threshold_ = 0.5;  // [m/s]
+  /// @note Playhead (odometry sample index) for position-based replay: it follows the ego by
+  /// position, never moves backwards, and advances at the recording's own pace while the ego is
+  /// stopped. How is in traffic_simulator/replay/playback.hpp, shared with the lockstep runner.
+  traffic_simulator::replay::Playhead playhead_;
 
   bool signal_filter_applied_ = false;
 

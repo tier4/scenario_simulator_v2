@@ -25,13 +25,14 @@
 #include <scenario_simulator_exception/exception.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <traffic_simulator/replay/ego_bag_replayer.hpp>
+#include <traffic_simulator/replay/playback.hpp>
 #include <type_traits>
 
 namespace traffic_simulator
 {
 namespace
 {
-auto lerp(double a, double b, double t) -> double { return a + (b - a) * t; }
+using replay::lerp;
 
 auto slerp(
   const geometry_msgs::msg::Quaternion & a, const geometry_msgs::msg::Quaternion & b, double t)
@@ -162,22 +163,18 @@ auto EgoBagReplayer::interpolate(const double scenario_time) const -> Sample
 {
   const auto time_ns = static_cast<int64_t>(scenario_time * 1e9);
 
+  const auto time_of = [](const auto & element) { return element.time_ns; };
+
   Sample sample;
   {
-    const auto upper = std::upper_bound(
-      odometries_.begin(), odometries_.end(), time_ns,
-      [](int64_t value, const auto & element) { return value < element.time_ns; });
-    if (upper == odometries_.begin()) {
-      sample.pose = odometries_.front().pose;
-      sample.twist = odometries_.front().twist;
-    } else if (upper == odometries_.end()) {
-      sample.pose = odometries_.back().pose;
-      sample.twist = odometries_.back().twist;
+    const auto around = replay::bracket(odometries_.begin(), odometries_.end(), time_ns, time_of);
+    if (around.clamped()) {
+      sample.pose = around.previous->pose;
+      sample.twist = around.previous->twist;
     } else {
-      const auto & next = *upper;
-      const auto & previous = *std::prev(upper);
-      const auto t = static_cast<double>(time_ns - previous.time_ns) /
-                     static_cast<double>(next.time_ns - previous.time_ns);
+      const auto & next = *around.next;
+      const auto & previous = *around.previous;
+      const auto t = around.ratio;
       sample.pose.position.x = lerp(previous.pose.position.x, next.pose.position.x, t);
       sample.pose.position.y = lerp(previous.pose.position.y, next.pose.position.y, t);
       sample.pose.position.z = lerp(previous.pose.position.z, next.pose.position.z, t);
@@ -192,18 +189,14 @@ auto EgoBagReplayer::interpolate(const double scenario_time) const -> Sample
   }
 
   if (not accelerations_.empty()) {
-    const auto upper = std::upper_bound(
-      accelerations_.begin(), accelerations_.end(), time_ns,
-      [](int64_t value, const auto & element) { return value < element.time_ns; });
-    if (upper == accelerations_.begin()) {
-      sample.accel = accelerations_.front().accel;
-    } else if (upper == accelerations_.end()) {
-      sample.accel = accelerations_.back().accel;
+    const auto around =
+      replay::bracket(accelerations_.begin(), accelerations_.end(), time_ns, time_of);
+    if (around.clamped()) {
+      sample.accel = around.previous->accel;
     } else {
-      const auto & next = *upper;
-      const auto & previous = *std::prev(upper);
-      const auto t = static_cast<double>(time_ns - previous.time_ns) /
-                     static_cast<double>(next.time_ns - previous.time_ns);
+      const auto & next = *around.next;
+      const auto & previous = *around.previous;
+      const auto t = around.ratio;
       sample.accel.linear.x = lerp(previous.accel.linear.x, next.accel.linear.x, t);
       sample.accel.linear.y = lerp(previous.accel.linear.y, next.accel.linear.y, t);
       sample.accel.linear.z = lerp(previous.accel.linear.z, next.accel.linear.z, t);

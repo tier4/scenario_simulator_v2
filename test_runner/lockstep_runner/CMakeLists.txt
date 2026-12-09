@@ -243,8 +243,12 @@ if(SSV2_HEADLESS_EGO OR LOCKSTEP_RUNNER_REPLAY_ONLY)
   find_package(tf2 REQUIRED)
   add_library(lockstep_runner_replay STATIC
     src/recorded_objects.cpp src/recorded_ego.cpp src/recorded_traffic_signals.cpp src/reproducer.cpp)
+  # The lookups shared with the psim side are header-only (traffic_simulator/replay/playback.hpp and
+  # traffic_light_stamp.hpp: the standard library and messages only), so they are taken from the
+  # source tree. That keeps this library buildable without traffic_simulator (the replay-only build).
   target_include_directories(lockstep_runner_replay PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../simulation/traffic_simulator/include>)
   ament_target_dependencies(lockstep_runner_replay PUBLIC
     autoware_perception_msgs autoware_vehicle_msgs geometry_msgs nav_msgs rclcpp rosbag2_cpp
     rosbag2_storage tf2)
