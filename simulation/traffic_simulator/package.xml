@@ -27,13 +27,10 @@
   <depend>rclcpp</depend>
   <depend>rclcpp_components</depend>
   <depend>rosgraph_msgs</depend>
-  <depend>rviz2</depend>
   <depend>simulation_interface</depend>
   <depend>std_msgs</depend>
-  <depend>tf2_geometry_msgs</depend>
   <depend>tf2_ros</depend>
   <depend>autoware_perception_msgs</depend>
-  <depend>autoware_map_msgs</depend>
   <depend>pluginlib</depend>
   <depend>traffic_simulator_msgs</depend>
   <depend>visualization_msgs</depend>
