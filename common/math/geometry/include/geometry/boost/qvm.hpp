@@ -47,18 +47,6 @@ struct vec_traits<geometry_msgs::msg::Point>
 };
 
 template <>
-struct deduce_vec2<geometry_msgs::msg::Point, geometry_msgs::msg::Vector3, 3>
-{
-  using type = geometry_msgs::msg::Point;
-};
-
-template <>
-struct deduce_vec2<mat<double, 3, 3>, geometry_msgs::msg::Point, 3>
-{
-  using type = geometry_msgs::msg::Point;
-};
-
-template <>
 struct vec_traits<geometry_msgs::msg::Vector3>
 {
   static const int dim = 3;
@@ -79,12 +67,6 @@ struct vec_traits<geometry_msgs::msg::Vector3>
 };
 
 template <>
-struct deduce_vec2<geometry_msgs::msg::Vector3, geometry_msgs::msg::Point, 3>
-{
-  using type = geometry_msgs::msg::Vector3;
-};
-
-template <>
 struct quat_traits<geometry_msgs::msg::Quaternion>
 {
   using scalar_type = double;
@@ -100,6 +82,24 @@ struct quat_traits<geometry_msgs::msg::Quaternion>
   {
     return std::get<I>(std::tie(q.w, q.x, q.y, q.z));
   }
+};
+
+template <>
+struct deduce_vec2<geometry_msgs::msg::Point, geometry_msgs::msg::Vector3, 3>
+{
+  using type = geometry_msgs::msg::Point;
+};
+
+template <>
+struct deduce_vec2<mat<double, 3, 3>, geometry_msgs::msg::Point, 3>
+{
+  using type = geometry_msgs::msg::Point;
+};
+
+template <>
+struct deduce_vec2<geometry_msgs::msg::Vector3, geometry_msgs::msg::Point, 3>
+{
+  using type = geometry_msgs::msg::Vector3;
 };
 
 template <>
