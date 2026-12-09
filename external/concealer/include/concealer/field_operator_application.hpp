@@ -55,6 +55,22 @@ struct FieldOperatorApplication : public rclcpp::Node
 
   std::chrono::seconds autoware_shutdown_timeout;
 
+  /*
+     Commands sent through the `ros2` CLI a while after Autoware has accepted the initial pose,
+     for stacks that need them (the Web.Auto CI image's ml_planner). All of them are off by default,
+     so a stack that does not need them behaves as it did before.
+
+       diag_reset_delay_after_initialize  seconds to wait before `/diagnostics_graph/reset`
+                                          (negative: do not call it)
+       ml_planner_force_start             also call the ml_planner start service
+       ml_planner_force_start_service     the service name for the above
+  */
+  std::chrono::seconds diag_reset_delay_after_initialize;
+
+  bool ml_planner_force_start;
+
+  std::string ml_planner_force_start_service;
+
   bool initialized = false;
 
   std::atomic<bool> finalized = false;
@@ -166,6 +182,8 @@ struct FieldOperatorApplication : public rclcpp::Node
   auto engaged() const -> bool;
 
   auto initialize(const geometry_msgs::msg::Pose &) -> void;
+
+  auto runPostInitializeCommands() const -> void;
 
   [[deprecated(
     "This function was deprecated since version 16.5.0 (released on 20250603). It will be deleted "

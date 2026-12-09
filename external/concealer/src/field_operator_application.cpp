@@ -12,14 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <algorithm>
 #include <boost/range/adaptor/sliced.hpp>
+#include <chrono>
 #include <concealer/field_operator_application.hpp>
 #include <concealer/is_package_exists.hpp>
 #include <concealer/member_detector.hpp>
 #include <cstdlib>
 #include <exception>
 #include <scenario_simulator_exception/exception.hpp>
+#include <string>
 #include <system_error>
+#include <thread>
 
 namespace concealer
 {
@@ -81,6 +85,11 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
 : rclcpp::Node("concealer_user", "simulation", rclcpp::NodeOptions().use_global_arguments(false)),
   process_id(pid),
   autoware_shutdown_timeout(common::getParameter<int>("autoware_shutdown_timeout", 20)),
+  diag_reset_delay_after_initialize(common::getParameter<int>("diag_reset_delay_after_initialize", -1)),
+  ml_planner_force_start(common::getParameter<bool>("ml_planner_force_start", false)),
+  ml_planner_force_start_service(common::getParameter<std::string>(
+    "ml_planner_force_start_service",
+    "/planning/trajectory_generator/neural_network_based_planner/ml_planner_node/service/start")),
   time_limit(std::chrono::steady_clock::now() + std::chrono::seconds(common::getParameter<int>("initialize_duration"))),
   getAutowareState("/autoware/state", rclcpp::QoS(1), *this),
   getCommand("/control/command/control_cmd", rclcpp::QoS(1), *this),
@@ -401,10 +410,59 @@ auto FieldOperatorApplication::initialize(const geometry_msgs::msg::Pose & initi
             30);
           waitForAutowareStateToBe(
             LegacyAutowareState::initializing, LegacyAutowareState::waiting_for_route);
+          runPostInitializeCommands();
           break;
       }
     });
   }
+}
+
+auto FieldOperatorApplication::runPostInitializeCommands() const -> void
+{
+  const bool diag_reset = diag_reset_delay_after_initialize.count() >= 0;
+
+  if (not diag_reset and not ml_planner_force_start) {
+    return;
+  }
+
+  // The service name goes into a shell command line, so only a plain ROS name is accepted.
+  if (
+    ml_planner_force_start and
+    ml_planner_force_start_service.find_first_not_of(
+      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_/") != std::string::npos) {
+    RCLCPP_ERROR(
+      get_logger(), "ml_planner_force_start_service '%s' is not a plain ROS name; not sending",
+      ml_planner_force_start_service.c_str());
+    return;
+  }
+
+  // Detached: the commands wait for Autoware, which must not hold up the simulation. They need
+  // nothing of this object but the logger.
+  std::thread([logger = get_logger(), diag_reset, force_start = ml_planner_force_start,
+               delay = std::max(diag_reset_delay_after_initialize, std::chrono::seconds(0)),
+               service = ml_planner_force_start_service]() {
+    const auto run = [&logger](const char * what, const std::string & command) {
+      if (const int status = std::system(command.c_str()); status != 0) {
+        RCLCPP_WARN(logger, "%s failed or timed out (status %d)", what, status);
+      }
+    };
+
+    RCLCPP_INFO(logger, "Waiting %ld seconds before the post-initialize commands", delay.count());
+    std::this_thread::sleep_for(delay);
+
+    if (diag_reset) {
+      run(
+        "/diagnostics_graph/reset",
+        "timeout -k 2 3 ros2 service call /diagnostics_graph/reset "
+        "tier4_system_msgs/srv/ResetDiagGraph '{}'");
+    }
+
+    if (force_start) {
+      run(
+        "ml_planner start service",
+        "timeout -k 2 3 ros2 service call " + service + " std_srvs/srv/SetBool \"{data: true}\"");
+    }
+  }).detach();
 }
 
 auto FieldOperatorApplication::plan(

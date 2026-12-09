@@ -94,6 +94,7 @@ def launch_setup(context, *args, **kwargs):
     autoware_shutdown_timeout                   = LaunchConfiguration("autoware_shutdown_timeout",                   default=20)
     consider_acceleration_by_road_slope         = LaunchConfiguration("consider_acceleration_by_road_slope",         default=False)
     consider_pose_by_road_slope                 = LaunchConfiguration("consider_pose_by_road_slope",                 default=True)
+    diag_reset_delay_after_initialize           = LaunchConfiguration("diag_reset_delay_after_initialize",           default=-1)
     enable_perf                                 = LaunchConfiguration("enable_perf",                                 default=False)
     enable_stuck_jump                           = LaunchConfiguration("enable_stuck_jump",                           default=False)
     global_frame_rate                           = LaunchConfiguration("global_frame_rate",                           default=30.0)
@@ -108,6 +109,8 @@ def launch_setup(context, *args, **kwargs):
     output_directory                            = LaunchConfiguration("output_directory",                            default=Path("/tmp"))
     override_parameters                         = LaunchConfiguration("override_parameters",                         default="")
     parameter_file_path                         = LaunchConfiguration("parameter_file_path",                         default=Path(get_package_share_directory("scenario_test_runner")) / "config/parameters.yaml")
+    ml_planner_force_start                      = LaunchConfiguration("ml_planner_force_start",                      default=False)
+    ml_planner_force_start_service              = LaunchConfiguration("ml_planner_force_start_service",              default="/planning/trajectory_generator/neural_network_based_planner/ml_planner_node/service/start")
     pedestrian_ignore_see_around                = LaunchConfiguration("pedestrian_ignore_see_around",                default="blind")
     port                                        = LaunchConfiguration("port",                                        default=5555)
     publish_empty_context                       = LaunchConfiguration("publish_empty_context",                       default=False)
@@ -188,6 +191,7 @@ def launch_setup(context, *args, **kwargs):
     print(f"autoware_shutdown_timeout                   := {autoware_shutdown_timeout.perform(context)}")
     print(f"consider_acceleration_by_road_slope         := {consider_acceleration_by_road_slope.perform(context)}")
     print(f"consider_pose_by_road_slope                 := {consider_pose_by_road_slope.perform(context)}")
+    print(f"diag_reset_delay_after_initialize           := {diag_reset_delay_after_initialize.perform(context)}")
     print(f"enable_perf                                 := {enable_perf.perform(context)}")
     print(f"enable_stuck_jump                           := {enable_stuck_jump.perform(context)}")
     print(f"global_frame_rate                           := {global_frame_rate.perform(context)}")
@@ -201,6 +205,8 @@ def launch_setup(context, *args, **kwargs):
     print(f"output_directory                            := {output_directory.perform(context)}")
     print(f"override_parameters                         := {override_parameters.perform(context)}")
     print(f"parameter_file_path                         := {parameter_file_path.perform(context)}")
+    print(f"ml_planner_force_start                      := {ml_planner_force_start.perform(context)}")
+    print(f"ml_planner_force_start_service              := {ml_planner_force_start_service.perform(context)}")
     print(f"pedestrian_ignore_see_around                := {pedestrian_ignore_see_around.perform(context)}")
     print(f"port                                        := {port.perform(context)}")
     print(f"publish_empty_context                       := {publish_empty_context.perform(context)}")
@@ -266,10 +272,13 @@ def launch_setup(context, *args, **kwargs):
             {"autoware_shutdown_timeout": autoware_shutdown_timeout},
             {"consider_acceleration_by_road_slope": consider_acceleration_by_road_slope},
             {"consider_pose_by_road_slope": consider_pose_by_road_slope},
+            {"diag_reset_delay_after_initialize": diag_reset_delay_after_initialize},
             {"enable_stuck_jump": enable_stuck_jump},
             {"initialize_duration": initialize_duration},
             {"initialize_localization": initialize_localization},
             {"launch_autoware": launch_autoware},
+            {"ml_planner_force_start": ml_planner_force_start},
+            {"ml_planner_force_start_service": ml_planner_force_start_service},
             {"pedestrian_ignore_see_around": pedestrian_ignore_see_around},
             {"port": port},
             {"publish_empty_context" : publish_empty_context},
@@ -412,6 +421,7 @@ def launch_setup(context, *args, **kwargs):
         DeclareLaunchArgument("autoware_shutdown_timeout",                   default_value=autoware_shutdown_timeout                  ),
         DeclareLaunchArgument("consider_acceleration_by_road_slope",         default_value=consider_acceleration_by_road_slope        ),
         DeclareLaunchArgument("consider_pose_by_road_slope",                 default_value=consider_pose_by_road_slope                ),
+        DeclareLaunchArgument("diag_reset_delay_after_initialize",           default_value=diag_reset_delay_after_initialize          ),
         DeclareLaunchArgument("enable_perf",                                 default_value=enable_perf                                ),
         DeclareLaunchArgument("enable_stuck_jump",                           default_value=enable_stuck_jump                          ),
         DeclareLaunchArgument("global_frame_rate",                           default_value=global_frame_rate                          ),
@@ -422,6 +432,8 @@ def launch_setup(context, *args, **kwargs):
         DeclareLaunchArgument("launch_rviz",                                 default_value=launch_rviz                                ),
         DeclareLaunchArgument("output_directory",                            default_value=output_directory                           ),
         DeclareLaunchArgument("parameter_file_path",                         default_value=parameter_file_path                        ),
+        DeclareLaunchArgument("ml_planner_force_start",                      default_value=ml_planner_force_start                     ),
+        DeclareLaunchArgument("ml_planner_force_start_service",              default_value=ml_planner_force_start_service             ),
         DeclareLaunchArgument("pedestrian_ignore_see_around",                default_value=pedestrian_ignore_see_around               ),
         DeclareLaunchArgument("publish_empty_context",                       default_value=publish_empty_context                      ),
         DeclareLaunchArgument("publish_visualization",                       default_value=publish_visualization                      ),
