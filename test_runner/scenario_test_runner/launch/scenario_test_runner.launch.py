@@ -131,6 +131,7 @@ def launch_setup(context, *args, **kwargs):
     sigterm_timeout                             = LaunchConfiguration("sigterm_timeout",                             default=30)
     simulate_localization                       = LaunchConfiguration("simulate_localization",                       default=True)
     speed_condition                             = LaunchConfiguration("speed_condition",                             default="legacy")
+    stand_still_speed_threshold                 = LaunchConfiguration("stand_still_speed_threshold",                 default="")
     status_monitor_threshold                    = LaunchConfiguration("status_monitor_threshold",                    default=10)
     stuck_jump_distance                         = LaunchConfiguration("stuck_jump_distance",                         default=0.1)
     stuck_jump_timeout                          = LaunchConfiguration("stuck_jump_timeout",                          default=7.0)
@@ -225,6 +226,7 @@ def launch_setup(context, *args, **kwargs):
     print(f"sigterm_timeout                             := {sigterm_timeout.perform(context)}")
     print(f"simulate_localization                       := {simulate_localization.perform(context)}")
     print(f"speed_condition                             := {speed_condition.perform(context)}")
+    print(f"stand_still_speed_threshold                 := {stand_still_speed_threshold.perform(context)}")
     print(f"status_monitor_threshold                    := {status_monitor_threshold.perform(context)}")
     print(f"stuck_jump_distance                         := {stuck_jump_distance.perform(context)}")
     print(f"stuck_jump_timeout                          := {stuck_jump_timeout.perform(context)}")
@@ -392,6 +394,11 @@ def launch_setup(context, *args, **kwargs):
         else:
             parameters += [path]
 
+        # Empty means "not given": nothing is passed, so SSV2_STAND_STILL_SPEED_MPS and then the
+        # built-in 0.4 m/s apply (see standStillSpeedThreshold in traffic_simulator).
+        if stand_still_speed_threshold.perform(context) != "":
+            parameters += [{"stand_still_speed_threshold": float(stand_still_speed_threshold.perform(context))}]
+
         bag_path = replay_bag_path.perform(context)
         if bag_path:
             parameters += [
@@ -449,6 +456,7 @@ def launch_setup(context, *args, **kwargs):
         DeclareLaunchArgument("sigterm_timeout",                             default_value=sigterm_timeout                            ),
         DeclareLaunchArgument("simulate_localization",                       default_value=simulate_localization                      ),
         DeclareLaunchArgument("speed_condition",                             default_value=speed_condition                            ),
+        DeclareLaunchArgument("stand_still_speed_threshold",                 default_value=stand_still_speed_threshold                ),
         DeclareLaunchArgument("status_monitor_threshold",                    default_value=status_monitor_threshold                   ),
         DeclareLaunchArgument("stuck_jump_distance",                         default_value=stuck_jump_distance                        ),
         DeclareLaunchArgument("stuck_jump_timeout",                          default_value=stuck_jump_timeout                         ),

@@ -17,6 +17,7 @@
 #include <geometry/distance.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/transform.hpp>
+#include <get_parameter/get_parameter.hpp>
 #include <limits>
 #include <rclcpp/rclcpp.hpp>
 #include <scenario_simulator_exception/exception.hpp>
@@ -39,18 +40,24 @@ namespace
 ///
 /// A planner that creeps never reaches exactly zero, so a strict epsilon resets the duration
 /// every tick and a stuck entity is never detected as standing still. The value is what "not
-/// moving" means for that check, so it has to exceed the speed a creeping planner holds. It is
-/// read once from SSV2_STAND_STILL_SPEED_MPS so an evaluation can change it without rebuilding.
+/// moving" means for that check, so it has to exceed the speed a creeping planner holds. An
+/// evaluation can change it without rebuilding, and it is read once. In order of precedence: the
+/// ROS parameter `stand_still_speed_threshold`, the environment variable
+/// SSV2_STAND_STILL_SPEED_MPS, then 0.4.
 auto standStillSpeedThreshold() -> double
 {
   static const double threshold = []() {
-    if (const auto * const value = std::getenv("SSV2_STAND_STILL_SPEED_MPS")) {
-      try {
-        return std::stod(value);
-      } catch (const std::exception &) {
+    const double from_environment = []() {
+      if (const auto * const value = std::getenv("SSV2_STAND_STILL_SPEED_MPS")) {
+        try {
+          return std::stod(value);
+        } catch (const std::exception &) {
+        }
       }
-    }
-    return 0.4;
+      return 0.4;
+    }();
+    // getParameter declares the parameter with this default when none was given.
+    return common::getParameter<double>("stand_still_speed_threshold", from_environment);
   }();
   return threshold;
 }
