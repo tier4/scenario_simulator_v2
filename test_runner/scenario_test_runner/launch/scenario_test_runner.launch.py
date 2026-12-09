@@ -71,6 +71,13 @@ def default_rviz_config_file():
     return Path(get_package_share_directory("traffic_simulator")) / "config/scenario_simulator_v2.rviz"
 
 
+def strip_suffix(name, suffix):
+    """Return (whether `name` ends with `suffix`, `name` without that suffix)."""
+    if name.endswith(suffix):
+        return True, name[: -len(suffix)]
+    return False, name
+
+
 def launch_setup(context, *args, **kwargs):
     # fmt: off
     architecture_type                           = LaunchConfiguration("architecture_type",                           default="awf/universe/20240605")
@@ -124,23 +131,17 @@ def launch_setup(context, *args, **kwargs):
     vehicle_model                               = LaunchConfiguration("vehicle_model",                               default="default_vehicle")
     vehicle_id                                  = LaunchConfiguration("vehicle_id",                                  default="default")
     # Godot simulator options
-    godot_executable                            = LaunchConfiguration("godot_executable",                            default="/home/kotaroyoshimoto/Downloads/godot_autoware_simulator.x86_64")
+    godot_executable                            = LaunchConfiguration("godot_executable",                            default="")
     # CARLA options
     carla_path                                  = LaunchConfiguration("carla_path",                                  default="")
     # fmt: on
+    # The suffixes are stripped in this order, each at most once ("_perfect_tracker" must come after
+    # "_external_perfect_tracker", which ends with it).
     vehicle_model_name = vehicle_model.perform(context)
-    use_carla = vehicle_model_name.endswith("_carla")
-    if use_carla:
-        vehicle_model_name = vehicle_model_name[: -len("_carla")]
-    use_godot_sim = vehicle_model_name.endswith("_godot")
-    if use_godot_sim:
-        vehicle_model_name = vehicle_model_name[: -len("_godot")]
-    use_external_perfect_tracker_sim = vehicle_model_name.endswith("_external_perfect_tracker")
-    if use_external_perfect_tracker_sim:
-        vehicle_model_name = vehicle_model_name[: -len("_external_perfect_tracker")]
-    use_perfect_tracker_sim = vehicle_model_name.endswith("_perfect_tracker")
-    if use_perfect_tracker_sim:
-        vehicle_model_name = vehicle_model_name[: -len("_perfect_tracker")]
+    use_carla, vehicle_model_name = strip_suffix(vehicle_model_name, "_carla")
+    use_godot_sim, vehicle_model_name = strip_suffix(vehicle_model_name, "_godot")
+    use_external_perfect_tracker_sim, vehicle_model_name = strip_suffix(vehicle_model_name, "_external_perfect_tracker")
+    use_perfect_tracker_sim, vehicle_model_name = strip_suffix(vehicle_model_name, "_perfect_tracker")
     carla_path_str = ""
     if use_carla:
         path_str = carla_path.perform(context)
