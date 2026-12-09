@@ -1,5 +1,17 @@
 # scenario_simulator_v2
 
+> [!WARNING]
+> **[DO NOT MERGE]** このブランチ（`feature/vehicle_model_tuner`）は、車両モデル同定ツール
+> [vehicle_model_tuner](https://github.com/tier4/vehicle_model_tuner) が読み込む
+> `libvehicle_model_wrapper.so` のビルド元を固定するためのものです。
+>
+> - 使うのは `simulation/simple_vehicle_models` だけです（同定用の拡張 C ABI と
+>   `DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE` のモデルを含む）。
+> - `develop` には追従させません。`develop` には `simple_vehicle_models` パッケージが無く、
+>   レシピはコミットと `.so` の sha256 でビルド元を特定するためです。
+> - `develop` 側（`simple_sensor_simulator`）のモデルとは `steer_bias` の置き方が違います。
+>   ここではヨー角のオフセットとして扱います。
+
 Scenario testing framework for Autoware.
 
 [![BuildAndRun](https://github.com/tier4/scenario_simulator_v2/actions/workflows/BuildAndRun.yaml/badge.svg)](https://github.com/tier4/scenario_simulator_v2/actions/workflows/BuildAndRun.yaml)
