@@ -44,6 +44,7 @@
 // outputs (the engine's own run-to-run determinism).
 
 #include "lockstep_runner/bag_time.hpp"
+#include "lockstep_runner/bag_message.hpp"
 #include "param_io.hpp"
 
 #include <autoware/lanelet2_utils/conversion.hpp>
@@ -85,6 +86,8 @@
 
 namespace
 {
+using lockstep_runner::bag_message::deserialize;
+using lockstep_runner::bag_message::ns;
 namespace fs = std::filesystem;
 using Nanoseconds = std::int64_t;
 using autoware_internal_planning_msgs::msg::CandidateTrajectories;
@@ -113,19 +116,6 @@ const std::string t_out = P + "output/trajectory", t_raw = P + "debug/optimizati
 // The node's postprocessing takes the measured acceleration: the last one it received.
 const std::string t_acc = "/localization/acceleration";
 #endif
-
-template <typename T>
-T deserialize(const rclcpp::SerializedMessage & serialized)
-{
-  T message;
-  rclcpp::Serialization<T>().deserialize_message(&serialized, &message);
-  return message;
-}
-
-Nanoseconds ns(const builtin_interfaces::msg::Time & t)
-{
-  return static_cast<Nanoseconds>(t.sec) * 1'000'000'000LL + t.nanosec;
-}
 
 struct Input
 {

@@ -35,6 +35,7 @@
 // for "trajectory_selector_node: <status>" just after that output.
 
 #include "lockstep_runner/bag_time.hpp"
+#include "lockstep_runner/bag_message.hpp"
 #include "param_io.hpp"
 #include "planning.hpp"
 
@@ -69,6 +70,8 @@
 
 namespace
 {
+using lockstep_runner::bag_message::deserialize;
+using lockstep_runner::bag_message::ns;
 using Nanoseconds = std::int64_t;
 using autoware_internal_planning_msgs::msg::CandidateTrajectories;
 using autoware_planning_msgs::msg::Trajectory;
@@ -84,19 +87,6 @@ const std::string t_ml = "/planning/generator/diffusion_planner/candidate_trajec
                   t_tl = "/perception/traffic_light_recognition/traffic_signals",
                   t_route = "/planning/mission_planning/route", t_map = "/map/vector_map";
 const std::string selector_prefix = "trajectory_selector_node: ";
-
-template <typename T>
-T deserialize(const rclcpp::SerializedMessage & serialized)
-{
-  T message;
-  rclcpp::Serialization<T>().deserialize_message(&serialized, &message);
-  return message;
-}
-
-Nanoseconds ns(const builtin_interfaces::msg::Time & t)
-{
-  return static_cast<Nanoseconds>(t.sec) * 1'000'000'000LL + t.nanosec;
-}
 
 struct Message
 {

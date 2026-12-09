@@ -20,6 +20,7 @@
 // Exit code: the number of failed checks.
 
 #include "lockstep_runner/control.hpp"
+#include "lockstep_runner/check_support.hpp"
 #include "lockstep_runner/seams.hpp"  // the header the runner includes with control.hpp
 
 #include <autoware/mpc_lateral_controller/mpc_lateral_controller.hpp>
@@ -42,6 +43,9 @@
 
 namespace
 {
+using lockstep_runner::check_support::check;
+using lockstep_runner::check_support::expect;
+using lockstep_runner::check_support::failures;
 using lockstep_runner::Control;
 using lockstep_runner::DiagnosticArray;
 using lockstep_runner::DiagnosticStatus;
@@ -53,24 +57,6 @@ using autoware_adapi_v1_msgs::msg::OperationModeState;
 constexpr Nanoseconds ms = 1'000'000;
 constexpr Nanoseconds epoch = 1'783'995'996'819'439'711;  // the bag time of scenario time 0 (m1-loop)
 constexpr Nanoseconds control_period = 30 * ms;
-
-int failures = 0;
-
-void check(const std::string & name, const std::function<std::string()> & body)
-{
-  try {
-    std::printf("[%s] OK: %s\n", name.c_str(), body().c_str());
-  } catch (const std::exception & error) {
-    ++failures;
-    std::printf("[%s] FAIL: %s\n", name.c_str(), error.what());
-  }
-  std::fflush(stdout);
-}
-
-void expect(bool condition, const std::string & what)
-{
-  if (!condition) throw std::runtime_error(what);
-}
 
 void expect_near(double actual, double expected, double tolerance, const std::string & what)
 {

@@ -38,6 +38,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include "lockstep_runner/check_support.hpp"
 #include <deque>
 #include <functional>
 #include <memory>
@@ -49,30 +50,15 @@
 
 namespace
 {
+using lockstep_runner::check_support::check;
+using lockstep_runner::check_support::expect;
+using lockstep_runner::check_support::failures;
 using openscenario_interpreter::Interpreter;
 using ParamMap = std::unordered_map<std::string, rclcpp::Parameter>;
 namespace headless = openscenario_interpreter::headless;
 namespace sim = autoware::simulator::simple_planning_simulator;
 
 constexpr double frame_rate = 30.0;
-int failures = 0;
-
-void check(const std::string & name, const std::function<std::string()> & body)
-{
-  try {
-    std::printf("[%s] OK: %s\n", name.c_str(), body().c_str());
-  } catch (const std::exception & error) {
-    ++failures;
-    std::printf("[%s] FAIL: %s\n", name.c_str(), error.what());
-  }
-  std::fflush(stdout);
-}
-
-void expect(bool condition, const std::string & what)
-{
-  if (!condition) throw std::runtime_error(what);
-}
-
 ParamMap load_param_map(const std::string & yaml_path)
 {
   rcl_params_t * params = rcl_yaml_node_struct_init(rcl_get_default_allocator());
