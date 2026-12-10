@@ -14,41 +14,40 @@
 
 #include <gtest/gtest.h>
 
-#include <geometry/intersection/collision.hpp>
-#include <scenario_simulator_exception/exception.hpp>
+#include <traffic_simulator/utils/collision.hpp>
 
-#include "../test_utils.hpp"
+#include "../helper_functions.hpp"
 
 TEST(Collision, DifferentHeight)
 {
   geometry_msgs::msg::Pose pose0;
-  geometry_msgs::msg::Pose pose1 = makePose(0.0, 0.0, 30.0);
-  traffic_simulator_msgs::msg::BoundingBox box = makeBbox(1.0, 1.0, 1.0);
-  EXPECT_FALSE(math::geometry::checkCollision2D(pose0, box, pose1, box));
+  geometry_msgs::msg::Pose pose1 = makePose(makePoint(0.0, 0.0, 30.0));
+  traffic_simulator_msgs::msg::BoundingBox box = makeSmallBoundingBox();
+  EXPECT_FALSE(traffic_simulator::checkCollision2D(pose0, box, pose1, box));
 }
 
 TEST(Collision, SamePosition)
 {
   geometry_msgs::msg::Pose pose0;
   geometry_msgs::msg::Pose pose1;
-  traffic_simulator_msgs::msg::BoundingBox box = makeBbox(1.0, 1.0, 1.0);
-  EXPECT_TRUE(math::geometry::checkCollision2D(pose0, box, pose1, box));
+  traffic_simulator_msgs::msg::BoundingBox box = makeSmallBoundingBox();
+  EXPECT_TRUE(traffic_simulator::checkCollision2D(pose0, box, pose1, box));
 }
 
 TEST(Collision, SameHeightNoCollision)
 {
-  geometry_msgs::msg::Pose pose0 = makePose(0.0, 0.0, 30.0);
+  geometry_msgs::msg::Pose pose0 = makePose(makePoint(0.0, 0.0, 30.0));
   geometry_msgs::msg::Pose pose1;
-  traffic_simulator_msgs::msg::BoundingBox box = makeBbox(1.0, 1.0, 1.0);
-  EXPECT_FALSE(math::geometry::checkCollision2D(pose0, box, pose1, box));
+  traffic_simulator_msgs::msg::BoundingBox box = makeSmallBoundingBox();
+  EXPECT_FALSE(traffic_simulator::checkCollision2D(pose0, box, pose1, box));
 }
 
 TEST(Collision, Touching)
 {
   geometry_msgs::msg::Pose pose0;
-  geometry_msgs::msg::Pose pose1 = makePose(1.0, 1.0, 1.0);
-  traffic_simulator_msgs::msg::BoundingBox box = makeBbox(1.0, 1.0, 1.0);
-  EXPECT_TRUE(math::geometry::checkCollision2D(pose0, box, pose1, box));
+  geometry_msgs::msg::Pose pose1 = makePose(makePoint(1.0, 1.0, 1.0));
+  traffic_simulator_msgs::msg::BoundingBox box = makeSmallBoundingBox();
+  EXPECT_TRUE(traffic_simulator::checkCollision2D(pose0, box, pose1, box));
 }
 
 int main(int argc, char ** argv)

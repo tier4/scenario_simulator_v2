@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <geometry/intersection/collision.hpp>
 #include <traffic_simulator/api/api.hpp>
+#include <traffic_simulator/utils/collision.hpp>
 
 namespace traffic_simulator
 {
@@ -350,7 +350,7 @@ auto API::checkCollision(
     isEntityExist(second_entity_name)) {
     const auto & first_entity = getEntity(first_entity_name);
     const auto & second_entity = getEntity(second_entity_name);
-    return math::geometry::checkCollision2D(
+    return checkCollision2D(
       first_entity.getMapPose(), first_entity.getBoundingBox(), second_entity.getMapPose(),
       second_entity.getBoundingBox());
   } else {

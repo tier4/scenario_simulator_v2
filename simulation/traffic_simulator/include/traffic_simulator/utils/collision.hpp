@@ -12,22 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef GEOMETRY__INTERSECTION__COLLISION_HPP_
-#define GEOMETRY__INTERSECTION__COLLISION_HPP_
+#ifndef TRAFFIC_SIMULATOR__UTILS__COLLISION_HPP_
+#define TRAFFIC_SIMULATOR__UTILS__COLLISION_HPP_
 
 #include <geometry/bounding_box.hpp>
 #include <geometry_msgs/msg/pose.hpp>
 #include <traffic_simulator_msgs/msg/bounding_box.hpp>
 
-namespace math
-{
-namespace geometry
+namespace traffic_simulator
 {
 bool checkCollision2D(
   const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
   const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1);
-}  // namespace geometry
+}  // namespace traffic_simulator
 
-}  // namespace math
-
-#endif  // GEOMETRY__INTERSECTION__COLLISION_HPP_
+#endif  // TRAFFIC_SIMULATOR__UTILS__COLLISION_HPP_
