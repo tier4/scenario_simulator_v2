@@ -5,10 +5,10 @@
 > [vehicle_model_tuner](https://github.com/tier4/vehicle_model_tuner) が読み込む
 > `libvehicle_model_wrapper.so` のビルド元を固定するためのものです。
 >
-> - 使うのは `simulation/simple_vehicle_models` だけです（同定用の拡張 C ABI と
->   `DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE` のモデルを含む）。
+> - 使うのは `simulation/simple_vehicle_models` だけです（同定用の拡張 C ABI と、
+>   `DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE`・`DELAY_STEER_VEL` を C ABI に載せたものを含む）。
 > - `develop` には追従させません。`develop` には `simple_vehicle_models` パッケージが無く、
->   レシピはコミットと `.so` の sha256 でビルド元を特定するためです。
+>   tuner はこのブランチのコミットでビルド元を特定するためです。
 > - `develop` 側（`simple_sensor_simulator`）のモデルとは `steer_bias` の置き方が違います。
 >   ここではヨー角のオフセットとして扱います。
 
