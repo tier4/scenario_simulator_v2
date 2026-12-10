@@ -38,7 +38,6 @@
   <depend>tf2_ros</depend>
   <depend>traffic_simulator_msgs</depend>
   <depend>sensor_msgs</depend>
-  <depend>geometry</depend>
 
   <test_depend>ament_cmake_copyright</test_depend>
   <test_depend>ament_cmake_gtest</test_depend>
