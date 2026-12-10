@@ -85,6 +85,11 @@ struct FieldOperatorApplicationEngine : public FieldOperatorApplication
   {
   }
 
+  auto getRouteLanelets() const -> std::vector<std::int64_t>
+  {
+    return concealer::getRouteLanelets(getRoute());
+  }
+
   auto getTurnIndicatorsCommandName() const -> std::string
   {
     switch (getTurnIndicatorsCommand().command) {
