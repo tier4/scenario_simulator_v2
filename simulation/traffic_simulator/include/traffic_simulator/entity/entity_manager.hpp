@@ -125,7 +125,7 @@ public:
     auto makeEntityStatus = [&]() -> CanonicalizedEntityStatus {
       EntityStatus entity_status;
 
-      if constexpr (std::is_same_v<std::decay_t<EntityType>, EgoEntity>) {
+      if constexpr (std::is_base_of_v<EgoEntity, std::decay_t<EntityType>>) {
         if (isAnyEgoSpawned()) {
           THROW_SEMANTIC_ERROR("Multiple egos in the simulation are unsupported yet.");
         } else {
