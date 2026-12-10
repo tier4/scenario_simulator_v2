@@ -62,6 +62,23 @@ void SimModelDelaySteerVel::update(const double & dt)
   current_ax_ = (state_(IDX::VX) - prev_vx) / dt;
 }
 
+void SimModelDelaySteerVel::setInputQueues(
+  const std::deque<double> & vx_queue, const std::deque<double> & steer_queue)
+{
+  vx_input_queue_ = vx_queue;
+  steer_input_queue_ = steer_queue;
+}
+
+int SimModelDelaySteerVel::getVxQueueSize() const
+{
+  return static_cast<int>(vx_input_queue_.size());
+}
+
+int SimModelDelaySteerVel::getSteerQueueSize() const
+{
+  return static_cast<int>(steer_input_queue_.size());
+}
+
 void SimModelDelaySteerVel::initializeInputQueue(const double & dt)
 {
   size_t vx_input_queue_size = static_cast<size_t>(round(vx_delay_ / dt));

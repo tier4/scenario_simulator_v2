@@ -52,6 +52,19 @@ public:
    */
   ~SimModelDelaySteerVel() = default;
 
+  /**
+   * @brief replace internal velocity / steer delay queues with caller-supplied histories.
+   *        Used by C wrapper to inject actual past command history for per-step
+   *        real-vs-sim replay (see vehicle_model_c_wrapper.cpp).
+   */
+  void setInputQueues(const std::deque<double> & vx_queue, const std::deque<double> & steer_queue);
+
+  /**
+   * @brief sizes of the internal delay queues (driven by vx_delay / steer_delay / dt).
+   */
+  int getVxQueueSize() const;
+  int getSteerQueueSize() const;
+
 private:
   const double MIN_TIME_CONSTANT;  //!< @brief minimum time constant
 
