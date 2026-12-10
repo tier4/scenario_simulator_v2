@@ -12,15 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <geometry/quaternion/normalize.hpp>
+#include <cmath>
 #include <geometry/quaternion/slerp.hpp>
 #include <geometry/vector3/operator.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
+#include <geometry_msgs/msg/quaternion.hpp>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <rosbag2_cpp/reader.hpp>
 #include <rosbag2_storage/storage_filter.hpp>
 #include <rosbag2_storage/storage_options.hpp>
+#include <scenario_simulator_exception/exception.hpp>
 #include <simple_sensor_simulator/sensor_simulation/perception_reproducer_sensor/perception_reproducer_sensor.hpp>
 #include <stdexcept>
 #include <traffic_simulator/lanelet_wrapper/pose.hpp>
@@ -55,13 +57,31 @@ auto bagMessageTimestamp(const T & message)
     return message.time_stamp;
   }
 }
+
+// develop removed geometry/quaternion/{norm,normalize}.hpp as unused; this is the only user, so the
+// same arithmetic (hypot of hypots, then divide) lives here, which keeps the result bit for bit.
+auto normalizeQuaternion(const geometry_msgs::msg::Quaternion & q) -> geometry_msgs::msg::Quaternion
+{
+  const auto n = std::hypot(std::hypot(q.w, q.x), std::hypot(q.y, q.z));
+  if (std::fabs(n) <= std::numeric_limits<double>::epsilon()) {
+    THROW_SIMULATION_ERROR(
+      "Norm of Quaternion(", q.w, ",", q.x, ",", q.y, ",", q.z, ") is ", n,
+      ". The norm of the quaternion you want to normalize should be greater than ",
+      std::numeric_limits<double>::epsilon());
+  }
+  return geometry_msgs::build<geometry_msgs::msg::Quaternion>()
+    .x(q.x / n)
+    .y(q.y / n)
+    .z(q.z / n)
+    .w(q.w / n);
+}
 }  // namespace
 
 auto TFStreamFromOdometry::pushMessage(
   double time_s, const std::shared_ptr<rcutils_uint8_array_t> & data) -> void
 {
   auto odometry = deserialize(data);
-  odometry.pose.pose.orientation = math::geometry::normalize(odometry.pose.pose.orientation);
+  odometry.pose.pose.orientation = normalizeQuaternion(odometry.pose.pose.orientation);
   data_.emplace_back(time_s, odometry);
 }
 
