@@ -44,6 +44,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <tier4_external_api_msgs/msg/emergency.hpp>
 #include <tier4_external_api_msgs/srv/engage.hpp>
+#include <tier4_external_api_msgs/srv/reset_mrm.hpp>
 #include <tier4_external_api_msgs/srv/set_velocity_limit.hpp>
 #include <tier4_rtc_msgs/msg/cooperate_status_array.hpp>
 #include <tier4_rtc_msgs/srv/auto_mode_with_module.hpp>
@@ -77,6 +78,12 @@ struct FieldOperatorApplication : public rclcpp::Node
   const std::string mrm_behavior_name_source;
 
   /*
+     Whether to reset MRM through /system/mrm/reset after the initialization. Read once in the
+     constructor and only read afterwards, in the same way as mrm_behavior_name_source.
+  */
+  const bool reset_mrm_after_initialization;
+
+  /*
      Names of MRM behaviors listed by /api/fail_safe/list_mrm_description (keyed by behavior number).
      Used only when mrm_behavior_name_source is "description", and null until they are loaded.
      They are loaded in the task queue thread and read in the thread that spins the executor, so the
@@ -106,6 +113,7 @@ struct FieldOperatorApplication : public rclcpp::Node
   using Engage                          = tier4_external_api_msgs::srv::Engage;
   using InitializeLocalization          = autoware_adapi_v1_msgs::srv::InitializeLocalization;
   using ListMrmDescription              = autoware_adapi_v1_msgs::srv::ListMrmDescription;
+  using ResetMrm                        = tier4_external_api_msgs::srv::ResetMrm;
   using SetRoute                        = autoware_adapi_v1_msgs::srv::SetRoute;
   using SetRoutePoints                  = autoware_adapi_v1_msgs::srv::SetRoutePoints;
   using AutoModeWithModule              = tier4_rtc_msgs::srv::AutoModeWithModule;
@@ -140,6 +148,7 @@ struct FieldOperatorApplication : public rclcpp::Node
   Service<ChangeOperationMode>    requestEnableAutowareControl;
   Service<ChangeOperationMode>    requestChangeToStop;
   Service<ListMrmDescription>     requestListMrmDescription;
+  Service<ResetMrm>               requestResetMrm;
   // clang-format on
 
   rclcpp::executors::SingleThreadedExecutor executor;
@@ -189,6 +198,8 @@ struct FieldOperatorApplication : public rclcpp::Node
   auto initialize(const geometry_msgs::msg::Pose &) -> void;
 
   auto loadMrmBehaviorNames() -> void;
+
+  auto resetMrmAfterInitialization() -> void;
 
   [[deprecated(
     "This function was deprecated since version 16.5.0 (released on 20250603). It will be deleted "

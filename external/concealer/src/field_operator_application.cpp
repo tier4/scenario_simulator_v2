@@ -17,11 +17,13 @@
 #include <concealer/is_package_exists.hpp>
 #include <concealer/member_detector.hpp>
 #include <get_parameter/get_parameter.hpp>
+#include <chrono>
 #include <cstdlib>
 #include <exception>
 #include <iomanip>
 #include <scenario_simulator_exception/exception.hpp>
 #include <system_error>
+#include <thread>
 
 namespace concealer
 {
@@ -85,6 +87,7 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   autoware_shutdown_timeout(common::getParameter<int>("autoware_shutdown_timeout", 20)),
   time_limit(std::chrono::steady_clock::now() + std::chrono::seconds(common::getParameter<int>("initialize_duration"))),
   mrm_behavior_name_source(common::getParameter<std::string>("mrm_behavior_name_source", "legacy")),
+  reset_mrm_after_initialization(common::getParameter<bool>("reset_mrm_after_initialization", false)),
   getAutowareState("/autoware/state", rclcpp::QoS(1), *this),
   getCommand("/control/command/control_cmd", rclcpp::QoS(1), *this),
   getCooperateStatusArray("/api/external/get/rtc_status", rclcpp::QoS(1), *this),
@@ -208,7 +211,8 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   requestSetVelocityLimit("/api/autoware/set/velocity_limit", *this),
   requestEnableAutowareControl("/api/operation_mode/enable_autoware_control", *this),
   requestChangeToStop("/api/operation_mode/change_to_stop", *this),
-  requestListMrmDescription("/api/fail_safe/list_mrm_description", *this)
+  requestListMrmDescription("/api/fail_safe/list_mrm_description", *this),
+  requestResetMrm("/system/mrm/reset", *this)
 // clang-format on
 {
   executor.add_node(get_node_base_interface());
@@ -441,7 +445,32 @@ auto FieldOperatorApplication::initialize(const geometry_msgs::msg::Pose & initi
             LegacyAutowareState::initializing, LegacyAutowareState::waiting_for_route);
           break;
       }
+      resetMrmAfterInitialization();
     });
+  }
+}
+
+/*
+   With reset_mrm_after_initialization:=true, reset MRM through /system/mrm/reset (served by
+   autoware_mrm_reset_manager, which resets the diagnostic graph and, on a redundant system, the
+   redundancy switcher) after the initialization. When the diagnostic graph latches errors, errors
+   raised while Autoware starts would remain without this reset, and MRM would not end.
+   The reset is requested 10 seconds after the initialization so that such errors have been raised.
+   NOTE: The duration is not decided by any technical reasons.
+*/
+auto FieldOperatorApplication::resetMrmAfterInitialization() -> void
+{
+  if (reset_mrm_after_initialization) {
+    for (const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+         std::chrono::steady_clock::now() < deadline;) {
+      if (finalized.load()) {
+        return;
+      } else {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+    }
+    requestResetMrm(std::make_shared<ResetMrm::Request>(), 10);
+    RCLCPP_INFO_STREAM(get_logger(), "Reset MRM through /system/mrm/reset.");
   }
 }
 
