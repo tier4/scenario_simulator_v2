@@ -13,8 +13,6 @@
 // limitations under the License.
 
 #include <boost/lexical_cast.hpp>
-#include <concealer/field_operator_application.hpp>
-#include <concealer/launch.hpp>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -36,99 +34,10 @@ namespace entity
 {
 EgoEntity::EgoEntity(
   const std::string & name, const CanonicalizedEntityStatus & entity_status,
-  const traffic_simulator_msgs::msg::VehicleParameters & parameters,
-  const Configuration & configuration,
-  const rclcpp::node_interfaces::NodeParametersInterface::SharedPtr & node_parameters)
-: VehicleEntity(name, entity_status, parameters), FieldOperatorApplication([&]() {
-    if (const auto architecture_type = common::getParameter<std::string>(
-          node_parameters, "architecture_type", "awf/universe/20240605");
-        architecture_type.find("awf/universe") != std::string::npos) {
-      auto parameters =
-        common::getParameter<std::vector<std::string>>(node_parameters, "autoware.", {});
-      std::string vehicle_id;
-
-      try {
-        vehicle_id = common::getParameter<std::string>(node_parameters, "vehicle_id");
-      } catch (...) {
-        vehicle_id = std::to_string(common::getParameter<int>(node_parameters, "vehicle_id"));
-      }
-      if (vehicle_id != "default" && !vehicle_id.empty()) {
-        parameters.push_back("vehicle_id:=" + vehicle_id);
-      }
-      // clang-format off
-      parameters.push_back("map_path:=" + configuration.map_path.string());
-      parameters.push_back("lanelet2_map_file:=" + configuration.getLanelet2MapFile());
-      parameters.push_back("pointcloud_map_file:=" + configuration.getPointCloudMapFile());
-      parameters.push_back("sensor_model:=" + common::getParameter<std::string>(node_parameters, "sensor_model"));
-      parameters.push_back("vehicle_model:=" + common::getParameter<std::string>(node_parameters, "vehicle_model"));
-      parameters.push_back("rviz_config:=" + common::getParameter<std::string>(node_parameters, "rviz_config"));
-      parameters.push_back("scenario_simulation:=true");
-      parameters.push_back("use_foa:=false");
-      parameters.push_back("perception/enable_traffic_light:=" + std::string(architecture_type >= "awf/universe/20230906" ? "true" : "false"));
-      parameters.push_back("use_sim_time:=" + std::string(common::getParameter<bool>(node_parameters, "use_sim_time", false) ? "true" : "false"));
-      parameters.push_back("localization_sim_mode:=" + std::string(common::getParameter<bool>(node_parameters, "simulate_localization") ? "api" : "pose_twist_estimator"));
-      // clang-format on
-
-      return common::getParameter<bool>(node_parameters, "launch_autoware", true)
-               ? concealer::ros2_launch(
-                   common::getParameter<std::string>(node_parameters, "autoware_launch_package"),
-                   common::getParameter<std::string>(node_parameters, "autoware_launch_file"),
-                   parameters)
-               : 0;
-    } else {
-      throw common::SemanticError(
-        "Unexpected architecture_type ", std::quoted(architecture_type), " was given.");
-    }
-  }())
+  const traffic_simulator_msgs::msg::VehicleParameters & parameters)
+: VehicleEntity(name, entity_status, parameters)
 {
 }
-
-auto EgoEntity::engage() -> void { FieldOperatorApplication::engage(); }
-
-auto EgoEntity::isEngaged() const -> bool { return engaged(); }
-
-auto EgoEntity::isEngageable() const -> bool { return engageable(); }
-
-auto EgoEntity::sendCooperateCommand(const std::string & module_name, const std::string & command)
-  -> void
-{
-  FieldOperatorApplication::sendCooperateCommand(module_name, command);
-}
-
-auto EgoEntity::requestAutoModeForCooperation(const std::string & module_name, bool enable) -> void
-{
-  FieldOperatorApplication::requestAutoModeForCooperation(module_name, enable);
-}
-
-auto EgoEntity::getMinimumRiskManeuverBehaviorName() const -> std::string
-{
-  return minimum_risk_maneuver_behavior;
-}
-
-auto EgoEntity::getMinimumRiskManeuverStateName() const -> std::string
-{
-  return minimum_risk_maneuver_state;
-}
-
-auto EgoEntity::getEmergencyStateName() const -> std::string { return minimum_risk_maneuver_state; }
-
-auto EgoEntity::getTurnIndicatorsCommandName() const -> std::string
-{
-  switch (getTurnIndicatorsCommand().command) {
-    case autoware_vehicle_msgs::msg::TurnIndicatorsCommand::DISABLE:
-      return "DISABLE";
-    case autoware_vehicle_msgs::msg::TurnIndicatorsCommand::ENABLE_LEFT:
-      return "ENABLE_LEFT";
-    case autoware_vehicle_msgs::msg::TurnIndicatorsCommand::ENABLE_RIGHT:
-      return "ENABLE_RIGHT";
-    case autoware_vehicle_msgs::msg::TurnIndicatorsCommand::NO_COMMAND:
-      return "NO_COMMAND";
-    default:
-      return "";
-  }
-}
-
-auto EgoEntity::getCurrentAction() const -> std::string { return getLegacyAutowareState(); }
 
 auto EgoEntity::getBehaviorParameter() const -> traffic_simulator_msgs::msg::BehaviorParameter
 {
@@ -149,17 +58,6 @@ auto EgoEntity::getObstacle() -> std::optional<traffic_simulator_msgs::msg::Obst
   return std::nullopt;
 }
 
-auto EgoEntity::getRouteLanelets(double /*unused horizon*/) -> lanelet::Ids
-{
-  lanelet::Ids ids{};
-
-  for (const auto & point : getPathWithLaneId().points) {
-    ids += point.lane_ids;
-  }
-
-  return ids;
-}
-
 auto EgoEntity::getCurrentPose() const -> const geometry_msgs::msg::Pose &
 {
   return status_->getMapPose();
@@ -174,8 +72,6 @@ auto EgoEntity::getWaypoints() -> const traffic_simulator_msgs::msg::WaypointsAr
    */
   return traffic_simulator_msgs::msg::WaypointsArray{};
 }
-
-auto EgoEntity::updateFieldOperatorApplication() -> void { spinSome(); }
 
 void EgoEntity::onUpdate(double current_time, double step_time)
 {
@@ -206,14 +102,14 @@ void EgoEntity::onUpdate(double current_time, double step_time)
 void EgoEntity::requestAcquirePosition(const CanonicalizedLaneletPose & lanelet_pose)
 {
   traffic_simulator::RouteOption option;
-  option.allow_goal_modification = get_parameter_or<bool>("allow_goal_modification", false);
+  option.allow_goal_modification = allow_goal_modification_;
   return requestAcquirePosition(lanelet_pose, option);
 }
 
 void EgoEntity::requestAcquirePosition(const geometry_msgs::msg::Pose & map_pose)
 {
   traffic_simulator::RouteOption option;
-  option.allow_goal_modification = get_parameter_or<bool>("allow_goal_modification", false);
+  option.allow_goal_modification = allow_goal_modification_;
   return requestAcquirePosition(map_pose, option);
 }
 
@@ -236,14 +132,14 @@ void EgoEntity::requestAssignRoute(const std::vector<CanonicalizedLaneletPose> &
     route_poses.push_back(static_cast<geometry_msgs::msg::Pose>(lanelet_pose));
   }
   traffic_simulator::RouteOption option;
-  option.allow_goal_modification = get_parameter_or<bool>("allow_goal_modification", false);
+  option.allow_goal_modification = allow_goal_modification_;
   return requestAssignRoute(route_poses, option);
 }
 
 void EgoEntity::requestAssignRoute(const std::vector<geometry_msgs::msg::Pose> & route)
 {
   traffic_simulator::RouteOption option;
-  option.allow_goal_modification = get_parameter_or<bool>("allow_goal_modification", false);
+  option.allow_goal_modification = allow_goal_modification_;
   return requestAssignRoute(route, option);
 }
 
@@ -252,27 +148,15 @@ void EgoEntity::requestAssignRoute(
   const traffic_simulator::RouteOption & option)
 {
   if (option.use_lane_ids_for_routing) {
-    concealer::FieldOperatorApplication::RouteOption route_option;
-    route_option.allow_goal_modification = option.allow_goal_modification;
-
     assert(not route.empty());
 
     auto goal = static_cast<geometry_msgs::msg::Pose>(route.back());
-    using autoware_adapi_v1_msgs::msg::RouteSegment;
-    auto make_segment = [](const int64_t id) {
-      RouteSegment segment;
-      segment.preferred.id = id;
-      segment.preferred.type = "lane";
-      // NOTE: If traffic_simulator supports to the overlap of lanelet pose,
-      //       the second and subsequent lanelet pose are packed into segment.alternatives.
-      return segment;
-    };
 
-    std::vector<RouteSegment> route_segments;
+    lanelet::Ids route_lanelets;
     traffic_simulator::RoutingConfiguration routing_configuration;
     routing_configuration.allow_lane_change = true;
     if (auto current_lanelet_pose = getCanonicalizedLaneletPose()) {
-      route_segments.push_back(make_segment(current_lanelet_pose->getLaneletId()));
+      route_lanelets.push_back(current_lanelet_pose->getLaneletId());
     } else {
       throw common::Error(
         "Failed to get current lanelet of ego entity. (", __FILE__, ":", __LINE__, ")");
@@ -281,30 +165,23 @@ void EgoEntity::requestAssignRoute(
     for (const auto & route_point : route) {
       // NOTE: Interpolating between lanelets because set route API requires continuous lanelet ids on lanelet graph
       auto segment_route = route::routeFromGraph(
-        route_segments.back().preferred.id, route_point.getLaneletId(), routing_configuration);
-      std::transform(
-        segment_route.begin(), segment_route.end(), std::back_inserter(route_segments),
-        [make_segment](const int64_t & lanelet_id) { return make_segment(lanelet_id); });
+        route_lanelets.back(), route_point.getLaneletId(), routing_configuration);
+      route_lanelets.insert(route_lanelets.end(), segment_route.begin(), segment_route.end());
     }
 
     // NOTE: Make the lanelet IDs unique, because set route API recognizes duplicate IDs as loops and does not accept.
-    route_segments.erase(
-      std::unique(
-        route_segments.begin(), route_segments.end(),
-        [](const RouteSegment & a, const RouteSegment & b) {
-          return a.preferred.id == b.preferred.id;
-        }),
-      route_segments.end());
+    route_lanelets.erase(
+      std::unique(route_lanelets.begin(), route_lanelets.end()), route_lanelets.end());
 
     requestClearRoute();
 
-    if (not initialized) {
+    if (not initialized()) {
       initialize(getMapPose());
-      plan(goal, route_segments, route_option);
+      plan(goal, route_lanelets, option.allow_goal_modification);
       // NOTE: engage() will be executed at simulation-time 0.
     } else {
-      plan(goal, route_segments, route_option);
-      FieldOperatorApplication::engage();
+      plan(goal, route_lanelets, option.allow_goal_modification);
+      engage();
     }
   } else {
     std::vector<geometry_msgs::msg::Pose> route_poses;
@@ -330,9 +207,6 @@ void EgoEntity::requestAssignRoute(
   } else {
     requestClearRoute();
 
-    concealer::FieldOperatorApplication::RouteOption route_option;
-    route_option.allow_goal_modification = option.allow_goal_modification;
-
     assert(not route.empty());
 
     auto goal = route.back();
@@ -341,13 +215,13 @@ void EgoEntity::requestAssignRoute(
       waypoints.assign(route.begin(), route.end() - 1);
     }
 
-    if (not initialized) {
+    if (not initialized()) {
       initialize(getMapPose());
-      plan(goal, waypoints, route_option);
+      plan(goal, waypoints, option.allow_goal_modification);
       // NOTE: engage() will be executed at simulation-time 0.
     } else {
-      plan(goal, waypoints, route_option);
-      FieldOperatorApplication::engage();
+      plan(goal, waypoints, option.allow_goal_modification);
+      engage();
     }
   }
 }
@@ -394,21 +268,17 @@ auto EgoEntity::requestSpeedChange(
     "purposes only.");
 }
 
-auto EgoEntity::requestClearRoute() -> void { clearRoute(); }
-
 auto EgoEntity::requestReplanRoute(
   const std::vector<geometry_msgs::msg::PoseStamped> & route, const bool allow_goal_modification)
   -> void
 {
-  clearRoute();
+  requestClearRoute();
   /*
     NOTE:
       This function does not support use_lane_ids_for_routing option.
       The developers should consider manual override simulation to determine whether support it or not.
    */
   {
-    concealer::FieldOperatorApplication::RouteOption route_option;
-    route_option.allow_goal_modification = allow_goal_modification;
     assert(not route.empty());
     std::vector<geometry_msgs::msg::Pose> waypoints;
     if (route.size() > 1) {
@@ -416,10 +286,10 @@ auto EgoEntity::requestReplanRoute(
         route.begin(), route.end() - 1, waypoints.begin(),
         [](const geometry_msgs::msg::PoseStamped & pose) { return pose.pose; });
     }
-    plan(route.back().pose, waypoints, route_option);
+    plan(route.back().pose, waypoints, allow_goal_modification);
   }
   enableAutowareControl();
-  FieldOperatorApplication::engage();
+  engage();
 }
 
 auto EgoEntity::getDefaultDynamicConstraints() const
@@ -454,7 +324,6 @@ auto EgoEntity::requestSpeedChange(
 auto EgoEntity::setVelocityLimit(double value) -> void  //
 {
   behavior_parameter_.dynamic_constraints.max_speed = value;
-  FieldOperatorApplication::setVelocityLimit(value);
 }
 
 auto EgoEntity::setMapPose(const geometry_msgs::msg::Pose & map_pose) -> void

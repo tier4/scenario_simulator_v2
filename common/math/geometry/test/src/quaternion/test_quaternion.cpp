@@ -15,7 +15,6 @@
 #include <gtest/gtest.h>
 
 #include <geometry/quaternion/is_like_quaternion.hpp>
-#include <geometry/quaternion/make_quaternion.hpp>
 #include <geometry/quaternion/operator.hpp>
 
 #include "../expect_eq_macros.hpp"
@@ -28,10 +27,11 @@ TEST(Quaternion, operator_addition)
 {
   using math::geometry::operator+;
 
-  const auto q1 = math::geometry::makeQuaternion(0, 1, 0, 1);
-  const auto q2 = math::geometry::makeQuaternion(0, 1, 0, 1);
+  const auto q1 = geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(1).z(0).w(1);
+  const auto q2 = geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(1).z(0).w(1);
   const auto ans = q1 + q2;
-  EXPECT_QUATERNION_EQ(ans, math::geometry::makeQuaternion(0, 2, 0, 2))
+  EXPECT_QUATERNION_EQ(
+    ans, geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(2).z(0).w(2))
 }
 
 /**
@@ -41,10 +41,11 @@ TEST(Quaternion, operator_subtraction)
 {
   using math::geometry::operator-;
 
-  const auto q1 = math::geometry::makeQuaternion(0, 1, 0, 1);
-  const auto q2 = math::geometry::makeQuaternion(0, 1, 0, 1);
+  const auto q1 = geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(1).z(0).w(1);
+  const auto q2 = geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(1).z(0).w(1);
   const auto ans = q1 - q2;
-  EXPECT_QUATERNION_EQ(ans, math::geometry::makeQuaternion(0, 0, 0, 0))
+  EXPECT_QUATERNION_EQ(
+    ans, geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(0).z(0).w(0))
 }
 
 /**
@@ -54,10 +55,11 @@ TEST(Quaternion, operator_multiplication)
 {
   using math::geometry::operator*;
 
-  const auto q1 = math::geometry::makeQuaternion(0, 1, 0, 1);
-  const auto q2 = math::geometry::makeQuaternion(0, 1, 0, 1);
+  const auto q1 = geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(1).z(0).w(1);
+  const auto q2 = geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(1).z(0).w(1);
   const auto ans = q1 * q2;
-  EXPECT_QUATERNION_EQ(ans, math::geometry::makeQuaternion(0, 2, 0, 0))
+  EXPECT_QUATERNION_EQ(
+    ans, geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(2).z(0).w(0))
 }
 
 /**
@@ -67,10 +69,11 @@ TEST(Quaternion, operator_additionAssignment)
 {
   using math::geometry::operator+=;
 
-  auto q1 = math::geometry::makeQuaternion(0, 1, 0, 1);
-  const auto q2 = math::geometry::makeQuaternion(0, 1, 0, 1);
+  auto q1 = geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(1).z(0).w(1);
+  const auto q2 = geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(1).z(0).w(1);
   q1 += q2;
-  EXPECT_QUATERNION_EQ(q1, math::geometry::makeQuaternion(0, 2, 0, 2))
+  EXPECT_QUATERNION_EQ(
+    q1, geometry_msgs::build<geometry_msgs::msg::Quaternion>().x(0).y(2).z(0).w(2))
 }
 
 int main(int argc, char ** argv)
