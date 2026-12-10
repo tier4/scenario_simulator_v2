@@ -101,6 +101,8 @@ auto EgoEntitySimulation::makeSimulationModel(
   const traffic_simulator_msgs::msg::VehicleParameters & parameters)
   -> const std::shared_ptr<SimModelInterface>
 {
+  using namespace autoware::simulator::simple_planning_simulator;
+
   // clang-format off
   const auto acc_time_constant          = common::getRequiredParameter<double     >("acc_time_constant"           );
   const auto acc_time_delay             = common::getRequiredParameter<double     >("acc_time_delay"              );
@@ -128,25 +130,23 @@ auto EgoEntitySimulation::makeSimulationModel(
     case VehicleModelType::DELAY_STEER_ACC:
       return std::make_shared<SimModelDelaySteerAcc>(
         vel_lim, steer_lim, vel_rate_lim, steer_rate_lim, wheel_base, step_time, acc_time_delay,
-        acc_time_constant, steer_time_delay, steer_time_constant, steer_dead_band,
+        acc_time_constant, steer_time_delay, steer_time_constant, steer_dead_band, steer_bias,
         debug_acc_scaling_factor, debug_steer_scaling_factor);
 
     case VehicleModelType::DELAY_STEER_ACC_GEARED:
       return std::make_shared<SimModelDelaySteerAccGeared>(
         vel_lim, steer_lim, vel_rate_lim, steer_rate_lim, wheel_base, step_time, acc_time_delay,
-        acc_time_constant, steer_time_delay, steer_time_constant, steer_dead_band,
+        acc_time_constant, steer_time_delay, steer_time_constant, steer_dead_band, steer_bias,
         debug_acc_scaling_factor, debug_steer_scaling_factor);
 
     case VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD:
-      return std::make_shared<
-        autoware::simulator::simple_planning_simulator::SimModelDelaySteerAccGearedWoFallGuard>(
+      return std::make_shared<SimModelDelaySteerAccGearedWoFallGuard>(
         vel_lim, steer_lim, vel_rate_lim, steer_rate_lim, wheel_base, step_time, acc_time_delay,
         acc_time_constant, steer_time_delay, steer_time_constant, steer_dead_band, steer_bias,
         debug_acc_scaling_factor, debug_steer_scaling_factor, k_us);
 
     case VehicleModelType::DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE:
-      return std::make_shared<autoware::simulator::simple_planning_simulator::
-                                SimModelDelaySteerAccGearedWoFallGuardSeparateBrake>(
+      return std::make_shared<SimModelDelaySteerAccGearedWoFallGuardSeparateBrake>(
         vel_lim, steer_lim, vel_rate_lim, steer_rate_lim, wheel_base, step_time, acc_time_delay,
         acc_time_constant, steer_time_delay, steer_time_constant, steer_dead_band, steer_bias,
         debug_acc_scaling_factor, debug_steer_scaling_factor, k_us, brake_time_delay,
@@ -166,7 +166,7 @@ auto EgoEntitySimulation::makeSimulationModel(
     case VehicleModelType::DELAY_STEER_VEL:
       return std::make_shared<SimModelDelaySteerVel>(
         vel_lim, steer_lim, vel_rate_lim, steer_rate_lim, wheel_base, step_time, vel_time_delay,
-        vel_time_constant, steer_time_delay, steer_time_constant, steer_dead_band);
+        vel_time_constant, steer_time_delay, steer_time_constant, steer_dead_band, steer_bias);
 
     case VehicleModelType::IDEAL_STEER_ACC:
       return std::make_shared<SimModelIdealSteerAcc>(wheel_base);
