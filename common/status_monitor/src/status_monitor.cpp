@@ -17,7 +17,6 @@
 #include <cstdint>
 #include <iostream>
 #include <nlohmann/json.hpp>
-#include <rclcpp/rclcpp.hpp>
 #include <sstream>
 #include <status_monitor/status_monitor.hpp>
 
@@ -120,9 +119,7 @@ auto StatusMonitor::write() const -> void
     json["threads"].push_back(thread);
 
     if (not status.good()) {
-      RCLCPP_ERROR(
-        rclcpp::get_logger("status_monitor"), "%s of %s unresponsive for %ld ms.",
-        status.name.c_str(), name().c_str(), since_last_access_ms);
+      std::cerr << status.name << " of " << name() << " unresponsive for " << since_last_access_ms << " ms." << std::endl;
     }
   }
 
