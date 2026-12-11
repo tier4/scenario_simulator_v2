@@ -2,6 +2,77 @@
 Changelog for package geometry
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1939 <https://github.com/tier4/scenario_simulator_v2/issues/1939>`_ from tier4/refactor/remove-unused-collision-and-polygon-functions
+  Remove unused collision and polygon functions
+* Merge pull request `#1937 <https://github.com/tier4/scenario_simulator_v2/issues/1937>`_ from tier4/refactor/move-plane-to-simple-sensor-simulator
+  Dissolve math::geometry::Plane into the detection sensor
+* Merge pull request `#1928 <https://github.com/tier4/scenario_simulator_v2/issues/1928>`_ from tier4/perf/reduce-spline-calculations
+  Reduce spline calculations
+* Merge pull request `#1927 <https://github.com/tier4/scenario_simulator_v2/issues/1927>`_ from tier4/perf/reduce-container-malloc
+  Reduce container malloc
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge pull request `#1936 <https://github.com/tier4/scenario_simulator_v2/issues/1936>`_ from tier4/refactor/remove-unused-geometry-headers
+  Remove unused headers from geometry
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge pull request `#1920 <https://github.com/tier4/scenario_simulator_v2/issues/1920>`_ from tier4/refactor/remove-unused-dependencies
+  Remove unused dependencies from the package manifests
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Remove getMaxValue, getMinValue, filterByAxis and Axis from geometry
+  Primitive::getMax and Primitive::getMin were their only users.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove the unused function math::geometry::contains
+  Only its own tests used it.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove the header geometry/quaternion/make_quaternion.hpp
+  Only the test of the operators used makeQuaternion, as a helper to
+  build its operands. The test now builds them with the builder of the
+  message.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove the unused header geometry/vector3/internal_angle.hpp
+  Only the test of the function itself used getInternalAngle.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove the unused header geometry/quaternion/norm.hpp
+  Its only user was geometry/quaternion/normalize.hpp.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove the unused header geometry/quaternion/normalize.hpp
+  Nothing includes this header.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge remote-tracking branch 'origin/develop' into refactor/ego-entity-engine
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into refactor/remove-unused-dependencies
+* limit subspline collision queries
+* reuse transform Matrix for efficiency in transformPoints
+* reduce temporary allocations in Hermite and trajectory polygons
+* reserve vector capacity
+* Remove unused dependencies from the package manifests
+  The following dependencies were declared in `package.xml` but no trace of
+  their use was found in the sources, the build files or the launch files
+  of the package.
+  - `traffic_simulator`: `geographic_msgs`, `tier4_debug_msgs`,
+  `nlohmann-json-dev`, `libomp-dev`, `lanelet2_projection` and
+  `tinyxml2_vendor` (which was also found and linked in `CMakeLists.txt`)
+  - `openscenario_visualization`: `traffic_simulator`,
+  `traffic_simulator_msgs`, `visualization_msgs`, `color_names`,
+  `rclcpp_components` and `pkg-config`
+  - `geometry`: `tf2_ros`
+  - `do_nothing_plugin`: `behaviortree_cpp_v3`
+  - `openscenario_interpreter` and `simple_sensor_simulator`: `std_msgs`
+  - `simulation_interface`: `boost` (also found in `CMakeLists.txt`)
+  - `openscenario_utility`: `rclpy` and `python3-numpy`
+  - `scenario_test_runner`: `python3-xmlschema`
+  The following dependencies are used only by tests, so they are changed
+  from `depend` to `test_depend`.
+  - `traffic_simulator`: `ament_index_cpp`
+  - `scenario_test_runner`: `ament_copyright`, `ament_pep257` and
+  `python3-pytest`
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Contributors: Shota Minami, Tatsuya Yamasaki, abco20, yamacir-kit
+
 26.0.0 (2026-12-01)
 -------------------
 * Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint

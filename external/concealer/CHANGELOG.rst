@@ -2,6 +2,38 @@
 Changelog for package concealer
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1931 <https://github.com/tier4/scenario_simulator_v2/issues/1931>`_ from tier4/refactor/ego-entity-engine
+  Remove the dependency on concealer from traffic_simulator
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Merge remote-tracking branch 'origin/develop' into refactor/ego-entity-engine
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into refactor/remove-unused-dependencies
+* Move the conversion of the turn indicators command from `EgoEntity` to `FieldOperatorApplicationEngine`
+  After this change, the only name of concealer or of the Autoware messages
+  in `EgoEntity` is its base class.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the construction of route messages from `EgoEntity` to `FieldOperatorApplicationEngine`
+  `EgoEntity` now passes the route as lanelet IDs or poses, and a flag for
+  the goal modification. `FieldOperatorApplicationEngine::plan` makes the
+  route segments and the route option of Autoware from them.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the launch of Autoware from `EgoEntity` to `FieldOperatorApplicationEngine`
+  `concealer::FieldOperatorApplicationEngine` is a transitional adapter
+  between `EgoEntity` and `concealer::FieldOperatorApplication`. It will
+  hold the code of `EgoEntity` that depends on concealer, so that
+  traffic_simulator can stop depending on concealer later.
+  The constructor is a template, so that concealer does not have to know
+  `traffic_simulator::Configuration`.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Contributors: Shota Minami, Tatsuya Yamasaki, yamacir-kit
+
 26.0.0 (2026-12-01)
 -------------------
 * Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint
