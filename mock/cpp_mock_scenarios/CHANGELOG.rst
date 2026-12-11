@@ -2,6 +2,48 @@
 Changelog for package cpp_mock_scenarios
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1931 <https://github.com/tier4/scenario_simulator_v2/issues/1931>`_ from tier4/refactor/ego-entity-engine
+  Remove the dependency on concealer from traffic_simulator
+* Merge pull request `#1946 <https://github.com/tier4/scenario_simulator_v2/issues/1946>`_ from tier4/refactor/remove-unused-dependencies-of-traffic-simulator
+  Remove three dependencies of `traffic_simulator`
+* Hold allow_goal_modification in EgoEntity instead of a ROS 2 parameter
+  The flag was stored as a parameter of the node that the engine inherits,
+  which required two virtual functions with a name confusable with
+  common::getParameter and required the engine to be a rclcpp::Node. It is
+  now a member variable set by EgoEntity::setAllowGoalModification.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the dependency on rviz2 to the packages that launch it
+  traffic_simulator only installs an RViz configuration file and does not
+  use rviz2 itself. scenario_test_runner and cpp_mock_scenarios, whose
+  launch files start rviz2, now declare it as an execution dependency.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Merge remote-tracking branch 'origin/develop' into refactor/ego-entity-engine
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into refactor/remove-unused-dependencies
+* Remove the dependency on concealer from traffic_simulator
+  cpp_mock_scenarios and random_test_runner now give the type of the ego
+  entity that uses concealer, so they depend on concealer directly.
+  simple_sensor_simulator already used the headers of concealer and got
+  them only through traffic_simulator, so it also depends on concealer
+  directly now.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Let the callers of `API::spawn` give the type of the ego entity
+  `API::spawn` takes the type of the ego entity as a template argument and
+  uses it when the behavior is Autoware. Without the argument, `spawn`
+  works as before for the other behaviors, and throws an error for
+  Autoware.
+  After this change, no code of traffic_simulator refers to concealer.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Contributors: Shota Minami, Tatsuya Yamasaki, yamacir-kit
+
 26.0.0 (2026-12-01)
 -------------------
 * Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint

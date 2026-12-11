@@ -2,6 +2,30 @@
 Changelog for package context_gamma_planner
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1931 <https://github.com/tier4/scenario_simulator_v2/issues/1931>`_ from tier4/refactor/ego-entity-engine
+  Remove the dependency on concealer from traffic_simulator
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge pull request `#1926 <https://github.com/tier4/scenario_simulator_v2/issues/1926>`_ from tier4/perf/remove-euclidean-distance-map
+  Remove Euclidean distance maps from NPC updates
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Merge remote-tracking branch 'origin/develop' into refactor/ego-entity-engine
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into refactor/remove-unused-dependencies
+* Remove unused includes of concealer from `entity_base.hpp`
+  `entity_base.hpp` included the headers of concealer and of the Autoware
+  messages but did not use them. Two files of the behavior plugins got the
+  headers they use only through these includes, so they include them
+  directly now.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* remove Euclidean distance maps from NPC updates
+* Contributors: Shota Minami, Tatsuya Yamasaki, abco20, yamacir-kit
+
 26.0.0 (2026-12-01)
 -------------------
 * Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint
