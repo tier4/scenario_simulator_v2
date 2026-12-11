@@ -16,6 +16,7 @@
 
 #include <boost/qvm/vec_operations.hpp>
 #include <geometry/boost/qvm.hpp>
+#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 namespace context_gamma_planner
 {

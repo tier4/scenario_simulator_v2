@@ -17,6 +17,7 @@
 
 #include <simulation_interface/simulation_api_schema.pb.h>
 
+#include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
 #include <simulation_interface/conversions.hpp>
 #include <simulation_interface/zmq_multi_client.hpp>
 #include <std_msgs/msg/float64.hpp>
@@ -97,7 +98,7 @@ public:
 
   // entities, ego - spawn
   template <
-    typename PoseType, typename ParamsType,
+    typename EgoEntityType = void, typename PoseType, typename ParamsType,
     typename = std::enable_if_t<std::disjunction_v<
       std::is_same<std::decay_t<ParamsType>, traffic_simulator_msgs::msg::VehicleParameters>,
       std::is_same<std::decay_t<ParamsType>, traffic_simulator_msgs::msg::PedestrianParameters>,
@@ -113,8 +114,15 @@ public:
     auto register_to_entity_manager = [&]() -> entity::EntityBase & {
       if constexpr (std::is_same_v<ParamsType, VehicleParameters>) {
         if (behavior == VehicleBehavior::autoware()) {
-          return entity_manager_ptr_->spawnEntity<entity::EgoEntity>(
-            name, pose, parameters, getCurrentTime(), configuration_, node_parameters_);
+          if constexpr (std::is_void_v<EgoEntityType>) {
+            THROW_SEMANTIC_ERROR(
+              "Entity ", std::quoted(name),
+              " is to be controlled by Autoware, but the type of the ego entity is not given to "
+              "traffic_simulator::API::spawn.");
+          } else {
+            return entity_manager_ptr_->spawnEntity<EgoEntityType>(
+              name, pose, parameters, getCurrentTime(), configuration_, node_parameters_);
+          }
         } else {
           return entity_manager_ptr_->spawnEntity<entity::VehicleEntity>(
             name, pose, parameters, getCurrentTime(),
