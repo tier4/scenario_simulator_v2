@@ -13,7 +13,10 @@
 // limitations under the License.
 
 #include <algorithm>
-#include <geometry/quaternion/get_rotation_matrix.hpp>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <memory>
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <optional>
@@ -125,12 +128,9 @@ auto OccupancyGridSensor<nav_msgs::msg::OccupancyGrid>::getOccupancyGrid(
         simulation_interface::toMsg(s.pose(), pose);
         auto point = geometry_msgs::msg::Point();
         simulation_interface::toMsg(s.bounding_box().center(), point);
-        auto rotation = math::geometry::getRotationMatrix(pose.orientation);
-        auto center = (rotation * Eigen::Vector3d(point.x, point.y, point.z)).eval();
-
-        pose.position.x += center.x();
-        pose.position.y += center.y();
-        pose.position.z += center.z();
+        using boost::qvm::operator*;
+        using boost::qvm::operator+=;
+        pose.position += boost::qvm::normalized(pose.orientation) * point;
       }
 
       const auto & v = s.bounding_box().dimensions();

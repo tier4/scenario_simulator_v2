@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
-#include <geometry/distance.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
-#include <geometry/transform.hpp>
 #include <limits>
 #include <rclcpp/rclcpp.hpp>
 #include <scenario_simulator_exception/exception.hpp>
@@ -96,7 +96,8 @@ auto EntityBase::getCanonicalizedLaneletPose(const double matching_distance) con
 auto EntityBase::isNearbyPosition(
   const geometry_msgs::msg::Pose & pose, const double tolerance) const -> bool
 {
-  return math::geometry::getDistance(getMapPose(), pose) < tolerance;
+  using boost::qvm::operator-;
+  return boost::qvm::mag(pose.position - getMapPose().position) < tolerance;
 }
 
 auto EntityBase::isNearbyPosition(

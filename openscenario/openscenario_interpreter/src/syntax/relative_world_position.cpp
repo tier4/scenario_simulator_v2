@@ -12,8 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/quat_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
-#include <geometry/quaternion/operator.hpp>
 #include <openscenario_interpreter/reader/attribute.hpp>
 #include <openscenario_interpreter/reader/element.hpp>
 #include <openscenario_interpreter/syntax/relative_world_position.hpp>
@@ -56,7 +57,7 @@ RelativeWorldPosition::operator NativeWorldPosition() const
   const auto reference_pose_in_world =
     makeNativeRelativeWorldPosition(world_origin_pose, entity_ref);
 
-  using math::geometry::operator*;
+  using boost::qvm::operator*;
 
   auto target_pose_in_world = geometry_msgs::msg::Pose();
   target_pose_in_world.position.x = reference_pose_in_world.position.x + dx;

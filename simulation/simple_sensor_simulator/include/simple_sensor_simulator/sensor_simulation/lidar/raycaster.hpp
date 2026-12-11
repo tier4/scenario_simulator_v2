@@ -18,8 +18,8 @@
 #include <embree4/rtcore.h>
 #include <pcl_conversions/pcl_conversions.h>
 
+#include <Eigen/Geometry>
 #include <algorithm>
-#include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry_msgs/msg/pose.hpp>
 #include <memory>
 #include <optional>
@@ -97,7 +97,11 @@ private:
     pcl::PointCloud<pcl::PointXYZI>::Ptr cloud, const geometry_msgs::msg::Pose & origin,
     std::vector<uint32_t> & point_geometry_ids, double max_distance, double min_distance)
   {
-    const auto orientation_matrix = math::geometry::getRotationMatrix(origin.orientation);
+    const Eigen::Matrix3d orientation_matrix =
+      Eigen::Quaterniond(
+        origin.orientation.w, origin.orientation.x, origin.orientation.y, origin.orientation.z)
+        .normalized()
+        .toRotationMatrix();
     for (unsigned int i = 0; i < rotation_matrices_.size(); ++i) {
       RTCRayHit rayhit = {};
       rayhit.ray.org_x = origin.position.x;

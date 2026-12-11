@@ -13,7 +13,8 @@
 // limitations under the License.
 
 #include <algorithm>
-#include <geometry/vector3/operator.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <iostream>
 #include <rclcpp/rclcpp.hpp>
 #include <scenario_simulator_exception/exception.hpp>
@@ -302,8 +303,8 @@ auto LongitudinalSpeedPlanner::forward(
   const traffic_simulator_msgs::msg::DynamicConstraints & constraints) const
   -> geometry_msgs::msg::Twist
 {
-  using math::geometry::operator*;
-  using math::geometry::operator+;
+  using boost::qvm::operator*;
+  using boost::qvm::operator+;
 
   geometry_msgs::msg::Twist ret = twist;
   ret.linear = ret.linear + accel.linear * step_time;
@@ -316,8 +317,8 @@ auto LongitudinalSpeedPlanner::timeDerivative(
   const geometry_msgs::msg::Twist & before, const geometry_msgs::msg::Twist & after) const
   -> geometry_msgs::msg::Accel
 {
-  using math::geometry::operator-;
-  using math::geometry::operator/;
+  using boost::qvm::operator-;
+  using boost::qvm::operator/;
 
   geometry_msgs::msg::Accel ret;
   ret.linear = (after.linear - before.linear) / step_time;

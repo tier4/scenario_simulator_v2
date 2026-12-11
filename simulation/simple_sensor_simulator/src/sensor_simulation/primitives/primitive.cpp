@@ -16,8 +16,11 @@
 #include <boost/geometry.hpp>
 #include <boost/geometry/geometries/point_xy.hpp>
 #include <boost/geometry/geometries/polygon.hpp>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/polygon/polygon.hpp>
-#include <geometry/transform.hpp>
 #include <iostream>
 #include <simple_sensor_simulator/sensor_simulation/primitives/primitive.hpp>
 #include <string>
@@ -70,7 +73,10 @@ Primitive::Primitive(std::string type, const geometry_msgs::msg::Pose & pose)
 
 Vertex Primitive::transform(const Vertex & v) const
 {
-  return toVertex(math::geometry::transformPoint(pose, toPoint(v)));
+  using boost::qvm::operator*;
+  using boost::qvm::operator+;
+
+  return toVertex(pose.position + boost::qvm::normalized(pose.orientation) * toPoint(v));
 }
 
 std::vector<Vertex> Primitive::transform() const

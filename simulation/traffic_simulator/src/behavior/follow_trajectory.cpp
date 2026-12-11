@@ -12,17 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <geometry/quaternion/direction_to_quaternion.hpp>
-#include <geometry/quaternion/get_rotation.hpp>
+#include <boost/fusion/include/all.hpp>
+#include <boost/qvm/quat.hpp>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/fusion.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/vector3/hypot.hpp>
-#include <geometry/vector3/inner_product.hpp>
-#include <geometry/vector3/is_finite.hpp>
-#include <geometry/vector3/norm.hpp>
-#include <geometry/vector3/normalize.hpp>
-#include <geometry/vector3/operator.hpp>
-#include <geometry/vector3/scalar_to_direction_vector.hpp>
-#include <geometry/vector3/truncate.hpp>
 #include <iostream>
 #include <scenario_simulator_exception/exception.hpp>
 #include <traffic_simulator/behavior/follow_trajectory.hpp>
@@ -105,20 +102,14 @@ auto makeUpdatedStatus(
     return (b - a) > std::numeric_limits<double>::epsilon() * std::max(std::abs(a), std::abs(b));
   };
 
-  using math::geometry::operator+;
-  using math::geometry::operator-;
-  using math::geometry::operator*;
-  using math::geometry::operator/;
-  using math::geometry::operator+=;
-  using math::geometry::isfinite;
+  using boost::qvm::operator+;
+  using boost::qvm::operator-;
+  using boost::qvm::operator*;
+  using boost::qvm::operator/;
+  using boost::qvm::operator+=;
 
   using geometry_msgs::msg::Vector3;
-  using math::geometry::convertDirectionToQuaternion;
   using math::geometry::convertQuaternionToEulerAngle;
-  using math::geometry::getRotation;
-  using math::geometry::hypot;
-  using math::geometry::norm;
-  using math::geometry::scalarToDirectionVector;
 
   constexpr bool include_adjacent_lanelet{false};
   constexpr bool include_opposite_direction{false};
@@ -151,7 +142,7 @@ auto makeUpdatedStatus(
     /// @note search starts from vertices[1], skipping previous_waypoint (vertices[0])
     return std::find_if(
       polyline_trajectory.shape.vertices.begin() + 1, polyline_trajectory.shape.vertices.end(),
-      [](auto && vertex) { return isfinite(vertex.time); });
+      [](auto && vertex) { return std::isfinite(vertex.time); });
   };
 
   const auto is_nearest_timed_waypoint_final = [&nearest_timed_waypoint, &polyline_trajectory]() {
@@ -159,6 +150,11 @@ auto makeUpdatedStatus(
     return nearest_timed_waypoint() >= std::prev(polyline_trajectory.shape.vertices.end());
   };
 
+  const auto convertDirectionToQuaternion = [](const auto & v) {
+    return boost::qvm::convert_to<geometry_msgs::msg::Quaternion>(
+      boost::qvm::rotz_quat(std::atan2(v.y, v.x)) *
+      boost::qvm::roty_quat(std::atan2(-v.z, std::hypot(v.x, v.y))));
+  };
   const auto is_target_waypoint_final = [&polyline_trajectory]() {
     return polyline_trajectory.shape.vertices.size() == 2;
   };
@@ -170,8 +166,7 @@ auto makeUpdatedStatus(
   /// @note returns distance between two positions along lanelet
   /// @note falls back to Euclidean distance if lanelet matching fails
   const auto distance_along_lanelet =
-    [&entity_status, &should_include_crosswalk, &matching_distance, &allow_lane_change,
-     &include_adjacent_lanelet, &include_opposite_direction](const auto & from, const auto & to) {
+    [&](const auto & from, const auto & to) {
       using geometry_msgs::msg::Pose;
 
       const RoutingConfiguration routing_configuration{allow_lane_change};
@@ -182,14 +177,14 @@ auto makeUpdatedStatus(
       const auto from_canonicalized = pose::toCanonicalizedLaneletPose(
         from_pose, entity_status.bounding_box, should_include_crosswalk, matching_distance);
       if (not from_canonicalized) {
-        return hypot(from, to);
+        return boost::qvm::mag(to - from);
       }
 
       const auto to_pose = geometry_msgs::build<Pose>().position(to).orientation(quaternion);
       const auto to_canonicalized = pose::toCanonicalizedLaneletPose(
         to_pose, entity_status.bounding_box, should_include_crosswalk, matching_distance);
       if (not to_canonicalized) {
-        return hypot(from, to);
+        return boost::qvm::mag(to - from);
       }
 
       /**
@@ -203,13 +198,13 @@ auto makeUpdatedStatus(
         from_canonicalized.value(), to_canonicalized.value(), include_adjacent_lanelet,
         include_opposite_direction, routing_configuration);
       if (not longitudinal_distance.has_value() or longitudinal_distance.value() < 0.0) {
-        return hypot(from, to);
+        return boost::qvm::mag(to - from);
       }
 
       const auto lateral_distance = distance::lateralDistance(
         from_canonicalized.value(), to_canonicalized.value(), routing_configuration);
       if (not lateral_distance) {
-        return hypot(from, to);
+        return boost::qvm::mag(to - from);
       }
 
       return std::hypot(longitudinal_distance.value(), lateral_distance.value());
@@ -262,11 +257,11 @@ auto makeUpdatedStatus(
   /// @note returns epsilon instead of 0.0 when exactly at arrival time
   const auto remaining_time_to_waypoint = [&polyline_trajectory,
                                            &entity_status](const auto & waypoint_vertex) {
-    if (not isfinite(waypoint_vertex.time)) {
+    if (not std::isfinite(waypoint_vertex.time)) {
       return std::numeric_limits<double>::quiet_NaN();
     } else {
       const auto remaining_time =
-        (isfinite(polyline_trajectory.base_time) ? polyline_trajectory.base_time : 0.0) +
+        (std::isfinite(polyline_trajectory.base_time) ? polyline_trajectory.base_time : 0.0) +
         waypoint_vertex.time - entity_status.time;
       return remaining_time != 0.0 ? remaining_time : std::numeric_limits<double>::epsilon();
     }
@@ -295,7 +290,8 @@ auto makeUpdatedStatus(
 
   const auto validate_entity_status = [&entity_status]() {
     /// @note check entity position for NaN/infinity
-    if (const auto & position = entity_status.pose.position; not isfinite(position)) {
+    if (const auto & position = entity_status.pose.position;
+        not boost::fusion::all(position, [](auto x) { return std::isfinite(x); })) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -304,7 +300,7 @@ auto makeUpdatedStatus(
         ", ", position.z, "].");
       /// @note check linear acceleration for NaN/infinity
     } else if (const auto & linear_acceleration = entity_status.action_status.accel.linear;
-               not isfinite(linear_acceleration)) {
+               not boost::fusion::all(linear_acceleration, [](auto x) { return std::isfinite(x); })) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -313,7 +309,7 @@ auto makeUpdatedStatus(
         linear_acceleration.x, ", ", linear_acceleration.y, ", ", linear_acceleration.z, "].");
       /// @note check angular acceleration for NaN/infinity
     } else if (const auto & angular_acceleration = entity_status.action_status.accel.angular;
-               not isfinite(angular_acceleration)) {
+               not boost::fusion::all(angular_acceleration, [](auto x) { return std::isfinite(x); })) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -322,7 +318,7 @@ auto makeUpdatedStatus(
         angular_acceleration.x, ", ", angular_acceleration.y, ", ", angular_acceleration.z, "].");
       /// @note check linear velocity for NaN/infinity
     } else if (const auto & linear_velocity = entity_status.action_status.twist.linear;
-               not isfinite(linear_velocity)) {
+               not boost::fusion::all(linear_velocity, [](auto x) { return std::isfinite(x); })) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -331,7 +327,7 @@ auto makeUpdatedStatus(
         ", ", linear_velocity.y, ", ", linear_velocity.z, "].");
       /// @note check angular velocity for NaN/infinity
     } else if (const auto & angular_velocity = entity_status.action_status.twist.angular;
-               not isfinite(angular_velocity)) {
+               not boost::fusion::all(angular_velocity, [](auto x) { return std::isfinite(x); })) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -350,7 +346,7 @@ auto makeUpdatedStatus(
       /// @note check previous waypoint position for NaN/infinity
     } else if (const auto & previous_position =
                  polyline_trajectory.shape.vertices[0].position.position;
-               not isfinite(previous_position)) {
+               not boost::fusion::all(previous_position, [](auto x) { return std::isfinite(x); })) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -360,7 +356,7 @@ auto makeUpdatedStatus(
       /// @note check target waypoint position for NaN/infinity
     } else if (const auto & target_position =
                  polyline_trajectory.shape.vertices[1].position.position;
-               not isfinite(target_position)) {
+               not boost::fusion::all(target_position, [](auto x) { return std::isfinite(x); })) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -378,12 +374,12 @@ auto makeUpdatedStatus(
         timed_waypoint != std::end(polyline_trajectory.shape.vertices)) {
       /// @note allow delay of 1 step time due to floating point accumulation
       if (const auto remaining_time = remaining_time_to_waypoint(*timed_waypoint);
-          isfinite(remaining_time) and remaining_time < -step_time) {
+          std::isfinite(remaining_time) and remaining_time < -step_time) {
         throw common::Error(
           "Vehicle ", std::quoted(entity_status.name), " with current time: ", entity_status.time,
           " failed to reach the trajectory waypoint at the specified time. The specified time is ",
           timed_waypoint->time, " (in ",
-          (isfinite(polyline_trajectory.base_time) ? "absolute" : "relative"),
+          (std::isfinite(polyline_trajectory.base_time) ? "absolute" : "relative"),
           " simulation time). Distance to this waypoint is: ", distance_to_waypoint(timed_waypoint),
           ". This may be due to unrealistic conditions of arrival time "
           "specification compared to vehicle parameters and dynamic constraints.");
@@ -399,7 +395,7 @@ auto makeUpdatedStatus(
         behavior_parameter.dynamic_constraints.max_acceleration_rate /* [m/s^3] */ *
           step_time /* [s] */,
       +behavior_parameter.dynamic_constraints.max_acceleration /* [m/s^2] */);
-    if (not isfinite(max_acceleration)) {
+    if (not std::isfinite(max_acceleration)) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -412,7 +408,7 @@ auto makeUpdatedStatus(
         behavior_parameter.dynamic_constraints.max_deceleration_rate /* [m/s^3] */ *
           step_time /* [s] */,
       -behavior_parameter.dynamic_constraints.max_deceleration /* [m/s^2] */);
-    if (not isfinite(min_acceleration)) {
+    if (not std::isfinite(min_acceleration)) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -426,7 +422,7 @@ auto makeUpdatedStatus(
                                          const double desired_speed,
                                          const auto & desired_velocity) {
     /// @note check desired acceleration for NaN/infinity
-    if (not isfinite(desired_acceleration)) {
+    if (not std::isfinite(desired_acceleration)) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -434,14 +430,14 @@ auto makeUpdatedStatus(
         "'s desired acceleration value contains NaN or infinity. The value is ",
         desired_acceleration, ". ");
       /// @note check desired speed for NaN/infinity
-    } else if (not isfinite(desired_speed)) {
+    } else if (not std::isfinite(desired_speed)) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
         std::quoted(entity_status.name), "'s desired speed value is NaN or infinity. The value is ",
         desired_speed, ". ");
       /// @note check desired velocity for NaN/infinity
-    } else if (not isfinite(desired_velocity)) {
+    } else if (not boost::fusion::all(desired_velocity, [](auto x) { return std::isfinite(x); })) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -457,22 +453,23 @@ auto makeUpdatedStatus(
 
   const auto step_displacement_vector = [&entity_status,
                                          &step_time](const auto & desired_velocity) {
-    const auto current_speed = norm(entity_status.action_status.twist.linear);
-    const auto desired_speed = norm(desired_velocity);
+    const auto current_speed = boost::qvm::mag(entity_status.action_status.twist.linear);
+    const auto desired_speed = boost::qvm::mag(desired_velocity);
     Vector3 step_direction;
     if (desired_speed > std::numeric_limits<double>::epsilon()) {
       step_direction = desired_velocity / desired_speed;
     } else {
-      step_direction = scalarToDirectionVector(1.0, entity_status.pose.orientation);
+      step_direction =
+        boost::qvm::normalized(entity_status.pose.orientation) *
+        geometry_msgs::build<geometry_msgs::msg::Vector3>().x(1.0).y(0.0).z(0.0);
     }
     return step_direction * (current_speed + desired_speed) * 0.5 * step_time;
   };
 
-  const auto previous_target_waypoint_direction = [&previous_waypoint,
-                                                   &target_waypoint](const auto & entity_status) {
+  const auto previous_target_waypoint_direction = [&](const auto & entity_status) {
     const auto waypoint_to_waypoint_direction =
       target_waypoint().position.position - previous_waypoint().position.position;
-    if (norm(waypoint_to_waypoint_direction) > std::numeric_limits<double>::epsilon()) {
+    if (boost::qvm::mag(waypoint_to_waypoint_direction) > std::numeric_limits<double>::epsilon()) {
       return convertDirectionToQuaternion(waypoint_to_waypoint_direction);
     } else {
       return entity_status.pose.orientation;
@@ -510,13 +507,13 @@ auto makeUpdatedStatus(
   };
 
   const auto update_entity_status = [&](const auto & entity_status, const auto & desired_velocity) {
-    using math::geometry::operator+=;
+    using boost::qvm::operator+=;
 
     validate_entity_status();
     validate_trajectory();
     validate_acceleration_constraints();
     validate_arrival_time();
-    if (not isfinite(desired_velocity)) {
+    if (not boost::fusion::all(desired_velocity, [](auto x) { return std::isfinite(x); })) {
       throw common::Error(
         "An error occurred in the internal state of FollowTrajectoryAction. Please report the "
         "following information to the developer: Vehicle ",
@@ -540,13 +537,13 @@ auto makeUpdatedStatus(
 
     /// @note desired_velocity is in global frame, but twist.linear is in local (entity) frame
     /// @note in local frame, vehicle moves only forward (x-axis), so y and z components are zero
-    updated_status.action_status.twist.linear.x = norm(desired_velocity);
+    updated_status.action_status.twist.linear.x = boost::qvm::mag(desired_velocity);
     updated_status.action_status.twist.linear.y = 0;
     updated_status.action_status.twist.linear.z = 0;
 
     updated_status.action_status.twist.angular =
       convertQuaternionToEulerAngle(
-        getRotation(entity_status.pose.orientation, updated_status.pose.orientation)) /
+        boost::qvm::conjugate(entity_status.pose.orientation) * updated_status.pose.orientation) /
       step_time;
 
     updated_status.action_status.accel.linear =
@@ -575,7 +572,11 @@ auto makeUpdatedStatus(
       controller.accelerationWithJerkConstraint(
         speed, target_braking_speed, behavior_parameter.dynamic_constraints.max_deceleration_rate),
       -behavior_parameter.dynamic_constraints.max_deceleration);
-    return scalarToDirectionVector(speed + deceleration * step_time, orientation);
+    return boost::qvm::normalized(orientation) *
+           geometry_msgs::build<geometry_msgs::msg::Vector3>()
+             .x(speed + deceleration * step_time)
+             .y(0.0)
+             .z(0.0);
   };
 
   const auto velocity_from_speed = [&polyline_trajectory, &entity_status](
@@ -632,7 +633,7 @@ auto makeUpdatedStatus(
     */
     const auto follow_waypoint_controller = FollowWaypointController(
       behavior_parameter, step_time, is_nearest_timed_waypoint_final(),
-      not isfinite(remaining_time_to_nearest_timed_waypoint()) ? target_speed : std::nullopt);
+      not std::isfinite(remaining_time_to_nearest_timed_waypoint()) ? target_speed : std::nullopt);
 
     /*
       The desired acceleration is the acceleration at which the destination
@@ -695,7 +696,7 @@ auto makeUpdatedStatus(
           << (is_final ? "final" : "intermediate (" + std::to_string(waypoints_left) + " left)")
           << ", position: [" << target_pos.x << ", " << target_pos.y << ", " << target_pos.z
           << "] | State: distance: " << distance << "m, remaining time: "
-          << (isfinite(remaining_time) ? std::to_string(remaining_time) + "s" : "N/A")
+          << (std::isfinite(remaining_time) ? std::to_string(remaining_time) + "s" : "N/A")
           << " | Result: action: " << action << ", reason: " << reason);
     }
   };
@@ -720,7 +721,7 @@ auto makeUpdatedStatus(
          means "The waypoint about to be popped is the waypoint with the
          specified arrival time".
       */
-      if (isfinite(polyline_trajectory.base_time) and isfinite(target_waypoint().time)) {
+      if (std::isfinite(polyline_trajectory.base_time) and std::isfinite(target_waypoint().time)) {
         polyline_trajectory.base_time = entity_status.time;
       }
 
@@ -741,10 +742,10 @@ auto makeUpdatedStatus(
   const auto handle_intermediate_waypoint =
     [&](const double distance, const double remaining_time) -> std::optional<EntityStatus> {
     const auto next_velocity = desired_velocity();
-    const auto this_step_distance = norm(step_displacement_vector(next_velocity));
+    const auto this_step_distance = boost::qvm::mag(step_displacement_vector(next_velocity));
 
     /// @note handle intermediate waypoint without arrival time defined
-    if (not isfinite(remaining_time)) {
+    if (not std::isfinite(remaining_time)) {
       if (this_step_distance >= distance or distance < FollowWaypointController::local_epsilon) {
         log_waypoint_action("Reached (no time)", "Recurse", this_step_distance);
         return discard_previous_waypoint_and_recurse();
@@ -787,7 +788,7 @@ auto makeUpdatedStatus(
     constexpr double distance_threshold = FollowWaypointController::remaining_distance_tolerance;
 
     if (is_entity_immobile() and distance <= distance_threshold) {
-      if (not isfinite(remaining_time)) {
+      if (not std::isfinite(remaining_time)) {
         log_waypoint_action("Reached and immobile (no time)", "Complete");
         return std::nullopt;
       } else if (is_definitely_less_than(remaining_time, step_time / 2.0)) {
@@ -850,7 +851,7 @@ auto makeUpdatedStatus(
         << "is_entity_immobile: " << is_entity_immobile() << std::endl
         << "  ---  " << std::endl
         << "target_speed: " << (target_speed ? std::to_string(target_speed.value()) : "N/A") << std::endl
-        << "target_time: " << (isfinite(target_waypoint().time) ? std::to_string(target_waypoint().time) : "N/A") << std::endl
+        << "target_time: " << (std::isfinite(target_waypoint().time) ? std::to_string(target_waypoint().time) : "N/A") << std::endl
         << "previous_waypoint: " << previous.x << ", " << previous.y << ", " << previous.z << std::endl
         << "target_waypoint: " << target.x << ", " << target.y << ", " << target.z << std::endl
         << "is_target_waypoint_final: " << is_target_waypoint_final() << std::endl
@@ -860,7 +861,7 @@ auto makeUpdatedStatus(
         << "time_to_target: " << remaining_time_to_target_waypoint() << std::endl
         << "  ---  " << std::endl
         << "trajectory_base_time: "
-          << (isfinite(polyline_trajectory.base_time) ? std::to_string(polyline_trajectory.base_time) : "N/A")
+          << (std::isfinite(polyline_trajectory.base_time) ? std::to_string(polyline_trajectory.base_time) : "N/A")
           << std::endl
         << "trajectory_closed: " << (polyline_trajectory.closed ? "true" : "false"));
     // clang-format on

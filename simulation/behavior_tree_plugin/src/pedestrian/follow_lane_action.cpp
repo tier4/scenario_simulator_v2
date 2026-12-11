@@ -14,7 +14,9 @@
 
 #include <algorithm>
 #include <behavior_tree_plugin/pedestrian/follow_lane_action.hpp>
+#include <boost/qvm/vec_operations.hpp>
 #include <cmath>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/spline/catmull_rom_spline.hpp>
 #include <iostream>
 #include <memory>
@@ -54,7 +56,7 @@ bool FollowLaneAction::detectObstacleInLane(
 
   auto hasObstacleInPedestrianLanes =
     [this](const lanelet::Ids pedestrian_lanes_local, const double max_detect_length) {
-      using math::geometry::operator-;
+      using boost::qvm::operator-;
       const auto & pedestrian_position = canonicalized_entity_status_->getMapPose().position;
       lanelet::Ids other_entity_lane_ids;
       for (const auto & [_, status] : other_entity_status_) {
@@ -64,7 +66,7 @@ bool FollowLaneAction::detectObstacleInLane(
         if (!status.isInLanelet()) {
           continue;
         }
-        const auto norm = math::geometry::norm(status.getMapPose().position - pedestrian_position);
+        const auto norm = boost::qvm::mag(status.getMapPose().position - pedestrian_position);
         if (!(norm < max_detect_length)) {
           continue;
         }
@@ -81,7 +83,7 @@ bool FollowLaneAction::detectObstacleInLane(
     };
 
   auto hasObstacleInFrontOfPedestrian = [this]() {
-    using math::geometry::operator-;
+    using boost::qvm::operator-;
 
     const auto & pedestrian_position = canonicalized_entity_status_->getMapPose().position;
 

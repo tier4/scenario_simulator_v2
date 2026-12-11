@@ -15,6 +15,7 @@
 #include "context_gamma_planner/planner/follow_polyline_trajectory_planner_base.hpp"
 
 #include <geometry/spline/catmull_rom_spline.hpp>
+#include <traffic_simulator/utils/pose.hpp>
 
 namespace context_gamma_planner
 {
@@ -52,7 +53,7 @@ size_t FollowPolylineTrajectoryPlannerBase::getCurrentTrajectoryWaypointIndex() 
 {
   size_t current_trajectory_waypoint_index = 0;
   for (const auto & vertex : trajectory_->shape.vertices) {
-    if (math::geometry::getRelativePose(status_->getMapPose(), vertex.position).position.x >= 0) {
+    if (traffic_simulator::pose::relativePose(status_->getMapPose(), vertex.position).value().position.x >= 0) {
       return current_trajectory_waypoint_index;
     }
     ++current_trajectory_waypoint_index;
@@ -78,7 +79,7 @@ auto FollowPolylineTrajectoryPlannerBase::calculateNextGoalPoint()
   }
   while (!goal_poses_.empty()) {
     if (
-      math::geometry::getRelativePose(status_->getMapPose(), goal_poses_.front()).position.x >= 0 &&
+      traffic_simulator::pose::relativePose(status_->getMapPose(), goal_poses_.front()).value().position.x >= 0 &&
       std::hypot(
         (status_->getMapPose().position.x - goal_poses_.front().position.x),
         (status_->getMapPose().position.y - goal_poses_.front().position.y)) <= goal_threshold) {

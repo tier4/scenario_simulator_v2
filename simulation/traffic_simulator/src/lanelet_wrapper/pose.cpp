@@ -11,14 +11,11 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
-#include <geometry/quaternion/get_rotation.hpp>
-#include <geometry/quaternion/operator.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
-#include <geometry/vector3/hypot.hpp>
-#include <geometry/vector3/inner_product.hpp>
-#include <geometry/vector3/normalize.hpp>
-#include <geometry/vector3/operator.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
 #include <traffic_simulator/lanelet_wrapper/pose.hpp>
@@ -31,8 +28,8 @@ namespace pose
 {
 auto toMapPose(const LaneletPose & lanelet_pose, const bool fill_pitch) -> PoseStamped
 {
-  using math::geometry::operator*;
-  using math::geometry::operator+=;
+  using boost::qvm::operator*;
+  using boost::qvm::operator+=;
   if (
     const auto canonicalized_lanelet_pose =
       std::get<std::optional<LaneletPose>>(pose::canonicalizeLaneletPose(lanelet_pose))) {
@@ -43,7 +40,7 @@ auto toMapPose(const LaneletPose & lanelet_pose, const bool fill_pitch) -> PoseS
     /// @note map position
     pose_stamped.pose = lanelet_spline->getPose(canonicalized_lanelet_pose->s);
     pose_stamped.pose.position +=
-      math::geometry::normalize(lanelet_spline->getNormalVector(canonicalized_lanelet_pose->s)) *
+      boost::qvm::normalized(lanelet_spline->getNormalVector(canonicalized_lanelet_pose->s)) *
       canonicalized_lanelet_pose->offset;
     /// @note map orientation
     const auto tangent_vector = lanelet_spline->getTangentVector(canonicalized_lanelet_pose->s);
@@ -82,6 +79,8 @@ auto toLaneletPose(
   const Pose & map_pose, const lanelet::Id lanelet_id, const double matching_distance)
   -> std::optional<LaneletPose>
 {
+  using boost::qvm::operator*;
+
   /// @note yaw_threshold_deg is used to determine whether the entity is going straight,
   /// it defines the maximum allowed rotation with respect to the lanelet centerline.
   constexpr double yaw_threshold_deg = 45.0;
@@ -97,14 +96,14 @@ auto toLaneletPose(
     constexpr double yaw_range_min_rad = M_PI * yaw_threshold_deg / 180.0;
     constexpr double yaw_range_max_rad = M_PI - yaw_range_min_rad;
     if (const auto lanelet_pose_rpy = math::geometry::convertQuaternionToEulerAngle(
-          math::geometry::getRotation(pose_on_centerline.orientation, map_pose.orientation));
+          boost::qvm::conjugate(pose_on_centerline.orientation) * map_pose.orientation);
         std::fabs(lanelet_pose_rpy.z) > yaw_range_min_rad and
         std::fabs(lanelet_pose_rpy.z) < yaw_range_max_rad) {
       return std::nullopt;
     } else {
       double lanelet_pose_offset = std::sqrt(
         lanelet_spline->getSquaredDistanceIn2D(map_pose.position, lanelet_pose_s.value()));
-      if (const double inner_product = math::geometry::innerProduct(
+      if (const double inner_product = boost::qvm::dot(
             lanelet_spline->getNormalVector(lanelet_pose_s.value()),
             lanelet_spline->getSquaredDistanceVector(map_pose.position, lanelet_pose_s.value()));
           inner_product < 0) {

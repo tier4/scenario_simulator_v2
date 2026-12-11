@@ -13,7 +13,11 @@
 // limitations under the License.
 
 #include <algorithm>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
 #include <cmath>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/spline/hermite_curve.hpp>
@@ -197,12 +201,15 @@ std::optional<double> HermiteCurve::getCollisionPointIn2D(
 std::optional<double> HermiteCurve::getSValue(
   const geometry_msgs::msg::Pose & pose, double threshold_distance, bool denormalize_s) const
 {
+  using boost::qvm::operator*;
+  using boost::qvm::operator+;
+
   geometry_msgs::msg::Point p0;
   geometry_msgs::msg::Point p1;
   p0.y = threshold_distance;
   p1.y = -threshold_distance;
-  const auto transformed_p0 = math::geometry::transformPoint(pose, p0);
-  const auto transformed_p1 = math::geometry::transformPoint(pose, p1);
+  const auto transformed_p0 = pose.position + boost::qvm::normalized(pose.orientation) * p0;
+  const auto transformed_p1 = pose.position + boost::qvm::normalized(pose.orientation) * p1;
   const auto s = getCollisionPointIn2D(transformed_p0, transformed_p1, false);
   if (!s) {
     return std::nullopt;

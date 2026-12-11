@@ -14,8 +14,8 @@
 
 #include <lanelet2_core/primitives/Primitive.h>
 
-#include <geometry/vector3/hypot.hpp>
-#include <geometry/vector3/normalize.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
 #include <traffic_simulator/lanelet_wrapper/pose.hpp>
 
@@ -59,7 +59,8 @@ auto laneletYaw(const lanelet::Id lanelet_id, const Point & point)
       return std::distance(
         points.begin(),
         std::min_element(points.begin(), points.end(), [&](const Point & p1, const Point & p2) {
-          return math::geometry::hypot(p1, point) < math::geometry::hypot(p2, point);
+          using boost::qvm::operator-;
+          return boost::qvm::mag(point - p1) < boost::qvm::mag(point - p2);
         }));
     };
     const size_t nearest_point_index = findNearestPointIndex(centerline_points, point);

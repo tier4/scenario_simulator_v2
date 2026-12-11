@@ -22,7 +22,6 @@
 #include <boost/geometry/geometries/linestring.hpp>
 #include <boost/geometry/geometries/point_xy.hpp>
 #include <boost/numeric/conversion/bounds.hpp>
-#include <geometry/transform.hpp>
 #include <geometry_msgs/msg/pose.hpp>
 #include <optional>
 #include <traffic_simulator_msgs/msg/bounding_box.hpp>
@@ -46,19 +45,10 @@ struct DistancesFromCenterToEdge
   double down;
 };
 
-std::optional<double> getPolygonDistance(
-  const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
-  const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1);
-std::optional<std::pair<geometry_msgs::msg::Pose, geometry_msgs::msg::Pose>> getClosestPoses(
-  const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
-  const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1);
 boost_point pointToSegmentProjection(
   const boost_point & p, const boost_point & p1, const boost_point & p2);
 boost_point toBoostPoint(const geometry_msgs::msg::Point & point);
 boost_polygon toBoostPolygon(const std::vector<geometry_msgs::msg::Point> & points);
-geometry_msgs::msg::Pose toPose(const boost_point & point);
-geometry_msgs::msg::Pose subtractPoses(
-  const geometry_msgs::msg::Pose & pose1, const geometry_msgs::msg::Pose & pose2);
 auto toPolygon2D(const traffic_simulator_msgs::msg::BoundingBox & bounding_box)
   -> std::vector<geometry_msgs::msg::Point>;
 auto toPolygon2D(
@@ -68,10 +58,10 @@ std::vector<geometry_msgs::msg::Point> getPointsFromBbox(
   const traffic_simulator_msgs::msg::BoundingBox & bounding_box,
   const double width_extension_right = 0.0, const double width_extension_left = 0.0,
   const double length_extension_front = 0.0, const double length_extension_rear = 0.0);
+std::vector<geometry_msgs::msg::Point> transformPoints(
+  const geometry_msgs::msg::Pose & pose, const std::vector<geometry_msgs::msg::Point> & points);
 DistancesFromCenterToEdge getDistancesFromCenterToEdge(
   const traffic_simulator_msgs::msg::BoundingBox & bounding_box);
-boost_point getClosestPointOnPolygon(
-  const boost_point & query_point, const boost_polygon & polygon);
 
 }  // namespace geometry
 }  // namespace math

@@ -22,9 +22,9 @@
 #include <lanelet2_traffic_rules/TrafficRulesFactory.h>
 
 #include <autoware_lanelet2_extension/projection/mgrs_projector.hpp>
+#include <boost/qvm/vec_operations.hpp>
 #include <geographic_msgs/msg/geo_point.hpp>
-#include <geometry/vector3/normalize.hpp>
-#include <geometry/vector3/operator.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <optional>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_wrapper.hpp>
@@ -99,8 +99,8 @@ std::optional<traffic_simulator_msgs::msg::LaneletPose> LaneletUtils::getOpposit
   // TODO: Multiple same-direction lane support
   // TODO: Find lane width for current s value
 
-  using math::geometry::operator*;
-  using math::geometry::operator+;
+  using boost::qvm::operator*;
+  using boost::qvm::operator+;
 
   if (!lanelet_map_ptr_->laneletLayer.exists(pose.lanelet_id)) {
     return {};
@@ -124,7 +124,7 @@ std::optional<traffic_simulator_msgs::msg::LaneletPose> LaneletUtils::getOpposit
   perpendicular_vector.x = tangent_vector.y;
   perpendicular_vector.y = -tangent_vector.x;
   perpendicular_vector.z = 0.0;
-  perpendicular_vector = math::geometry::normalize(perpendicular_vector);
+  perpendicular_vector = boost::qvm::normalized(perpendicular_vector);
 
   geometry_msgs::msg::Point global_position_p = toMapPose(pose, false).pose.position;
   geometry_msgs::msg::Vector3 global_position;

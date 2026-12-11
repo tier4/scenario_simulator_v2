@@ -12,24 +12,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Eigen/Geometry>
 #include <algorithm>
 #include <autoware_perception_msgs/msg/detected_objects.hpp>
 #include <autoware_perception_msgs/msg/tracked_objects.hpp>
 #include <boost/lexical_cast.hpp>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
 #include <boost/uuid/string_generator.hpp>
 #include <boost/uuid/uuid.hpp>
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
 #include <cmath>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
-#include <geometry/quaternion/get_angle_difference.hpp>
-#include <geometry/quaternion/get_normal_vector.hpp>
-#include <geometry/quaternion/get_rotation_matrix.hpp>
-#include <geometry/transform.hpp>
-#include <geometry/vector3/hypot.hpp>
-#include <geometry/vector3/inner_product.hpp>
-#include <geometry/vector3/norm.hpp>
 #include <iomanip>
+#include <limits>
 #include <memory>
 #include <random>
 #include <regex>
@@ -97,8 +96,12 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
   constexpr static double max_downward_z_offset_ = 1.0;
 
   const auto hasEgoOrientationChanged = [this](const geometry_msgs::msg::Pose & ego_pose_ros) {
-    return math::geometry::getAngleDifference(
-             ego_pose_ros.orientation, ego_plane_pose_opt_->orientation) > rotation_threshold_;
+    const auto & from = ego_pose_ros.orientation;
+    const auto & to = ego_plane_pose_opt_->orientation;
+    return std::abs(Eigen::AngleAxisd(
+                      Eigen::Quaterniond(from.w, from.x, from.y, from.z).inverse() *
+                      Eigen::Quaterniond(to.w, to.x, to.y, to.z))
+                      .angle()) > rotation_threshold_;
   };
 
   // if other entity is at the same altitude as Ego or within max_downward_z_offset_ below Ego
@@ -110,8 +113,8 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
     geometry_msgs::msg::Pose ego_pose_ros;
     simulation_interface::toMsg(ego_pose, ego_pose_ros);
     if (!ego_plane_pose_opt_ || hasEgoOrientationChanged(ego_pose_ros)) {
-      if (math::geometry::norm(math::geometry::getNormalVector(ego_pose_ros.orientation)) == 0.0) {
-        THROW_SIMULATION_ERROR("Plane cannot be created using zero normal vector.");
+      if (boost::qvm::mag(ego_pose_ros.orientation) == 0.0) {
+        THROW_SIMULATION_ERROR("Plane cannot be created using orientation with zero norm.");
       } else if (
         std::isnan(ego_pose_ros.position.x) || std::isnan(ego_pose_ros.position.y) ||
         std::isnan(ego_pose_ros.position.z)) {
@@ -128,9 +131,11 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
        the z-axis of its orientation. The entity is on or above the plane if the value of the
        equation of the plane at the position of the entity is not negative.
     */
-    const auto normal = math::geometry::getNormalVector(ego_plane_pose_opt_->orientation);
-    return math::geometry::innerProduct(normal, entity_pose_ros.position) -
-             math::geometry::innerProduct(normal, ego_plane_pose_opt_->position) >=
+    using boost::qvm::operator*;
+    const auto normal = boost::qvm::normalized(ego_plane_pose_opt_->orientation) *
+                        geometry_msgs::build<geometry_msgs::msg::Vector3>().x(0.0).y(0.0).z(1.0);
+    return boost::qvm::dot(normal, entity_pose_ros.position) -
+             boost::qvm::dot(normal, ego_plane_pose_opt_->position) >=
            0.0;
   }
 }
@@ -189,12 +194,10 @@ auto make(const traffic_simulator_msgs::EntityStatus & status) -> geometry_msgs:
   auto center_point = geometry_msgs::msg::Point();
   simulation_interface::toMsg(status.bounding_box().center(), center_point);
 
-  Eigen::Vector3d center = math::geometry::getRotationMatrix(pose.orientation) *
-                           Eigen::Vector3d(center_point.x, center_point.y, center_point.z);
+  using boost::qvm::operator*;
+  using boost::qvm::operator+=;
 
-  pose.position.x = pose.position.x + center.x();
-  pose.position.y = pose.position.y + center.y();
-  pose.position.z = pose.position.z + center.z();
+  pose.position += boost::qvm::normalized(pose.orientation) * center_point;
 
   return pose;
 }
@@ -432,6 +435,9 @@ auto DetectionSensor<autoware_perception_msgs::msg::DetectedObjects>::update(
     };
 
     auto apply_yaw_flip = [&](traffic_simulator_msgs::EntityStatus & entity) -> void {
+      using boost::qvm::operator*;
+      using boost::qvm::operator+;
+
       geometry_msgs::msg::Point local_center_point;
       simulation_interface::toMsg(entity.bounding_box().center(), local_center_point);
 
@@ -445,7 +451,8 @@ auto DetectionSensor<autoware_perception_msgs::msg::DetectedObjects>::update(
 
       geometry_msgs::msg::Pose flipped_center_pose;
       flipped_center_pose.position =
-        math::geometry::transformPoint(original_pose, local_center_point);
+        original_pose.position +
+        boost::qvm::normalized(original_pose.orientation) * local_center_point;
       flipped_center_pose.orientation = tf2::toMsg(original_orientation * flip_rotation);
 
       geometry_msgs::msg::Point center_offset_negative;
@@ -454,7 +461,8 @@ auto DetectionSensor<autoware_perception_msgs::msg::DetectedObjects>::update(
       center_offset_negative.z = -entity.bounding_box().center().z();
 
       const auto new_base_link_position =
-        math::geometry::transformPoint(flipped_center_pose, center_offset_negative);
+        flipped_center_pose.position +
+        boost::qvm::normalized(flipped_center_pose.orientation) * center_offset_negative;
 
       simulation_interface::toProto(
         new_base_link_position, *entity.mutable_pose()->mutable_position());
@@ -586,11 +594,29 @@ auto DetectionSensor<autoware_perception_msgs::msg::DetectedObjects>::update(
 
         // we will apply noises to this point for the entity
         const auto noise_base = [&]() {
+          const auto getClosestPointOnPolygon = [](const auto & query_point, const auto & polygon) {
+            auto min_distance = std::numeric_limits<double>::max();
+            math::geometry::boost_point closest_point;
+
+            const auto & vertices = polygon.outer();
+            for (size_t i = 0; i < vertices.size(); ++i) {
+              const auto projected_point = math::geometry::pointToSegmentProjection(
+                query_point, vertices[i], vertices[(i + 1) % vertices.size()]);
+              const auto distance = boost::geometry::distance(query_point, projected_point);
+              if (distance < min_distance) {
+                min_distance = distance;
+                closest_point = projected_point;
+              }
+            }
+
+            return closest_point;
+          };
+
           traffic_simulator_msgs::msg::BoundingBox entity_bounding_box;
           simulation_interface::toMsg(vanilla_entity.bounding_box(), entity_bounding_box);
           geometry_msgs::msg::Pose entity_pose;
           simulation_interface::toMsg(vanilla_entity.pose(), entity_pose);
-          return math::geometry::getClosestPointOnPolygon(
+          return getClosestPointOnPolygon(
             ego_baselink_2d, math::geometry::toPolygon2D(entity_pose, entity_bounding_box));
         }();
 
