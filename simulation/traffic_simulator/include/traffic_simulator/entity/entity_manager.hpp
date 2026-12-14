@@ -15,9 +15,6 @@
 #ifndef TRAFFIC_SIMULATOR__ENTITY__ENTITY_MANAGER_HPP_
 #define TRAFFIC_SIMULATOR__ENTITY__ENTITY_MANAGER_HPP_
 
-#include <tf2_ros/static_transform_broadcaster.h>
-#include <tf2_ros/transform_broadcaster.h>
-
 #include <get_parameter/get_parameter.hpp>
 #include <traffic_simulator/api/configuration.hpp>
 #include <traffic_simulator/entity/ego_entity.hpp>
@@ -64,8 +61,6 @@ public:
   : configuration_(configuration),
     clock_ptr_(node->get_clock()),
     node_parameters_(node_parameters),
-    broadcaster_(node),
-    base_link_broadcaster_(node),
     entity_status_array_pub_ptr_(rclcpp::create_publisher<EntityStatusWithTrajectoryArray>(
       node, "entity/status", EntityMarkerQoS(),
       rclcpp::PublisherOptionsWithAllocator<AllocatorT>())),
@@ -104,11 +99,6 @@ public:
     -> const CanonicalizedEntityStatus &;
 
   auto updateLaneletMarker() const -> void;
-
-  auto broadcastEntityTransform() -> void;
-
-  auto broadcastTransform(
-    const geometry_msgs::msg::PoseStamped & pose, const bool static_transform = true) -> void;
 
   // entities, ego - spawn
   template <typename EntityType, typename PoseType, typename ParametersType, typename... Ts>
@@ -234,10 +224,6 @@ private:
   const rclcpp::Clock::SharedPtr clock_ptr_;
 
   const rclcpp::node_interfaces::NodeParametersInterface::SharedPtr node_parameters_;
-
-  /* */ tf2_ros::StaticTransformBroadcaster broadcaster_;
-
-  /* */ tf2_ros::TransformBroadcaster base_link_broadcaster_;
 
   const rclcpp::Publisher<EntityStatusWithTrajectoryArray>::SharedPtr entity_status_array_pub_ptr_;
 
