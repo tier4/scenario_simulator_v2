@@ -79,9 +79,10 @@ print(diff[diff["status"] == DISTANT][["x", "y", "yaw", "old_lanelet_id", "new_l
 
 ## CI
 
-`.github/workflows/lanelet-matching-diff.yaml` runs the whole pipeline on every pull request that
-touches `simulation/traffic_simulator/`, `common/math/` or this package. It can also be started by
-hand for any two revisions (`workflow_dispatch`, inputs `base` and `head`).
+`.github/workflows/lanelet-matching-diff.yaml` runs the whole pipeline on every pull request,
+whatever it touches: lane matching can change through any package traffic_simulator is built from,
+so the job does not try to guess which changes matter. It can also be started by hand for any two
+revisions (`workflow_dispatch`, inputs `base` and `head`).
 
 ### What it compares
 

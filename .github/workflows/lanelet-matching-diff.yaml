@@ -16,12 +16,9 @@ on:
         description: "Candidate revision (default: the ref this run was started on)"
         required: false
         default: ""
+  # Every pull request, with no path filter: lane matching can change through more packages than
+  # such a filter would keep up with.
   pull_request:
-    paths:
-      - "simulation/traffic_simulator/**"
-      - "common/math/**"
-      - "simulation/lanelet_matching_analysis/**"
-      - ".github/workflows/lanelet-matching-diff.yaml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
