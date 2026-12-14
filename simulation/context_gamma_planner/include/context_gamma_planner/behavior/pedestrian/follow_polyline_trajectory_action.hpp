@@ -17,7 +17,6 @@
 
 #include <scenario_simulator_exception/exception.hpp>
 #include <string>
-#include <traffic_simulator/helper/stop_watch.hpp>
 #include <vector>
 
 #include "context_gamma_planner/behavior/pedestrian/action_node.hpp"
