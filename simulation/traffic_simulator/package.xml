@@ -24,7 +24,6 @@
   <depend>libboost-dev</depend>
   <depend>pugixml-dev</depend>
   <depend>rclcpp</depend>
-  <depend>rclcpp_components</depend>
   <depend>rosgraph_msgs</depend>
   <depend>simulation_interface</depend>
   <depend>std_msgs</depend>
