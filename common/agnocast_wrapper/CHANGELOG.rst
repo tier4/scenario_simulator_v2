@@ -2,6 +2,17 @@
 Changelog for package agnocast_wrapper
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Merge branch 'develop' into perf/conflicting-status-view
+* Contributors: Shota Minami, Tatsuya Yamasaki
+
 26.0.0 (2026-12-01)
 -------------------
 * Merge branch 'develop' into fix/random-test-runner-localization-timeout
