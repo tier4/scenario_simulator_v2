@@ -207,6 +207,10 @@ private:
   std::vector<double> acc_index_;
 };
 
+// NOTE: SimModelInterface has moved into the upstream namespace; this model is synchronized
+// with upstream separately.
+using autoware::simulator::simple_planning_simulator::SimModelInterface;
+
 class SimModelDelaySteerMapAccGeared : public SimModelInterface
 {
 public:

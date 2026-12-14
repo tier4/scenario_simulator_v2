@@ -12,9 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc_geared_wo_fall_guard_separate_brake.hpp"
+
+#include "autoware_vehicle_msgs/msg/gear_command.hpp"
+
 #include <algorithm>
-#include <autoware_vehicle_msgs/msg/gear_command.hpp>
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc_geared_wo_fall_guard_separate_brake.hpp>
+#include <functional>
 
 namespace autoware::simulator::simple_planning_simulator
 {
@@ -86,29 +89,39 @@ bool SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::can_hold_at_standstill
   return std::abs(unbalanced) <= -calc_brake_acc(state);
 }
 
-double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getX() { return state_(IDX::X); }
-
-double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getY() { return state_(IDX::Y); }
-
-double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getYaw() { return state_(IDX::YAW); }
-
-double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getVx() { return state_(IDX::VX); }
-
-double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getVy() { return 0.0; }
-
-double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getAx() { return state_(IDX::ACCX); }
-
+double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getX()
+{
+  return state_(IDX::X);
+}
+double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getY()
+{
+  return state_(IDX::Y);
+}
+double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getYaw()
+{
+  return state_(IDX::YAW);
+}
+double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getVx()
+{
+  return state_(IDX::VX);
+}
+double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getVy()
+{
+  return 0.0;
+}
+double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getAx()
+{
+  return state_(IDX::ACCX);
+}
 double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getWz()
 {
   return calc_yaw_rate(state_(IDX::VX), state_(IDX::STEER));
 }
-
 double SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::getSteer()
 {
   // return measured values with bias added to actual values
   return state_(IDX::STEER) + steer_bias_;
 }
-
 void SimModelDelaySteerAccGearedWoFallGuardSeparateBrake::update(const double & dt)
 {
   Eigen::VectorXd delayed_input = Eigen::VectorXd::Zero(IDX_UD::UD_DIM);
