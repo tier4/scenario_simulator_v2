@@ -78,13 +78,10 @@
 #include <autoware/ml_planner/utils/model_metadata.hpp>
 #include <autoware/ml_planner/utils/object_remap.hpp>
 #include <autoware/ml_planner/utils/utils.hpp>
-#include <autoware/mpc_lateral_controller/mpc_lateral_controller.hpp>
 #include <autoware/trajectory_follower_base/input_data.hpp>
-#include <autoware/trajectory_follower_base/lateral_controller_base.hpp>
-#include <autoware/trajectory_follower_base/longitudinal_controller_base.hpp>
 #include <diagnostic_updater/diagnostic_updater.hpp>
 
-#include "lockstep_runner/pid_compat.hpp"
+#include "lockstep_runner/control_compat.hpp"
 #include "lockstep_runner/ros_compat.hpp"
 #include <get_parameter/get_parameter.hpp>
 #include <lifecycle_msgs/msg/state.hpp>
@@ -460,28 +457,21 @@ public:
     // Declared by the trajectory follower node before it builds the controllers, which read them.
     node_->declare_parameter<double>("ctrl_period");
     node_->declare_parameter<std::string>("trajectory_reference_mode", "spatial");
-    const auto diagnostics = lockstep_runner::compat::make_updater(*node_);
-    lateral_ = std::make_shared<control::mpc_lateral_controller::MpcLateralController>(
-      lockstep_runner::compat::for_control(*node_), diagnostics);
-    longitudinal_ =
-      std::make_shared<lockstep_runner::compat::PidLongitudinal>(
-        lockstep_runner::compat::for_control(*node_), diagnostics);
+    controllers_ = std::make_unique<lockstep_runner::compat::ControlPair>(*node_);
   }
 
   std::optional<Control> run(Nanoseconds now_ns, const control::trajectory_follower::InputData & input)
   {
     lockstep_runner::set_node_time(*node_, now_ns);
-    if (!lateral_->isReady(input) || !longitudinal_->isReady(input)) {
+    const auto stamp = node_->now();
+    const auto outputs = controllers_->run(input, stamp);
+    if (!outputs) {
       return std::nullopt;
     }
-    const auto lateral = lateral_->run(input);
-    const auto longitudinal = longitudinal_->run(input);
-    longitudinal_->sync(lateral.sync_data);
-    lateral_->sync(longitudinal.sync_data);
     Control command;
-    command.stamp = node_->now();
-    command.lateral = lateral.control_cmd;
-    command.longitudinal = longitudinal.control_cmd;
+    command.stamp = stamp;
+    command.lateral = outputs->lateral.control_cmd;
+    command.longitudinal = outputs->longitudinal.control_cmd;
     return command;
   }
 
@@ -500,8 +490,7 @@ public:
 
 private:
   rclcpp::Node::SharedPtr node_;
-  std::shared_ptr<control::trajectory_follower::LateralControllerBase> lateral_;
-  std::shared_ptr<control::trajectory_follower::LongitudinalControllerBase> longitudinal_;
+  std::unique_ptr<lockstep_runner::compat::ControlPair> controllers_;
 };
 
 // The output of the run: the rosbag2 folder, and the trace.

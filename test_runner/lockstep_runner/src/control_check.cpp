@@ -27,7 +27,7 @@
 #include <autoware/trajectory_follower_base/input_data.hpp>
 #include <diagnostic_updater/diagnostic_updater.hpp>
 
-#include "lockstep_runner/pid_compat.hpp"
+#include "lockstep_runner/control_compat.hpp"
 #include "lockstep_runner/ros_compat.hpp"
 #include <tf2/LinearMath/Quaternion.h>
 
@@ -67,7 +67,7 @@ void expect_near(double actual, double expected, double tolerance, const std::st
   }
 }
 
-std::string fmt(double v)
+std::string num_str(double v)
 {
   std::ostringstream s;
   s.precision(6);
@@ -206,13 +206,13 @@ int main(int argc, char ** argv)
     expect(n.lat_jerk_lim_for_steer_cmd == std::vector<double>(4, 1.0), "lat_jerk_lim");
     expect(n.steer_cmd_lim == std::vector<double>({1.0, 1.0, 1.0, 0.8}), "steer_cmd_lim");
     expect(n.lat_jerk_lim_for_steer_rate == 1.0, "lat_jerk_lim_for_steer_rate");
-    expect(n.wheel_base == 4.76012, "wheel_base " + fmt(n.wheel_base));
+    expect(n.wheel_base == 4.76012, "wheel_base " + num_str(n.wheel_base));
     expect(
       gate_params.on_transition.steer_rate_lim_for_steer_cmd == std::vector<double>({0.34, 0.2, 0.2, 0.2}),
       "on_transition steer_rate_lim");
     expect(gate_params.enable_cmd_limit_filter && gate_params.use_emergency_handling, "flags");
     expect(gate_params.stop_hold_acceleration == -1.5 && gate_params.stop_check_duration == 1.0, "stop");
-    return "nominal and on_transition as vehicle_cmd_gate.param.yaml, wheel_base " + fmt(n.wheel_base);
+    return "nominal and on_transition as vehicle_cmd_gate.param.yaml, wheel_base " + num_str(n.wheel_base);
   });
 
   // The first filter call has dt = 0 and returns the previous command (zeros unless seeded).
@@ -223,7 +223,7 @@ int main(int argc, char ** argv)
     in.velocity = 5.0;
     const auto out = gate.filter(epoch, in);
     expect(out.longitudinal.acceleration == 0.0f && out.lateral.steering_tire_angle == 0.0f, "not held");
-    return "acc " + fmt(out.longitudinal.acceleration) + ", steer " + fmt(out.lateral.steering_tire_angle);
+    return "acc " + num_str(out.longitudinal.acceleration) + ", steer " + num_str(out.lateral.steering_tire_angle);
   });
 
   // A step of +3 m/s^2 at 5 m/s: jerk limit 5 m/s^3 -> +0.15 per 30 ms, reaching 3 after 20 steps.
@@ -239,7 +239,7 @@ int main(int argc, char ** argv)
       const auto out = gate.filter(t, in);
       expect_near(out.longitudinal.acceleration, std::min(3.0, 0.15 * k), 1e-5, "step " + std::to_string(k));
       expect(rclcpp::Time(out.stamp).nanoseconds() == t, "stamp kept");
-      if (k <= 3 || k == 20) trace += fmt(out.longitudinal.acceleration) + " ";
+      if (k <= 3 || k == 20) trace += num_str(out.longitudinal.acceleration) + " ";
     }
     expect(gate.is_filter_activated().is_activated_on_acceleration == false, "activated at the end");
     return "acc " + trace + "(k = 1, 2, 3, 20)";
@@ -258,7 +258,7 @@ int main(int argc, char ** argv)
       last = gate.filter(t, in).longitudinal.acceleration;
       expect_near(last, std::max(-5.0, -0.15 * k), 1e-5, "step " + std::to_string(k));
     }
-    return "settles at " + fmt(last);
+    return "settles at " + num_str(last);
   });
 
   // Below 0.1 m/s the jerk limit is 80: a step of 3 passes 2.4 in the first 30 ms.
@@ -270,7 +270,7 @@ int main(int argc, char ** argv)
     in.command = command(epoch + control_period, 3.0, 1.0, 0.0);
     const auto out = gate.filter(epoch + control_period, in);
     expect_near(out.longitudinal.acceleration, 2.4, 1e-5, "acc");
-    return "acc " + fmt(out.longitudinal.acceleration);
+    return "acc " + num_str(out.longitudinal.acceleration);
   });
 
   // A steering step to 0.3 rad at 5 m/s: the lateral jerk limit (1 m/s^3) is the tightest,
@@ -291,7 +291,7 @@ int main(int argc, char ** argv)
     }
     expect_near(first, std::atan(0.03 * L / 25.0), 1e-6, "first step");
     expect_near(steering, std::atan(1.5 * L / 25.0), 1e-5, "limit");
-    return "first step " + fmt(first) + " rad, settles at " + fmt(steering) + " rad (lat acc 1.5)";
+    return "first step " + num_str(first) + " rad, settles at " + num_str(steering) + " rad (lat acc 1.5)";
   });
 
   // Not engaged: longitudinal stop command (0 m/s, -1.5 m/s^2), filtered (jerk 80 at standstill).
@@ -308,7 +308,7 @@ int main(int argc, char ** argv)
     }
     expect_near(out.longitudinal.acceleration, -1.5, 1e-6, "acc");
     expect(out.longitudinal.velocity == 0.0f, "velocity");
-    return "acc " + fmt(out.longitudinal.acceleration) + ", velocity " + fmt(out.longitudinal.velocity);
+    return "acc " + num_str(out.longitudinal.acceleration) + ", velocity " + num_str(out.longitudinal.velocity);
   });
 
   // In transition the on_transition filter applies: steer rate 0.2 rad/s above 0.3 m/s.
@@ -321,7 +321,7 @@ int main(int argc, char ** argv)
     in.command = command(epoch + control_period, 0.0, 1.0, 0.3);
     const auto out = gate.filter(epoch + control_period, in);
     expect_near(out.lateral.steering_tire_angle, 0.2 * 0.03, 1e-6, "steer");
-    return "steer " + fmt(out.lateral.steering_tire_angle) + " after 30 ms";
+    return "steer " + num_str(out.lateral.steering_tire_angle) + " after 30 ms";
   });
 
   // AD API pause: paused and engaged -> longitudinal stop; the start request is read before it.
@@ -389,7 +389,12 @@ int main(int argc, char ** argv)
     in.reference = straight(epoch, 0.0, 0.0, 5.0, 80);
     expect(!v.validate(epoch, in), "validated without a predicted trajectory");
     const auto d = v.diagnostics(epoch);
-    expect(d.status.size() == 10, "10 tasks");
+#ifdef LR_CV_BOUNDARY
+    constexpr size_t kTasks = 10;
+#else
+    constexpr size_t kTasks = 9;  // an underlay whose control_validator has no uncrossable boundary departure check
+#endif
+    expect(d.status.size() == kTasks, std::to_string(kTasks) + " tasks, got " + std::to_string(d.status.size()));
     for (const auto & s : d.status) expect(s.level == DiagnosticStatus::OK, s.name + " not OK");
     return "waits; " + std::to_string(d.status.size()) + " diagnostics OK";
   });
@@ -482,6 +487,12 @@ int main(int argc, char ** argv)
     std::string result = std::to_string(leaves) + " leaves; all OK: autonomous yes, comfortable_stop no";
     const auto expect_after = [&](const std::string & name, std::uint8_t level, bool available) {
       lockstep_runner::MrmChain c(mrm_config);
+      // The graph is the underlay's: a leaf it no longer has (or has disabled, `type: ok`) cannot cause an MRM.
+      const auto leaves_here = c.graph_struct(t).diags;
+      if (std::none_of(leaves_here.begin(), leaves_here.end(), [&](const auto & d) { return d.name == name; })) {
+        result += "; " + name.substr(name.find(": ") + 2) + " (not in this graph)";
+        return;
+      }
       t += 100 * ms;
       c.report(t, one_diag(t, name, level));
       const bool a = autonomous_available(c, t);
@@ -493,7 +504,9 @@ int main(int argc, char ** argv)
     expect_after("control_validator: control_validation_max_distance_deviation", S::ERROR, false);
     expect_after("control_validator: control_validation_yaw_deviation", S::ERROR, false);
     expect_after("control_validator: control_validation_yaw_deviation", S::WARN, true);
+#ifdef LR_CV_BOUNDARY
     expect_after("control_validator: control_validation_uncrossable_bound_departure", S::ERROR, false);
+#endif
     expect_after("control_validator: control_validation_acceleration_error", S::ERROR, true);
     expect_after("control_validator: control_validation_latency", S::ERROR, true);
     expect_after("trajectory_selector_node: trajectory_feasibility_filter_high_caution", S::ERROR, false);
@@ -537,7 +550,7 @@ int main(int argc, char ** argv)
       a = std::max(a - 20.0 * 0.033333333, -6.0);
       expect_near(c.longitudinal.acceleration, a, 1e-4, "acc at " + std::to_string(k));
       expect(c.lateral.steering_tire_angle == 0.04f, "steering not held");
-      if (k <= 2 || k == 30) trace += fmt(c.longitudinal.acceleration) + " ";
+      if (k <= 2 || k == 30) trace += num_str(c.longitudinal.acceleration) + " ";
     }
     return "acc " + trace + "(k = 1, 2, 30 at 30 Hz), steering 0.04 held";
   });
@@ -592,7 +605,7 @@ int main(int argc, char ** argv)
     }
     expect(t_mrm > 0 && t_stop > 0 && t_succeeded > 0 && t_normal > 0, "a phase is missing");
     expect_near(min_gate_acc, -5.0, 1e-5, "gate acceleration in MRM");
-    expect(max_jerk <= 5.0 + 1e-3, "jerk above 5 m/s^3 in MRM: " + fmt(max_jerk));
+    expect(max_jerk <= 5.0 + 1e-3, "jerk above 5 m/s^3 in MRM: " + num_str(max_jerk));
     expect(!m.is_system_emergency() && !m.emergency_stop_operating(), "MRM not cleared");
     std::ostringstream s;
     s << "ERROR at 0.5 s -> MRM at " << (t_mrm - epoch) * 1e-9 << " s, gate min acc " << min_gate_acc
@@ -613,16 +626,9 @@ int main(int argc, char ** argv)
       intra_process ? "controller" : "controller_dds", controller_files, epoch, intra_process);
     node->declare_parameter<double>("ctrl_period");
     node->declare_parameter<std::string>("trajectory_reference_mode", "spatial");
-    const auto diagnostics = lockstep_runner::compat::make_updater(*node);
-    // run() and isReady() are public through the base class only, as the runner holds them.
-    std::shared_ptr<autoware::motion::control::trajectory_follower::LateralControllerBase> mpc =
-      std::make_shared<autoware::motion::control::mpc_lateral_controller::MpcLateralController>(
-        lockstep_runner::compat::for_control(*node), diagnostics);
-    // The PID controller on the same node, as the runner's TrajectoryFollower holds both: the
+    // The MPC and the PID controller on the same node, as the runner's TrajectoryFollower holds both: the
     // intra-process node must accept every publisher both create.
-    const auto pid =
-      std::make_shared<lockstep_runner::compat::PidLongitudinal>(
-        lockstep_runner::compat::for_control(*node), diagnostics);
+    lockstep_runner::compat::ControlPair controllers(*node);
     lockstep_runner::PredictedTrajectoryTap tap(*node);
     expect(tap.intra_process() == intra_process, "mode");
     autoware::motion::control::trajectory_follower::InputData input;
@@ -641,14 +647,16 @@ int main(int argc, char ** argv)
       const Nanoseconds t = epoch + k * control_period;
       lockstep_runner::set_component_node_time(*node, t);
       input.current_odometry = odometry(t, 1.0 + 5.0 * 0.03 * k, 0.0, 0.0, 5.0);
-      expect(mpc->isReady(input), "MPC not ready");
-      mpc->run(input);
+      // The check is the MPC's predicted trajectory: the PID controller may still be waiting for its inputs.
+      std::string why;
+      const auto outputs = controllers.run(input, node->now(), &why);
+      expect(outputs || why.rfind("longitudinal", 0) == 0, "MPC not ready: " + why);
       const auto predicted = tap.take(t);
       if (predicted) {
         ++taken;
         if (k == 0) {
           result = std::to_string(predicted->points.size()) + " points, last x " +
-                   fmt(predicted->points.empty() ? 0.0 : predicted->points.back().pose.position.x);
+                   num_str(predicted->points.empty() ? 0.0 : predicted->points.back().pose.position.x);
         }
       }
       expect(!tap.take(t), "a second message in the same cycle");

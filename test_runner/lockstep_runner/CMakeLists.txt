@@ -26,6 +26,7 @@ find_package(ament_cmake_auto REQUIRED)
 #   LR_CTRL_TRAJECTORY_RECEIVED_AT the controllers' InputData carries when the trajectory was received (an earlier
 #                        one has no such field)
 #   LR_CTRL_WRAPPER_NODE the MPC and PID controllers take agnocast_wrapper::Node and its diagnostic Updater
+#   LR_CTRL_INTERFACE the controllers derive from LateralControllerInterface / LongitudinalControllerInterface
 #   LR_CV_WRAPPER_NODE   control_validator's LatencyValidator takes agnocast_wrapper::Node
 #   LR_PLANNING_WRAPPER_NODE the trajectory adapter/concatenator/ranker/validator wrappers take agnocast_wrapper::Node
 #   LR_CV_HAZARD         control_validator has hazard_warning (the boundary validator takes its sources)
@@ -92,6 +93,7 @@ set(LR_MBP_VRU_MAX_DECEL 0)
 set(LR_CV_NODE_PARAMS 0)
 set(LR_CTRL_TRAJECTORY_RECEIVED_AT 0)
 set(LR_CTRL_WRAPPER_NODE 0)
+set(LR_CTRL_INTERFACE 0)
 set(LR_CV_WRAPPER_NODE 0)
 set(LR_CV_HAZARD 0)
 set(LR_CV_BOUNDARY 0)
@@ -124,11 +126,21 @@ find_package(autoware_mpc_lateral_controller QUIET)
 if(autoware_mpc_lateral_controller_FOUND)
   lr_header_mentions(LR_CTRL_WRAPPER_NODE autoware_mpc_lateral_controller
     autoware/mpc_lateral_controller/mpc_lateral_controller.hpp "agnocast_wrapper::Node")
+  # A later Autoware moved the node side of the MPC controller (the constructor that takes the node) to
+  # MpcLateralControllerNode in its own header.
+  if(NOT LR_CTRL_WRAPPER_NODE)
+    lr_header_mentions(LR_CTRL_WRAPPER_NODE autoware_mpc_lateral_controller
+      autoware/mpc_lateral_controller/mpc_lateral_controller_node.hpp "agnocast_wrapper::Node")
+  endif()
 endif()
 find_package(autoware_trajectory_follower_base QUIET)
 if(autoware_trajectory_follower_base_FOUND)
   lr_header_mentions(LR_CTRL_TRAJECTORY_RECEIVED_AT autoware_trajectory_follower_base
     autoware/trajectory_follower_base/input_data.hpp "trajectory_received_at")
+  # LateralControllerInterface / LongitudinalControllerInterface replace the *Base classes: run() takes the
+  # time and returns tl::expected, and there is no isReady() or sync() (control_compat.hpp).
+  lr_header_exists(LR_CTRL_INTERFACE autoware_trajectory_follower_base
+    autoware/trajectory_follower_base/lateral_controller_interface.hpp)
 endif()
 find_package(autoware_control_validator QUIET)
 if(autoware_control_validator_FOUND)
@@ -188,7 +200,7 @@ if(LR_GRAPH_WITH_OVERRIDE)
 endif()
 message(STATUS "lockstep_runner: diagnostic_graph_aggregator headers from ${LR_GRAPH_VENDOR}")
 foreach(feature LR_MBP_WRAPPER_NODE LR_MBP_PRIORITY LR_MBP_PATH_CUT LR_MBP_OBJECT_DECEL LR_MBP_REMAP_LABELS
-                LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_MBP_VRU_MAX_DECEL LR_CV_NODE_PARAMS LR_CTRL_TRAJECTORY_RECEIVED_AT LR_CTRL_WRAPPER_NODE LR_CV_WRAPPER_NODE LR_CV_HAZARD LR_CV_BOUNDARY LR_ML_PLANNER_ACCEL LR_PLANNING_WRAPPER_NODE
+                LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_MBP_VRU_MAX_DECEL LR_CV_NODE_PARAMS LR_CTRL_TRAJECTORY_RECEIVED_AT LR_CTRL_WRAPPER_NODE LR_CTRL_INTERFACE LR_CV_WRAPPER_NODE LR_CV_HAZARD LR_CV_BOUNDARY LR_ML_PLANNER_ACCEL LR_PLANNING_WRAPPER_NODE
                 LR_ML_PLANNER_JERK LR_ML_PLANNER_LINE_STRING_STEP LR_ML_PLANNER_TURN_INDICATOR_HOLD LR_SELECTOR_SEPARATE_RANKER)
   if(${feature})
     add_compile_definitions(${feature}=1)
@@ -216,7 +228,7 @@ if(LR_MBP_WRAPPER_NODE OR LR_CTRL_WRAPPER_NODE OR LR_CV_WRAPPER_NODE OR LR_PLANN
 endif()
 message(STATUS "lockstep_runner: MBP wrapper node=${LR_MBP_WRAPPER_NODE} priority=${LR_MBP_PRIORITY} "
   "path cut=${LR_MBP_PATH_CUT} object decel=${LR_MBP_OBJECT_DECEL} remap=${LR_MBP_REMAP_LABELS} "
-  "vru markers=${LR_MBP_VRU_MARKERS} lc suppression=${LR_MBP_LC_SUPPRESSION} vru max decel=${LR_MBP_VRU_MAX_DECEL}; control wrapper node=${LR_CTRL_WRAPPER_NODE} trajectory received at=${LR_CTRL_TRAJECTORY_RECEIVED_AT}; "
+  "vru markers=${LR_MBP_VRU_MARKERS} lc suppression=${LR_MBP_LC_SUPPRESSION} vru max decel=${LR_MBP_VRU_MAX_DECEL}; control wrapper node=${LR_CTRL_WRAPPER_NODE} control interface=${LR_CTRL_INTERFACE} trajectory received at=${LR_CTRL_TRAJECTORY_RECEIVED_AT}; "
   "control_validator wrapper node=${LR_CV_WRAPPER_NODE} node params=${LR_CV_NODE_PARAMS} hazard=${LR_CV_HAZARD} boundary=${LR_CV_BOUNDARY}; planner acceleration=${LR_ML_PLANNER_ACCEL} jerk=${LR_ML_PLANNER_JERK} line string step=${LR_ML_PLANNER_LINE_STRING_STEP} "
   "turn indicator hold=${LR_ML_PLANNER_TURN_INDICATOR_HOLD} planning wrapper node=${LR_PLANNING_WRAPPER_NODE} "
   "separate ranker=${LR_SELECTOR_SEPARATE_RANKER} "
