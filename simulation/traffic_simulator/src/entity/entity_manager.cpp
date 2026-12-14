@@ -15,7 +15,6 @@
 #include <chrono>
 #include <geometry/vector3/operator.hpp>
 #include <iostream>
-#include <rclcpp/logging.hpp>
 #include <std_msgs/msg/header.hpp>
 #include <traffic_simulator/entity/entity_manager.hpp>
 #include <traffic_simulator/utils/route.hpp>
@@ -123,9 +122,8 @@ auto EntityManager::updateNpcLogic(
   const std::string & name, const double current_time, const double step_time)
   -> const CanonicalizedEntityStatus &
 {
-  /// @note Maybe replaced by RCLCPP_DEBUG and ROS logging level
   if (configuration_.verbose) {
-    RCLCPP_INFO_STREAM(rclcpp::get_logger("EntityManager"), "update " << name << " behavior");
+    std::cout << "update " << name << " behavior" << std::endl;
   }
   auto & entity = getEntity(name);
   // Update npc completely if logic has started, otherwise update Autoware only - if it is Ego
