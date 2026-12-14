@@ -99,9 +99,10 @@ public:
 
     for (std::size_t attempt = 0; attempt < attempts_count; ++attempt, interval.sleep()) {
       if (auto future = client->async_send_request(request);
-          future.wait_for(interval.period()) == std::future_status::ready and
-          receive(future.get())) {
-        return;
+          future.wait_for(interval.period()) == std::future_status::ready) {
+        if (const auto response = future.get(); receive(response)) {
+          return response;
+        }
       }
     }
 
