@@ -1,3 +1,2 @@
-
 ament_add_gtest(test_intersection test_intersection.cpp)
 target_link_libraries(test_intersection geometry)

@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <geometry/bounding_box.hpp>
 #include <traffic_simulator/api/api.hpp>
+#include <traffic_simulator/utils/collision.hpp>
 
 namespace traffic_simulator
 {
@@ -350,17 +350,6 @@ auto API::checkCollision(
     isEntityExist(second_entity_name)) {
     const auto & first_entity = getEntity(first_entity_name);
     const auto & second_entity = getEntity(second_entity_name);
-    const auto checkCollision2D =
-      [](const auto & pose0, const auto & bbox0, const auto & pose1, const auto & bbox1) {
-        if (
-          std::abs((pose0.position.z + bbox0.center.z) - (pose1.position.z + bbox1.center.z)) >
-          (std::abs(bbox0.dimensions.z + bbox1.dimensions.z) * 0.5)) {
-          return false;
-        } else {
-          return boost::geometry::intersects(
-            math::geometry::toPolygon2D(pose0, bbox0), math::geometry::toPolygon2D(pose1, bbox1));
-        }
-      };
     return checkCollision2D(
       first_entity.getMapPose(), first_entity.getBoundingBox(), second_entity.getMapPose(),
       second_entity.getBoundingBox());

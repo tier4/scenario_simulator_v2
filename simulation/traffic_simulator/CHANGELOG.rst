@@ -2,6 +2,134 @@
 Changelog for package traffic_simulator
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1931 <https://github.com/tier4/scenario_simulator_v2/issues/1931>`_ from tier4/refactor/ego-entity-engine
+  Remove the dependency on concealer from traffic_simulator
+* Merge pull request `#1946 <https://github.com/tier4/scenario_simulator_v2/issues/1946>`_ from tier4/refactor/remove-unused-dependencies-of-traffic-simulator
+  Remove three dependencies of `traffic_simulator`
+* Update simulation/traffic_simulator/src/utils/pose.cpp
+  Co-authored-by: Shota Minami <shouth373@gmail.com>
+* Hold the engine of BasicEgoEntity as a data member
+  BasicEgoEntity only forwards calls to the engine and nothing outside the
+  class uses the members of the engine, so it does not have to inherit
+  from it.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Give each function added to ego_entity.hpp its own lines
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Hold allow_goal_modification in EgoEntity instead of a ROS 2 parameter
+  The flag was stored as a parameter of the node that the engine inherits,
+  which required two virtual functions with a name confusable with
+  common::getParameter and required the engine to be a rclcpp::Node. It is
+  now a member variable set by EgoEntity::setAllowGoalModification.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Compose poses with Eigen instead of tf2 in transformRelativePoseToGlobal
+  This function was the only user of tf2_geometry_msgs in
+  traffic_simulator, so the dependency goes with it. The results differ
+  from those of tf2 in the last digits.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the dependency on rviz2 to the packages that launch it
+  traffic_simulator only installs an RViz configuration file and does not
+  use rviz2 itself. scenario_test_runner and cpp_mock_scenarios, whose
+  launch files start rviz2, now declare it as an execution dependency.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove the unused LaneletLoader::convertMapToBin
+  Nothing calls this function, and it was the only user of
+  autoware_map_msgs in traffic_simulator, so the dependency goes with it.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge pull request `#1928 <https://github.com/tier4/scenario_simulator_v2/issues/1928>`_ from tier4/perf/reduce-spline-calculations
+  Reduce spline calculations
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge pull request `#1926 <https://github.com/tier4/scenario_simulator_v2/issues/1926>`_ from tier4/perf/remove-euclidean-distance-map
+  Remove Euclidean distance maps from NPC updates
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge pull request `#1920 <https://github.com/tier4/scenario_simulator_v2/issues/1920>`_ from tier4/refactor/remove-unused-dependencies
+  Remove unused dependencies from the package manifests
+* Merge pull request `#1925 <https://github.com/tier4/scenario_simulator_v2/issues/1925>`_ from tier4/perf/conflicting-status-view
+  Avoid copying entity statuses in conflicting traffic checks
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Remove the overload of distanceToNearestConflictingPose for std::vector
+  No caller remains. Without it, the template, statusReference and the
+  forwarding functions are unnecessary.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge remote-tracking branch 'origin/develop' into refactor/ego-entity-engine
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into refactor/remove-unused-dependencies
+* Remove the dependency on concealer from traffic_simulator
+  cpp_mock_scenarios and random_test_runner now give the type of the ego
+  entity that uses concealer, so they depend on concealer directly.
+  simple_sensor_simulator already used the headers of concealer and got
+  them only through traffic_simulator, so it also depends on concealer
+  directly now.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Let the callers of `API::spawn` give the type of the ego entity
+  `API::spawn` takes the type of the ego entity as a template argument and
+  uses it when the behavior is Autoware. Without the argument, `spawn`
+  works as before for the other behaviors, and throws an error for
+  Autoware.
+  After this change, no code of traffic_simulator refers to concealer.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Split `EgoEntity` into an abstract class and `BasicEgoEntity<Engine>`
+  `EgoEntity` no longer knows concealer. It declares the operations it
+  needs from Autoware as pure virtual functions. `BasicEgoEntity<Engine>`
+  implements them by forwarding to the given engine.
+  `is<EgoEntity>()`, `as<EgoEntity>()` and `getEgoEntity` work as before,
+  because `EgoEntity` is a base class of the actual type.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the conversion of the turn indicators command from `EgoEntity` to `FieldOperatorApplicationEngine`
+  After this change, the only name of concealer or of the Autoware messages
+  in `EgoEntity` is its base class.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the construction of route messages from `EgoEntity` to `FieldOperatorApplicationEngine`
+  `EgoEntity` now passes the route as lanelet IDs or poses, and a flag for
+  the goal modification. `FieldOperatorApplicationEngine::plan` makes the
+  route segments and the route option of Autoware from them.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the launch of Autoware from `EgoEntity` to `FieldOperatorApplicationEngine`
+  `concealer::FieldOperatorApplicationEngine` is a transitional adapter
+  between `EgoEntity` and `concealer::FieldOperatorApplication`. It will
+  hold the code of `EgoEntity` that depends on concealer, so that
+  traffic_simulator can stop depending on concealer later.
+  The constructor is a template, so that concealer does not have to know
+  `traffic_simulator::Configuration`.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove unused includes of concealer from `entity_base.hpp`
+  `entity_base.hpp` included the headers of concealer and of the Autoware
+  messages but did not use them. Two files of the behavior plugins got the
+  headers they use only through these includes, so they include them
+  directly now.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* evaluate spline matching candidates on demand
+* remove Euclidean distance maps from NPC updates
+* avoid copying entity statuses in conflicting traffic checks
+* Remove unused dependencies from the package manifests
+  The following dependencies were declared in `package.xml` but no trace of
+  their use was found in the sources, the build files or the launch files
+  of the package.
+  - `traffic_simulator`: `geographic_msgs`, `tier4_debug_msgs`,
+  `nlohmann-json-dev`, `libomp-dev`, `lanelet2_projection` and
+  `tinyxml2_vendor` (which was also found and linked in `CMakeLists.txt`)
+  - `openscenario_visualization`: `traffic_simulator`,
+  `traffic_simulator_msgs`, `visualization_msgs`, `color_names`,
+  `rclcpp_components` and `pkg-config`
+  - `geometry`: `tf2_ros`
+  - `do_nothing_plugin`: `behaviortree_cpp_v3`
+  - `openscenario_interpreter` and `simple_sensor_simulator`: `std_msgs`
+  - `simulation_interface`: `boost` (also found in `CMakeLists.txt`)
+  - `openscenario_utility`: `rclpy` and `python3-numpy`
+  - `scenario_test_runner`: `python3-xmlschema`
+  The following dependencies are used only by tests, so they are changed
+  from `depend` to `test_depend`.
+  - `traffic_simulator`: `ament_index_cpp`
+  - `scenario_test_runner`: `ament_copyright`, `ament_pep257` and
+  `python3-pytest`
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Contributors: Shota Minami, Tatsuya Yamasaki, abco20, yamacir-kit
+
 26.0.0 (2026-12-01)
 -------------------
 * Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint

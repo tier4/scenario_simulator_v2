@@ -15,12 +15,12 @@
 #ifndef AUTOWARE__SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE_HPP_  // NOLINT
 #define AUTOWARE__SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE_HPP_  // NOLINT
 
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_interface.hpp"
+
 #include <Eigen/Core>
 #include <Eigen/LU>
+
 #include <deque>
-#include <iostream>
-#include <queue>
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_interface.hpp>
 
 namespace autoware::simulator::simple_planning_simulator
 {
