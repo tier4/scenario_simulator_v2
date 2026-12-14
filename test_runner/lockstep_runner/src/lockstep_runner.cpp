@@ -79,12 +79,12 @@
 #include <autoware/ml_planner/utils/object_remap.hpp>
 #include <autoware/ml_planner/utils/utils.hpp>
 #include <autoware/mpc_lateral_controller/mpc_lateral_controller.hpp>
-#include <autoware/pid_longitudinal_controller/pid_longitudinal_controller.hpp>
 #include <autoware/trajectory_follower_base/input_data.hpp>
 #include <autoware/trajectory_follower_base/lateral_controller_base.hpp>
 #include <autoware/trajectory_follower_base/longitudinal_controller_base.hpp>
 #include <diagnostic_updater/diagnostic_updater.hpp>
 
+#include "lockstep_runner/pid_compat.hpp"
 #include "lockstep_runner/ros_compat.hpp"
 #include <get_parameter/get_parameter.hpp>
 #include <lifecycle_msgs/msg/state.hpp>
@@ -464,7 +464,7 @@ public:
     lateral_ = std::make_shared<control::mpc_lateral_controller::MpcLateralController>(
       lockstep_runner::compat::for_control(*node_), diagnostics);
     longitudinal_ =
-      std::make_shared<control::pid_longitudinal_controller::PidLongitudinalController>(
+      std::make_shared<lockstep_runner::compat::PidLongitudinal>(
         lockstep_runner::compat::for_control(*node_), diagnostics);
   }
 

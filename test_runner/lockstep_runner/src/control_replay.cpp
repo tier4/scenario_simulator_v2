@@ -52,10 +52,10 @@
 
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware/mpc_lateral_controller/mpc_lateral_controller.hpp>
-#include <autoware/pid_longitudinal_controller/pid_longitudinal_controller.hpp>
 #include <autoware/trajectory_follower_base/input_data.hpp>
 #include <diagnostic_updater/diagnostic_updater.hpp>
 
+#include "lockstep_runner/pid_compat.hpp"
 #include "lockstep_runner/ros_compat.hpp"
 #include <rclcpp/serialization.hpp>
 #include <rosbag2_cpp/reader.hpp>
@@ -479,7 +479,7 @@ int controller_mode(
   std::shared_ptr<tf::LateralControllerBase> lateral =
     std::make_shared<autoware::motion::control::mpc_lateral_controller::MpcLateralController>(lockstep_runner::compat::for_control(*node), diagnostics);
   std::shared_ptr<tf::LongitudinalControllerBase> longitudinal =
-    std::make_shared<autoware::motion::control::pid_longitudinal_controller::PidLongitudinalController>(
+    std::make_shared<lockstep_runner::compat::PidLongitudinal>(
       lockstep_runner::compat::for_control(*node), diagnostics);
   lockstep_runner::PredictedTrajectoryTap tap(*node);
 

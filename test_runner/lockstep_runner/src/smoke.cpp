@@ -27,7 +27,6 @@
 
 #include <autoware/ml_planner/ml_planner_core.hpp>
 #include <autoware/mpc_lateral_controller/mpc_lateral_controller.hpp>
-#include <autoware/pid_longitudinal_controller/pid_longitudinal_controller.hpp>
 #include <autoware/trajectory_follower_base/lateral_controller_base.hpp>
 #include <autoware/trajectory_follower_base/longitudinal_controller_base.hpp>
 #include <autoware/trajectory_modifier/trajectory_modifier_context.hpp>
@@ -38,6 +37,7 @@
 #include <class_loader/class_loader.hpp>
 #include <diagnostic_updater/diagnostic_updater.hpp>
 
+#include "lockstep_runner/pid_compat.hpp"
 #include "lockstep_runner/ros_compat.hpp"
 #include <lifecycle_msgs/msg/state.hpp>
 #include <openscenario_interpreter/headless_bridge.hpp>
@@ -253,7 +253,7 @@ int main(int argc, char ** argv)
         lockstep_runner::compat::for_control(*node), diagnostics);
     std::shared_ptr<autoware::motion::control::trajectory_follower::LongitudinalControllerBase>
       longitudinal = std::make_shared<
-        autoware::motion::control::pid_longitudinal_controller::PidLongitudinalController>(
+        lockstep_runner::compat::PidLongitudinal>(
         lockstep_runner::compat::for_control(*node), diagnostics);
     return std::string("MPC and PID constructed, vehicle_model_type=") +
            node->get_parameter("vehicle_model_type").as_string();
