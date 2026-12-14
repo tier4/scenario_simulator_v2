@@ -158,8 +158,26 @@ OpenSCENARIO:
                                         freespace: false
                                         relativeDistanceType: longitudinal
                                         routingAlgorithm: undefined
-                                        rule: notEqualTo
-                                        value: 281.2046311008530210528988391160
+                                        rule: lessThan
+                                        value: 281.20
+                                        Position: *POSITION_1
+                            - Condition:
+                                - name: "DistanceCondition, longitudinal, freespace=false, undefined, loop"
+                                  delay: 0
+                                  conditionEdge: none
+                                  ByEntityCondition:
+                                    TriggeringEntities:
+                                      triggeringEntitiesRule: all
+                                      EntityRef:
+                                        - entityRef: ego
+                                    EntityCondition:
+                                      DistanceCondition:
+                                        coordinateSystem: lane
+                                        freespace: false
+                                        relativeDistanceType: longitudinal
+                                        routingAlgorithm: undefined
+                                        rule: greaterThan
+                                        value: 281.21
                                         Position: *POSITION_1
                             - Condition:
                                 - name: "DistanceCondition, longitudinal, freespace=false, shortest, loop"

@@ -2,6 +2,20 @@
 Changelog for package default_vehicle_description
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1938 <https://github.com/tier4/scenario_simulator_v2/issues/1938>`_ from tier4/feature/wo_fall_guard_separate_brake
+  Add the `DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE` vehicle model
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Merge branch 'develop' into perf/conflicting-status-view
+* feat(simple_sensor_simulator): follow simple_planning_simulator and add k_us to wo_fall_guard
+* Contributors: Shota Minami, Tatsuya Yamasaki
+
 26.0.0 (2026-12-01)
 -------------------
 * Align the version of default_vehicle_description with the other packages

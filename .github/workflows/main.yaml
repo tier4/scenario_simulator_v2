@@ -14,9 +14,6 @@ on:
   push:
     branches:
       - master
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   main:
     runs-on: ${{ matrix.runs-on }}
@@ -53,8 +50,6 @@ jobs:
         run: echo package_list=$(colcon list --names-only | tr '\n' ' ') >> "$GITHUB_OUTPUT"
       - run: vcs import src < src/scenario_simulator_v2/dependency_humble.repos
       - run: vcs import src < src/scenario_simulator_v2/test_dependency_humble.repos
-      - run: rm -rf src/agnocast
-        if: matrix.rosdistro == 'jazzy' # currently, agnocast occurs build errors with ROS 2 Jazzy
       - run: apt-get update
       - run: apt-get install -y python3-pip unzip gcovr libunwind-dev
       - run: rosdep update
@@ -88,9 +83,7 @@ jobs:
           PACKAGES: ${{ steps.list_packages.outputs.package_list }}
       - run: . install/setup.sh && colcon test-result --verbose
         if: always() # colcon test only reports the number of failed tests per package, so show the details even if a previous step failed
-        continue-on-error: ${{ matrix.rosdistro == 'jazzy' }} # Jazzy is not supported yet
       - run: . install/setup.sh && ./src/scenario_simulator_v2/script/workflow.sh ./src/scenario_simulator_v2/test_runner/scenario_test_runner/config/workflow.txt global_frame_rate:=20
         if: matrix.test != 'no-test'
-        continue-on-error: ${{ matrix.rosdistro == 'jazzy' }} # Jazzy is not supported yet
       - run: gcovr -r src/scenario_simulator_v2 build --print-summary
         if: matrix.test != 'no-test'

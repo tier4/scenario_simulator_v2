@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>openscenario_interpreter</name>
-  <version>26.0.0</version>
+  <version>26.1.0</version>
   <description>OpenSCENARIO 1.2.0 interpreter package for Autoware</description>
   <maintainer email="kotaro.yoshimoto@tier4.jp">Kotaro Yoshimoto</maintainer>
   <maintainer email="shota.minami.2@tier4.jp">Shota Minami</maintainer>
@@ -24,7 +24,6 @@
   <depend>rclcpp_lifecycle</depend>
   <depend>scenario_simulator_exception</depend>
   <depend>status_monitor</depend>
-  <depend>std_msgs</depend>
   <depend>tier4_simulation_msgs</depend>
   <depend>traffic_simulator</depend>
   <depend>traffic_simulator_msgs</depend>

@@ -19,7 +19,6 @@
 #include <geometry/polygon/polygon.hpp>
 #include <geometry/transform.hpp>
 #include <iostream>
-#include <optional>
 #include <simple_sensor_simulator/sensor_simulation/primitives/primitive.hpp>
 #include <string>
 #include <vector>
@@ -74,11 +73,6 @@ Vertex Primitive::transform(const Vertex & v) const
   return toVertex(math::geometry::transformPoint(pose, toPoint(v)));
 }
 
-Vertex Primitive::transform(const Vertex & v, const geometry_msgs::msg::Pose & sensor_pose) const
-{
-  return toVertex(math::geometry::transformPoint(pose, sensor_pose, toPoint(v)));
-}
-
 std::vector<Vertex> Primitive::transform() const
 {
   std::vector<Vertex> ret;
@@ -88,24 +82,9 @@ std::vector<Vertex> Primitive::transform() const
   return ret;
 }
 
-std::vector<Vertex> Primitive::transform(const geometry_msgs::msg::Pose & sensor_pose) const
-{
-  std::vector<Vertex> ret;
-  for (auto & v : vertices_) {
-    ret.emplace_back(transform(v, sensor_pose));
-  }
-  return ret;
-}
-
 std::vector<Vertex> Primitive::getVertex() const { return transform(); }
 
 std::vector<Triangle> Primitive::getTriangles() const { return triangles_; }
-
-std::vector<geometry_msgs::msg::Point> Primitive::get2DConvexHull(
-  const geometry_msgs::msg::Pose & sensor_pose) const
-{
-  return math::geometry::get2DConvexHull(toPoints(transform(sensor_pose)));
-}
 
 std::vector<geometry_msgs::msg::Point> Primitive::get2DConvexHull() const
 {
@@ -133,40 +112,6 @@ unsigned int Primitive::addToScene(RTCDevice device, RTCScene scene)
   unsigned int geometry_id = rtcAttachGeometry(scene, mesh);
   rtcReleaseGeometry(mesh);
   return geometry_id;
-}
-
-std::optional<double> Primitive::getMax(const math::geometry::Axis & axis) const
-{
-  if (vertices_.empty()) {
-    return std::nullopt;
-  }
-  return math::geometry::getMaxValue(toPoints(transform()), axis);
-}
-
-std::optional<double> Primitive::getMin(const math::geometry::Axis & axis) const
-{
-  if (vertices_.empty()) {
-    return std::nullopt;
-  }
-  return math::geometry::getMinValue(toPoints(transform()), axis);
-}
-
-std::optional<double> Primitive::getMax(
-  const math::geometry::Axis & axis, const geometry_msgs::msg::Pose & sensor_pose) const
-{
-  if (vertices_.empty()) {
-    return std::nullopt;
-  }
-  return math::geometry::getMaxValue(toPoints(transform(sensor_pose)), axis);
-}
-
-std::optional<double> Primitive::getMin(
-  const math::geometry::Axis & axis, const geometry_msgs::msg::Pose & sensor_pose) const
-{
-  if (vertices_.empty()) {
-    return std::nullopt;
-  }
-  return math::geometry::getMinValue(toPoints(transform(sensor_pose)), axis);
 }
 }  // namespace primitives
 }  // namespace simple_sensor_simulator

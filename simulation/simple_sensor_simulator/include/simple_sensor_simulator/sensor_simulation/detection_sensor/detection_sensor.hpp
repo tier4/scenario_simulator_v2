@@ -18,7 +18,6 @@
 #include <simulation_interface/simulation_api_schema.pb.h>
 
 #include <autoware_perception_msgs/msg/tracked_objects.hpp>
-#include <geometry/plane.hpp>
 #include <geometry_msgs/msg/pose.hpp>
 #include <get_parameter/get_parameter.hpp>
 #include <memory>
@@ -67,7 +66,6 @@ public:
     const std::vector<std::string> & lidar_detected_entities) = 0;
 
 private:
-  std::optional<math::geometry::Plane> ego_plane_opt_{std::nullopt};
   std::optional<geometry_msgs::msg::Pose> ego_plane_pose_opt_{std::nullopt};
 };
 

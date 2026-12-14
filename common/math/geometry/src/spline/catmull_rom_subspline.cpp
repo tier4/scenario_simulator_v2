@@ -76,7 +76,8 @@ std::optional<double> CatmullRomSubspline::getCollisionPointIn2D(
       "contact the developer of traffic_simulator.");
   }
   std::optional<std::pair<double, double>> s_subrange =
-    s_range ? std::make_pair(s_range->first + start_s_, s_range->second + start_s_) : s_range;
+    s_range ? std::make_pair(s_range->first + start_s_, s_range->second + start_s_)
+            : std::make_pair(start_s_, end_s_);
   std::set<double> s_value_candidates =
     spline_->getCollisionPointsIn2D(polygon, search_backward, s_subrange);
 

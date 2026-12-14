@@ -16,35 +16,47 @@
 #define TRAFFIC_SIMULATOR__ENTITY__EGO_ENTITY_HPP_
 
 #include <algorithm>
-#include <concealer/field_operator_application.hpp>
 #include <filesystem>
-#include <get_parameter/get_parameter.hpp>
 #include <memory>
 #include <optional>
 #include <string>
-#include <traffic_simulator/api/configuration.hpp>
 #include <traffic_simulator/entity/vehicle_entity.hpp>
 #include <traffic_simulator_msgs/msg/entity_type.hpp>
+#include <utility>
 #include <vector>
 
 namespace traffic_simulator
 {
 namespace entity
 {
-class EgoEntity : public VehicleEntity, private concealer::FieldOperatorApplication
+class EgoEntity : public VehicleEntity
 {
+  bool allow_goal_modification_{false};
   bool is_controlled_by_simulator_{false};
   std::optional<double> target_speed_;
   traffic_simulator_msgs::msg::BehaviorParameter behavior_parameter_;
   std::shared_ptr<traffic_simulator_msgs::msg::PolylineTrajectory> polyline_trajectory_;
+
+  virtual auto enableAutowareControl() -> void = 0;
+
+  virtual auto initialize(const geometry_msgs::msg::Pose &) -> void = 0;
+
+  virtual auto initialized() const -> bool = 0;
+
+  virtual auto plan(
+    const geometry_msgs::msg::Pose & goal, const lanelet::Ids & route,
+    const bool allow_goal_modification) -> void = 0;
+
+  virtual auto plan(
+    const geometry_msgs::msg::Pose & goal, const std::vector<geometry_msgs::msg::Pose> & waypoints,
+    const bool allow_goal_modification) -> void = 0;
 
 public:
   explicit EgoEntity() = delete;
 
   explicit EgoEntity(
     const std::string & name, const CanonicalizedEntityStatus &,
-    const traffic_simulator_msgs::msg::VehicleParameters &, const Configuration &,
-    const rclcpp::node_interfaces::NodeParametersInterface::SharedPtr &);
+    const traffic_simulator_msgs::msg::VehicleParameters &);
 
   explicit EgoEntity(EgoEntity &&) = delete;
 
@@ -56,7 +68,7 @@ public:
 
   auto operator=(const EgoEntity &) -> EgoEntity & = delete;
 
-  auto getCurrentAction() const -> std::string override;
+  auto getCurrentAction() const -> std::string override = 0;
 
   auto getCurrentPose() const -> const geometry_msgs::msg::Pose &;
 
@@ -71,11 +83,11 @@ public:
 
   auto getObstacle() -> std::optional<traffic_simulator_msgs::msg::Obstacle> override;
 
-  auto getRouteLanelets(double horizon = 100) -> lanelet::Ids override;
+  auto getRouteLanelets(double horizon = 100) -> lanelet::Ids override = 0;
 
   auto getWaypoints() -> const traffic_simulator_msgs::msg::WaypointsArray override;
 
-  auto updateFieldOperatorApplication() -> void;
+  virtual auto updateFieldOperatorApplication() -> void = 0;
 
   void onUpdate(double current_time, double step_time) override;
 
@@ -114,13 +126,14 @@ public:
     const speed_change::RelativeTargetSpeed &, const speed_change::Transition,
     const speed_change::Constraint, const bool continuous) -> void override;
 
-  auto requestClearRoute() -> void;
+  virtual auto requestClearRoute() -> void = 0;
 
   auto requestReplanRoute(
     const std::vector<geometry_msgs::msg::PoseStamped> & route,
     const bool allow_goal_modification = false) -> void;
 
-  auto requestAutoModeForCooperation(const std::string & module_name, bool enable) -> void;
+  virtual auto requestAutoModeForCooperation(const std::string & module_name, bool enable)
+    -> void = 0;
 
   auto isControlledBySimulator() const -> bool override;
 
@@ -141,11 +154,9 @@ public:
 
   auto setMapPose(const geometry_msgs::msg::Pose & map_pose) -> void override;
 
-  template <typename ParameterType>
-  auto setParameter(const std::string & name, const ParameterType & default_value = {})
-    -> ParameterType
+  auto setAllowGoalModification(const bool value) -> void
   {
-    return declare_parameter<ParameterType>(name, default_value);
+    allow_goal_modification_ = value;
   }
 
   template <typename... Ts>
@@ -160,14 +171,137 @@ public:
     }
   }
 
-  auto engage() -> void;
-  auto isEngaged() const -> bool;
-  auto isEngageable() const -> bool;
-  auto sendCooperateCommand(const std::string & module_name, const std::string & command) -> void;
-  auto getMinimumRiskManeuverBehaviorName() const -> std::string;
-  auto getMinimumRiskManeuverStateName() const -> std::string;
-  auto getEmergencyStateName() const -> std::string;
-  auto getTurnIndicatorsCommandName() const -> std::string;
+  virtual auto engage() -> void = 0;
+  virtual auto isEngaged() const -> bool = 0;
+  virtual auto isEngageable() const -> bool = 0;
+  virtual auto sendCooperateCommand(const std::string & module_name, const std::string & command)
+    -> void = 0;
+  virtual auto getMinimumRiskManeuverBehaviorName() const -> std::string = 0;
+  virtual auto getMinimumRiskManeuverStateName() const -> std::string = 0;
+  virtual auto getEmergencyStateName() const -> std::string = 0;
+  virtual auto getTurnIndicatorsCommandName() const -> std::string = 0;
+};
+
+template <typename Engine>
+class BasicEgoEntity : public EgoEntity
+{
+  Engine engine;
+
+  auto enableAutowareControl() -> void override
+  {
+    engine.enableAutowareControl();
+  }
+
+  auto initialize(const geometry_msgs::msg::Pose & pose) -> void override
+  {
+    engine.initialize(pose);
+  }
+
+  auto initialized() const -> bool override
+  {
+    return engine.initialized;
+  }
+
+  auto plan(
+    const geometry_msgs::msg::Pose & goal, const lanelet::Ids & route,
+    const bool allow_goal_modification) -> void override
+  {
+    engine.plan(goal, route, allow_goal_modification);
+  }
+
+  auto plan(
+    const geometry_msgs::msg::Pose & goal, const std::vector<geometry_msgs::msg::Pose> & waypoints,
+    const bool allow_goal_modification) -> void override
+  {
+    engine.plan(goal, waypoints, allow_goal_modification);
+  }
+
+public:
+  template <typename... Ts>
+  explicit BasicEgoEntity(
+    const std::string & name, const CanonicalizedEntityStatus & entity_status,
+    const traffic_simulator_msgs::msg::VehicleParameters & parameters, Ts &&... xs)
+  : EgoEntity(name, entity_status, parameters), engine(std::forward<decltype(xs)>(xs)...)
+  {
+  }
+
+  auto engage() -> void override
+  {
+    engine.engage();
+  }
+
+  auto getCurrentAction() const -> std::string override
+  {
+    return engine.getLegacyAutowareState();
+  }
+
+  auto getEmergencyStateName() const -> std::string override
+  {
+    return engine.minimum_risk_maneuver_state;
+  }
+
+  auto getMinimumRiskManeuverBehaviorName() const -> std::string override
+  {
+    return engine.minimum_risk_maneuver_behavior;
+  }
+
+  auto getMinimumRiskManeuverStateName() const -> std::string override
+  {
+    return engine.minimum_risk_maneuver_state;
+  }
+
+  auto getRouteLanelets(double /*unused horizon*/) -> lanelet::Ids override
+  {
+    lanelet::Ids ids{};
+
+    for (const auto & point : engine.getPathWithLaneId().points) {
+      ids += point.lane_ids;
+    }
+
+    return ids;
+  }
+
+  auto getTurnIndicatorsCommandName() const -> std::string override
+  {
+    return engine.getTurnIndicatorsCommandName();
+  }
+
+  auto isEngageable() const -> bool override
+  {
+    return engine.engageable();
+  }
+
+  auto isEngaged() const -> bool override
+  {
+    return engine.engaged();
+  }
+
+  auto requestAutoModeForCooperation(const std::string & module_name, bool enable) -> void override
+  {
+    engine.requestAutoModeForCooperation(module_name, enable);
+  }
+
+  auto requestClearRoute() -> void override
+  {
+    engine.clearRoute();
+  }
+
+  auto sendCooperateCommand(const std::string & module_name, const std::string & command)
+    -> void override
+  {
+    engine.sendCooperateCommand(module_name, command);
+  }
+
+  auto setVelocityLimit(double value) -> void override
+  {
+    EgoEntity::setVelocityLimit(value);
+    engine.setVelocityLimit(value);
+  }
+
+  auto updateFieldOperatorApplication() -> void override
+  {
+    engine.spinSome();
+  }
 };
 }  // namespace entity
 }  // namespace traffic_simulator

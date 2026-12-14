@@ -2,6 +2,67 @@
 Changelog for package scenario_test_runner
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1946 <https://github.com/tier4/scenario_simulator_v2/issues/1946>`_ from tier4/refactor/remove-unused-dependencies-of-traffic-simulator
+  Remove three dependencies of `traffic_simulator`
+* Merge pull request `#1948 <https://github.com/tier4/scenario_simulator_v2/issues/1948>`_ from tier4/fix/jazzy-ci
+  Make the Jazzy job pass without ignoring its failures
+* Compare the distance with a range instead of an exact value in a scenario
+  `ByEntityCondition.EntityCondition.DistanceCondition.Shortest` failed
+  on Jazzy because a distance was not exactly equal to
+  281.2046311008530210528988391160. The distance on Jazzy is between
+  281.2046311007 and 281.2046311010, so the difference is a rounding
+  error.
+  The condition is replaced with a pair of conditions that fail if the
+  distance is less than 281.20 or greater than 281.21, as the other
+  conditions of this scenario that had the same problem were.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Accept rosbags in the MCAP format in `result_checker.py`
+  `result_checker.py` regarded a scenario as failed unless a file with
+  the extension `.db3` was recorded. The default storage of rosbag2 is
+  MCAP on Jazzy, so every scenario was regarded as failed there, even if
+  the scenario itself passed.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the dependency on rviz2 to the packages that launch it
+  traffic_simulator only installs an RViz configuration file and does not
+  use rviz2 itself. scenario_test_runner and cpp_mock_scenarios, whose
+  launch files start rviz2, now declare it as an execution dependency.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge pull request `#1920 <https://github.com/tier4/scenario_simulator_v2/issues/1920>`_ from tier4/refactor/remove-unused-dependencies
+  Remove unused dependencies from the package manifests
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into perf/conflicting-status-view
+* Remove unused dependencies from the package manifests
+  The following dependencies were declared in `package.xml` but no trace of
+  their use was found in the sources, the build files or the launch files
+  of the package.
+  - `traffic_simulator`: `geographic_msgs`, `tier4_debug_msgs`,
+  `nlohmann-json-dev`, `libomp-dev`, `lanelet2_projection` and
+  `tinyxml2_vendor` (which was also found and linked in `CMakeLists.txt`)
+  - `openscenario_visualization`: `traffic_simulator`,
+  `traffic_simulator_msgs`, `visualization_msgs`, `color_names`,
+  `rclcpp_components` and `pkg-config`
+  - `geometry`: `tf2_ros`
+  - `do_nothing_plugin`: `behaviortree_cpp_v3`
+  - `openscenario_interpreter` and `simple_sensor_simulator`: `std_msgs`
+  - `simulation_interface`: `boost` (also found in `CMakeLists.txt`)
+  - `openscenario_utility`: `rclpy` and `python3-numpy`
+  - `scenario_test_runner`: `python3-xmlschema`
+  The following dependencies are used only by tests, so they are changed
+  from `depend` to `test_depend`.
+  - `traffic_simulator`: `ament_index_cpp`
+  - `scenario_test_runner`: `ament_copyright`, `ament_pep257` and
+  `python3-pytest`
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Contributors: Shota Minami, Tatsuya Yamasaki, yamacir-kit
+
 26.0.0 (2026-12-01)
 -------------------
 * Merge branch 'develop' into fix/include-cstdint

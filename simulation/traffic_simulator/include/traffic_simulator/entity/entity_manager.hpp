@@ -100,8 +100,8 @@ public:
   auto update(const double current_time, const double step_time) -> void;
 
   auto updateNpcLogic(
-    const std::string & name, const double current_time, const double step_time,
-    const std::shared_ptr<EuclideanDistancesMap> & distances) -> const CanonicalizedEntityStatus &;
+    const std::string & name, const double current_time, const double step_time)
+    -> const CanonicalizedEntityStatus &;
 
   auto updateLaneletMarker() const -> void;
 
@@ -125,7 +125,7 @@ public:
     auto makeEntityStatus = [&]() -> CanonicalizedEntityStatus {
       EntityStatus entity_status;
 
-      if constexpr (std::is_same_v<std::decay_t<EntityType>, EgoEntity>) {
+      if constexpr (std::is_base_of_v<EgoEntity, std::decay_t<EntityType>>) {
         if (isAnyEgoSpawned()) {
           THROW_SEMANTIC_ERROR("Multiple egos in the simulation are unsupported yet.");
         } else {
@@ -227,10 +227,6 @@ public:
     -> void;
 
   auto despawnEntity(const std::string & name) -> bool;
-
-  // traffics, lanelet
-
-  auto calculateEuclideanDistances() -> std::shared_ptr<EuclideanDistancesMap>;
 
 private:
   /* */ Configuration configuration_;
