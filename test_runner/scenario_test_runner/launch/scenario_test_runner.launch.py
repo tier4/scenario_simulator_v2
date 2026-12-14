@@ -98,6 +98,7 @@ def launch_setup(context, *args, **kwargs):
     record                                      = LaunchConfiguration("record",                                      default=True)
     record_option                               = LaunchConfiguration("record_option",                               default="")
     record_storage_id                           = LaunchConfiguration("record_storage_id",                           default="")
+    reset_mrm_after_initialization              = LaunchConfiguration("reset_mrm_after_initialization",              default=False)
     rviz_config                                 = LaunchConfiguration("rviz_config",                                 default=default_rviz_config_file())
     scenario                                    = LaunchConfiguration("scenario",                                    default=Path("/dev/null"))
     sensor_model                                = LaunchConfiguration("sensor_model",                                default="")
@@ -140,6 +141,7 @@ def launch_setup(context, *args, **kwargs):
     print(f"record                                      := {record.perform(context)}")
     print(f"record_option                               := {record_option.perform(context)}")
     print(f"record_storage_id                           := {record_storage_id.perform(context)}")
+    print(f"reset_mrm_after_initialization              := {reset_mrm_after_initialization.perform(context)}")
     print(f"rviz_config                                 := {rviz_config.perform(context)}")
     print(f"scenario                                    := {scenario.perform(context)}")
     print(f"sensor_model                                := {sensor_model.perform(context)}")
@@ -180,6 +182,7 @@ def launch_setup(context, *args, **kwargs):
             {"record": record},
             {"record_option": record_option},
             {"record_storage_id": record_storage_id},
+            {"reset_mrm_after_initialization": reset_mrm_after_initialization},
             {"rviz_config": rviz_config},
             {"sensor_model": sensor_model},
             {"simulator_core_shutdown_threshold": simulator_core_shutdown_threshold},
@@ -256,6 +259,7 @@ def launch_setup(context, *args, **kwargs):
         DeclareLaunchArgument("publish_empty_context",                       default_value=publish_empty_context                      ),
         DeclareLaunchArgument("publish_visualization",                       default_value=publish_visualization                      ),
         DeclareLaunchArgument("record_option",                               default_value=record_option                              ),
+        DeclareLaunchArgument("reset_mrm_after_initialization",              default_value=reset_mrm_after_initialization             ),
         DeclareLaunchArgument("rviz_config",                                 default_value=rviz_config                                ),
         DeclareLaunchArgument("scenario",                                    default_value=scenario                                   ),
         DeclareLaunchArgument("sensor_model",                                default_value=sensor_model                               ),
