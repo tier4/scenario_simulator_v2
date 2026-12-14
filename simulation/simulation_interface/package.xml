@@ -19,7 +19,6 @@
   <depend>libzmq3-dev</depend>
   <depend>protobuf-dev</depend>
   <depend>protobuf</depend>
-  <depend>rclcpp</depend>
   <depend>rosgraph_msgs</depend>
   <depend>scenario_simulator_exception</depend>
   <depend>status_monitor</depend>
