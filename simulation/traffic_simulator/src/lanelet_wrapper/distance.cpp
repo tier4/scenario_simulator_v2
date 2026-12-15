@@ -99,22 +99,21 @@ auto longitudinalDistance(
         const auto lanelet_min_middle_s =
           std::min(current_lanelet_spline->getLength(), next_lanelet_spline->getLength()) * 0.5;
 
-        const auto current_start_matching_s = current_lanelet_spline->getSValue(
-          next_lanelet_spline->getPose(lanelet_starting_s), matching_distance);
-        const auto next_start_matching_s = next_lanelet_spline->getSValue(
-          current_lanelet_spline->getPose(lanelet_starting_s), matching_distance);
-        const auto current_middle_matching_s = current_lanelet_spline->getSValue(
-          next_lanelet_spline->getPose(lanelet_min_middle_s), matching_distance);
-        const auto next_middle_matching_s = next_lanelet_spline->getSValue(
-          current_lanelet_spline->getPose(lanelet_min_middle_s), matching_distance);
-
-        if (current_start_matching_s.has_value()) {
+        if (
+          const auto current_start_matching_s = current_lanelet_spline->getSValue(
+            next_lanelet_spline->getPose(lanelet_starting_s), matching_distance)) {
           accumulated_distance += current_start_matching_s.value();
-        } else if (next_start_matching_s.has_value()) {
+        } else if (
+          const auto next_start_matching_s = next_lanelet_spline->getSValue(
+            current_lanelet_spline->getPose(lanelet_starting_s), matching_distance)) {
           accumulated_distance -= next_start_matching_s.value();
-        } else if (current_middle_matching_s.has_value()) {
+        } else if (
+          const auto current_middle_matching_s = current_lanelet_spline->getSValue(
+            next_lanelet_spline->getPose(lanelet_min_middle_s), matching_distance)) {
           accumulated_distance += current_middle_matching_s.value() - lanelet_min_middle_s;
-        } else if (next_middle_matching_s.has_value()) {
+        } else if (
+          const auto next_middle_matching_s = next_lanelet_spline->getSValue(
+            current_lanelet_spline->getPose(lanelet_min_middle_s), matching_distance)) {
           accumulated_distance -= next_middle_matching_s.value() - lanelet_min_middle_s;
         } else {
           return std::nullopt;

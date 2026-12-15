@@ -12,9 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc_geared_wo_fall_guard.hpp"
+
+#include "autoware_vehicle_msgs/msg/gear_command.hpp"
+
 #include <algorithm>
-#include <autoware_vehicle_msgs/msg/gear_command.hpp>
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc_geared_wo_fall_guard.hpp>
 
 namespace autoware::simulator::simple_planning_simulator
 {
@@ -23,7 +25,7 @@ SimModelDelaySteerAccGearedWoFallGuard::SimModelDelaySteerAccGearedWoFallGuard(
   double vx_lim, double steer_lim, double vx_rate_lim, double steer_rate_lim, double wheelbase,
   double dt, double acc_delay, double acc_time_constant, double steer_delay,
   double steer_time_constant, double steer_dead_band, double steer_bias,
-  double debug_acc_scaling_factor, double debug_steer_scaling_factor)
+  double debug_acc_scaling_factor, double debug_steer_scaling_factor, double k_us)
 : SimModelInterface(7 /* dim x */, 4 /* dim u */),
   MIN_TIME_CONSTANT(0.03),
   vx_lim_(vx_lim),
@@ -38,34 +40,51 @@ SimModelDelaySteerAccGearedWoFallGuard::SimModelDelaySteerAccGearedWoFallGuard(
   steer_dead_band_(steer_dead_band),
   steer_bias_(steer_bias),
   debug_acc_scaling_factor_(std::max(debug_acc_scaling_factor, 0.0)),
-  debug_steer_scaling_factor_(std::max(debug_steer_scaling_factor, 0.0))
+  debug_steer_scaling_factor_(std::max(debug_steer_scaling_factor, 0.0)),
+  k_us_(k_us)
 {
   initializeInputQueue(dt);
 }
 
-double SimModelDelaySteerAccGearedWoFallGuard::getX() { return state_(IDX::X); }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getY() { return state_(IDX::Y); }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getYaw() { return state_(IDX::YAW); }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getVx() { return state_(IDX::VX); }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getVy() { return 0.0; }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getAx() { return state_(IDX::ACCX); }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getWz()
+double SimModelDelaySteerAccGearedWoFallGuard::calc_yaw_rate(double vel, double steer) const
 {
-  return state_(IDX::VX) * std::tan(state_(IDX::STEER)) / wheelbase_;
+  const double denom = wheelbase_ + k_us_ * vel * vel;
+  return vel * std::tan(steer) / denom;
 }
 
+double SimModelDelaySteerAccGearedWoFallGuard::getX()
+{
+  return state_(IDX::X);
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getY()
+{
+  return state_(IDX::Y);
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getYaw()
+{
+  return state_(IDX::YAW);
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getVx()
+{
+  return state_(IDX::VX);
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getVy()
+{
+  return 0.0;
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getAx()
+{
+  return state_(IDX::ACCX);
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getWz()
+{
+  return calc_yaw_rate(state_(IDX::VX), state_(IDX::STEER));
+}
 double SimModelDelaySteerAccGearedWoFallGuard::getSteer()
 {
   // return measured values with bias added to actual values
   return state_(IDX::STEER) + steer_bias_;
 }
-
 void SimModelDelaySteerAccGearedWoFallGuard::update(const double & dt)
 {
   Eigen::VectorXd delayed_input = Eigen::VectorXd::Zero(dim_u_);
@@ -141,7 +160,7 @@ Eigen::VectorXd SimModelDelaySteerAccGearedWoFallGuard::calcModel(
 
   d_state(IDX::X) = vel * cos(yaw);
   d_state(IDX::Y) = vel * sin(yaw);
-  d_state(IDX::YAW) = vel * std::tan(steer) / wheelbase_;
+  d_state(IDX::YAW) = calc_yaw_rate(vel, steer);
   d_state(IDX::VX) = [&] {
     if (pedal_acc >= 0.0) {
       using autoware_vehicle_msgs::msg::GearCommand;

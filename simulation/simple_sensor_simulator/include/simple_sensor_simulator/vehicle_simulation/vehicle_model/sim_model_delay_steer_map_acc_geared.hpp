@@ -1,4 +1,4 @@
-// Copyright 2023 The Autoware Foundation.
+// Copyright 2025 The Autoware Foundation.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,150 +12,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_DELAY_STEER_MAP_ACC_GEARED_HPP_
-#define SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_DELAY_STEER_MAP_ACC_GEARED_HPP_
+#ifndef AUTOWARE__SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_DELAY_STEER_MAP_ACC_GEARED_HPP_  // NOLINT
+#define AUTOWARE__SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_DELAY_STEER_MAP_ACC_GEARED_HPP_  // NOLINT
 
-#include <deque>
-#include <fstream>
-#include <iostream>
-#include <queue>
-#include <rclcpp/logging.hpp>
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_interface.hpp>
-#include <sstream>
-#include <string>
-#include <vector>
-
+#include "simple_sensor_simulator/vehicle_simulation/utils/csv_loader.hpp"
+#include "simple_sensor_simulator/vehicle_simulation/utils/linear_interpolation.hpp"
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_interface.hpp"
 #include "eigen3/Eigen/Core"
 #include "eigen3/Eigen/LU"
 
-/// @note copied from https://github.com/tier4/autoware.universe/blob/v0.17.0/common/interpolation/include/interpolation/interpolation_utils.hpp
-namespace interpolation_utils
+#include <deque>
+#include <iostream>
+#include <queue>
+#include <string>
+#include <vector>
+
+namespace autoware::simulator::simple_planning_simulator
 {
-inline bool isIncreasing(const std::vector<double> & x)
-{
-  if (x.empty()) {
-    throw std::invalid_argument("Points is empty.");
-  }
-
-  for (size_t i = 0; i < x.size() - 1; ++i) {
-    if (x.at(i) >= x.at(i + 1)) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-inline bool isNotDecreasing(const std::vector<double> & x)
-{
-  if (x.empty()) {
-    throw std::invalid_argument("Points is empty.");
-  }
-
-  for (size_t i = 0; i < x.size() - 1; ++i) {
-    if (x.at(i) > x.at(i + 1)) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-inline std::vector<double> validateKeys(
-  const std::vector<double> & base_keys, const std::vector<double> & query_keys)
-{
-  // when vectors are empty
-  if (base_keys.empty() || query_keys.empty()) {
-    throw std::invalid_argument("Points is empty.");
-  }
-
-  // when size of vectors are less than 2
-  if (base_keys.size() < 2) {
-    throw std::invalid_argument(
-      "The size of points is less than 2. base_keys.size() = " + std::to_string(base_keys.size()));
-  }
-
-  // when indices are not sorted
-  if (!isIncreasing(base_keys) || !isNotDecreasing(query_keys)) {
-    throw std::invalid_argument("Either base_keys or query_keys is not sorted.");
-  }
-
-  // when query_keys is out of base_keys (This function does not allow exterior division.)
-  constexpr double epsilon = 1e-3;
-  if (
-    query_keys.front() < base_keys.front() - epsilon ||
-    base_keys.back() + epsilon < query_keys.back()) {
-    throw std::invalid_argument("query_keys is out of base_keys");
-  }
-
-  // NOTE: Due to calculation error of double, a query key may be slightly out of base keys.
-  //       Therefore, query keys are cropped here.
-  auto validated_query_keys = query_keys;
-  validated_query_keys.front() = std::max(validated_query_keys.front(), base_keys.front());
-  validated_query_keys.back() = std::min(validated_query_keys.back(), base_keys.back());
-
-  return validated_query_keys;
-}
-
-template <class T>
-void validateKeysAndValues(
-  const std::vector<double> & base_keys, const std::vector<T> & base_values)
-{
-  // when vectors are empty
-  if (base_keys.empty() || base_values.empty()) {
-    throw std::invalid_argument("Points is empty.");
-  }
-
-  // when size of vectors are less than 2
-  if (base_keys.size() < 2 || base_values.size() < 2) {
-    throw std::invalid_argument(
-      "The size of points is less than 2. base_keys.size() = " + std::to_string(base_keys.size()) +
-      ", base_values.size() = " + std::to_string(base_values.size()));
-  }
-
-  // when sizes of indices and values are not same
-  if (base_keys.size() != base_values.size()) {
-    throw std::invalid_argument("The size of base_keys and base_values are not the same.");
-  }
-}
-}  // namespace interpolation_utils
-
-/// @note copied from https://github.com/tier4/autoware.universe/blob/v0.17.0/common/interpolation/include/interpolation/linear_interpolation.hpp
-namespace interpolation
-{
-double lerp(const double src_val, const double dst_val, const double ratio);
-
-std::vector<double> lerp(
-  const std::vector<double> & base_keys, const std::vector<double> & base_values,
-  const std::vector<double> & query_keys);
-
-double lerp(
-  const std::vector<double> & base_keys, const std::vector<double> & base_values,
-  const double query_key);
-
-}  // namespace interpolation
-
-using Table = std::vector<std::vector<std::string>>;
-using Map = std::vector<std::vector<double>>;
-
-/// @note copied from https://github.com/autowarefoundation/autoware.universe/blob/main/simulator/simple_planning_simulator/include/simple_planning_simulator/utils/csv_loader.hpp
-class CSVLoader
-{
-public:
-  explicit CSVLoader(const std::string & csv_path);
-
-  bool readCSV(Table & result, const char delim = ',');
-  static bool validateData(const Table & table, const std::string & csv_path);
-  static bool validateMap(const Map & map, const bool is_col_decent);
-  static Map getMap(const Table & table);
-  static std::vector<double> getRowIndex(const Table & table);
-  static std::vector<double> getColumnIndex(const Table & table);
-  static double clampValue(
-    const double val, const std::vector<double> & ranges, const std::string & name);
-
-private:
-  std::string csv_path_;
-};
 
 class AccelerationMap
 {
@@ -165,37 +38,36 @@ public:
     CSVLoader csv(csv_path);
     std::vector<std::vector<std::string>> table;
     if (!csv.readCSV(table)) {
-      RCLCPP_ERROR_STREAM(
-        rclcpp::get_logger("SimModelDelaySteerMapAccGeared"),
-        "failed to read acceleration map from " << csv_path);
+      std::cerr << "[SimModelDelaySteerMapAccGeared]: failed to read acceleration map from "
+                << csv_path << std::endl;
       return false;
     }
 
     vehicle_name_ = table[0][0];
-    vel_index_ = CSVLoader::getRowIndex(table);
-    acc_index_ = CSVLoader::getColumnIndex(table);
+    vel_index_ = CSVLoader::getColumnIndex(table);
+    acc_index_ = CSVLoader::getRowIndex(table);
     acceleration_map_ = CSVLoader::getMap(table);
 
-    RCLCPP_INFO_STREAM(
-      rclcpp::get_logger("SimModelDelaySteerMapAccGeared"),
-      "success to read acceleration map from " << csv_path);
+    std::cout << "[SimModelDelaySteerMapAccGeared]: success to read acceleration map from "
+              << csv_path << std::endl;
     return true;
   }
 
   double getAcceleration(const double acc_des, const double vel) const
   {
     std::vector<double> interpolated_acc_vec;
-    const double clamped_vel = CSVLoader::clampValue(vel, vel_index_, "acc: vel");
+    const double clamped_vel = CSVLoader::clampValue(vel, vel_index_);
 
     // (throttle, vel, acc) map => (throttle, acc) map by fixing vel
     for (const auto & acc_vec : acceleration_map_) {
-      interpolated_acc_vec.push_back(interpolation::lerp(vel_index_, acc_vec, clamped_vel));
+      interpolated_acc_vec.push_back(
+        autoware::interpolation::lerp(vel_index_, acc_vec, clamped_vel));
     }
     // calculate throttle
     // When the desired acceleration is smaller than the throttle area, return min acc
     // When the desired acceleration is greater than the throttle area, return max acc
-    const double clamped_acc = CSVLoader::clampValue(acc_des, acc_index_, "acceleration: acc");
-    const double acc = interpolation::lerp(acc_index_, interpolated_acc_vec, clamped_acc);
+    const double clamped_acc = CSVLoader::clampValue(acc_des, acc_index_);
+    const double acc = autoware::interpolation::lerp(acc_index_, interpolated_acc_vec, clamped_acc);
 
     return acc;
   }
@@ -222,12 +94,13 @@ public:
    * @param [in] acc_time_constant time constant for 1D model of accel dynamics
    * @param [in] steer_delay time delay for steering command [s]
    * @param [in] steer_time_constant time constant for 1D model of steering dynamics
+   * @param [in] steer_bias steering bias [rad]
    * @param [in] path path to csv file for acceleration conversion map
    */
   SimModelDelaySteerMapAccGeared(
     double vx_lim, double steer_lim, double vx_rate_lim, double steer_rate_lim, double wheelbase,
     double dt, double acc_delay, double acc_time_constant, double steer_delay,
-    double steer_time_constant, std::string path);
+    double steer_time_constant, double steer_bias, std::string path);
 
   /**
    * @brief default destructor
@@ -265,6 +138,7 @@ private:
   const double acc_time_constant_;        //!< @brief time constant for accel dynamics
   const double steer_delay_;              //!< @brief time delay for steering command [s]
   const double steer_time_constant_;      //!< @brief time constant for steering dynamics
+  const double steer_bias_;               //!< @brief steering angle bias [rad]
   const std::string path_;                //!< @brief conversion map path
 
   /**
@@ -330,7 +204,7 @@ private:
    * @brief update state considering current gear
    * @param [in] state current state
    * @param [in] prev_state previous state
-   * @param [in] gear current gear (defined in autoware_vehicle_msgs/GearCommand)
+   * @param [in] gear current gear (defined in autoware_msgs/GearCommand)
    * @param [in] dt delta time to update state
    */
   void updateStateWithGear(
@@ -338,4 +212,7 @@ private:
     const double dt);
 };
 
-#endif  // SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_DELAY_STEER_MAP_ACC_GEARED_HPP_
+}  // namespace autoware::simulator::simple_planning_simulator
+
+// NOLINTNEXTLINE
+#endif  // AUTOWARE__SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_DELAY_STEER_MAP_ACC_GEARED_HPP_

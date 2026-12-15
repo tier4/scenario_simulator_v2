@@ -17,7 +17,6 @@
 #include <cmath>
 #include <geometry/vector3/hypot.hpp>
 #include <geometry/vector3/inner_product.hpp>
-#include <geometry/vector3/internal_angle.hpp>
 #include <geometry/vector3/norm.hpp>
 #include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
@@ -228,24 +227,6 @@ TEST(Vector3, innerProduct_zero)
 {
   geometry_msgs::msg::Vector3 vec0, vec1 = makeVector(1.0, 0.0, 3.0);
   EXPECT_DOUBLE_EQ(math::geometry::innerProduct(vec0, vec1), 0.0);
-}
-
-TEST(Vector3, innerAngle_getInnerAngle)
-{
-  geometry_msgs::msg::Vector3 vec0 = makeVector(1.0, 0.0, 3.0), vec1 = makeVector(-1.0, 0.0, -3.0);
-  EXPECT_NEAR(math::geometry::getInternalAngle(vec0, vec1), M_PI, EPS);
-}
-
-TEST(Vector3, innerAngle_angleIdentical)
-{
-  geometry_msgs::msg::Vector3 vec0 = makeVector(1.0, 0.0, 3.0);
-  EXPECT_NEAR(math::geometry::getInternalAngle(vec0, vec0), 0.0, EPS);
-}
-
-TEST(Vector3, innerAngle_angleZero)
-{
-  geometry_msgs::msg::Vector3 vec0, vec1 = makeVector(1.0, 0.0, 3.0);
-  EXPECT_THROW(math::geometry::getInternalAngle(vec0, vec1), common::SimulationError);
 }
 
 int main(int argc, char ** argv)

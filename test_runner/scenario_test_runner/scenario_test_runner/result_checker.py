@@ -29,16 +29,16 @@ class ResultChecker:
         pass
 
     def is_rosbag_directory(self, path):
-        found_db3 = False
+        found_storage = False
         found_metadata = False
 
         for each in path.iterdir():
             if each.name == "metadata.yaml":
                 found_metadata = True
-            elif each.suffix == ".db3":
-                found_db3 = True
+            elif each.suffix in (".db3", ".mcap"):
+                found_storage = True
 
-        return found_db3 and found_metadata
+        return found_storage and found_metadata
 
     def check(self, result):
         suites = ET.parse(result).getroot()

@@ -2,6 +2,187 @@
 Changelog for package scenario_test_runner
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1946 <https://github.com/tier4/scenario_simulator_v2/issues/1946>`_ from tier4/refactor/remove-unused-dependencies-of-traffic-simulator
+  Remove three dependencies of `traffic_simulator`
+* Merge pull request `#1948 <https://github.com/tier4/scenario_simulator_v2/issues/1948>`_ from tier4/fix/jazzy-ci
+  Make the Jazzy job pass without ignoring its failures
+* Compare the distance with a range instead of an exact value in a scenario
+  `ByEntityCondition.EntityCondition.DistanceCondition.Shortest` failed
+  on Jazzy because a distance was not exactly equal to
+  281.2046311008530210528988391160. The distance on Jazzy is between
+  281.2046311007 and 281.2046311010, so the difference is a rounding
+  error.
+  The condition is replaced with a pair of conditions that fail if the
+  distance is less than 281.20 or greater than 281.21, as the other
+  conditions of this scenario that had the same problem were.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Accept rosbags in the MCAP format in `result_checker.py`
+  `result_checker.py` regarded a scenario as failed unless a file with
+  the extension `.db3` was recorded. The default storage of rosbag2 is
+  MCAP on Jazzy, so every scenario was regarded as failed there, even if
+  the scenario itself passed.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the dependency on rviz2 to the packages that launch it
+  traffic_simulator only installs an RViz configuration file and does not
+  use rviz2 itself. scenario_test_runner and cpp_mock_scenarios, whose
+  launch files start rviz2, now declare it as an execution dependency.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge pull request `#1920 <https://github.com/tier4/scenario_simulator_v2/issues/1920>`_ from tier4/refactor/remove-unused-dependencies
+  Remove unused dependencies from the package manifests
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into perf/conflicting-status-view
+* Remove unused dependencies from the package manifests
+  The following dependencies were declared in `package.xml` but no trace of
+  their use was found in the sources, the build files or the launch files
+  of the package.
+  - `traffic_simulator`: `geographic_msgs`, `tier4_debug_msgs`,
+  `nlohmann-json-dev`, `libomp-dev`, `lanelet2_projection` and
+  `tinyxml2_vendor` (which was also found and linked in `CMakeLists.txt`)
+  - `openscenario_visualization`: `traffic_simulator`,
+  `traffic_simulator_msgs`, `visualization_msgs`, `color_names`,
+  `rclcpp_components` and `pkg-config`
+  - `geometry`: `tf2_ros`
+  - `do_nothing_plugin`: `behaviortree_cpp_v3`
+  - `openscenario_interpreter` and `simple_sensor_simulator`: `std_msgs`
+  - `simulation_interface`: `boost` (also found in `CMakeLists.txt`)
+  - `openscenario_utility`: `rclpy` and `python3-numpy`
+  - `scenario_test_runner`: `python3-xmlschema`
+  The following dependencies are used only by tests, so they are changed
+  from `depend` to `test_depend`.
+  - `traffic_simulator`: `ament_index_cpp`
+  - `scenario_test_runner`: `ament_copyright`, `ament_pep257` and
+  `python3-pytest`
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Contributors: Shota Minami, Tatsuya Yamasaki, yamacir-kit
+
+26.0.0 (2026-12-01)
+-------------------
+* Merge branch 'develop' into fix/include-cstdint
+* Merge branch 'develop' into fix/random-test-runner-localization-timeout
+* Merge pull request `#1909 <https://github.com/tier4/scenario_simulator_v2/issues/1909>`_ from tier4/refactor/parameter-value-distribution-1
+  Extract small independent changes from `#1253 <https://github.com/tier4/scenario_simulator_v2/issues/1253>`_
+* Split `ControllerAction` of the `AssignControllerAction` scenario
+  `ControllerAction` is a choice of one action in OpenSCENARIO 1.3, so a
+  `ControllerAction` with both `AssignControllerAction` and
+  `OverrideControllerValueAction` does not conform to
+  `OpenSCENARIO-1.3.xsd`. Give each of them its own `Action`.
+  (cherry picked from commit 9e791d07d1dad6753d2e93400165b8228b46f005)
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge pull request `#1457 <https://github.com/tier4/scenario_simulator_v2/issues/1457>`_ from tier4/feature/rviz/distance-display
+  Add Rviz Marker for some conditions
+* Merge pull request `#1900 <https://github.com/tier4/scenario_simulator_v2/issues/1900>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge remote-tracking branch 'origin/develop' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/develop' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/develop' into perf/precompute-lanelet-topology
+* Merge remote-tracking branch 'origin/develop' into perf/skip-distant-entity-collision-checks
+* Merge remote-tracking branch 'origin/develop' into perf/share-entity-statuses
+* Merge pull request `#1867 <https://github.com/tier4/scenario_simulator_v2/issues/1867>`_ from tier4/perf/trajectory-collision-bounds
+  prefilter trajectory collisions with axis-aligned bounds
+* Merge pull request `#1892 <https://github.com/tier4/scenario_simulator_v2/issues/1892>`_ from tier4/develop
+  Sync `master` with `develop`
+* add execution time scenarios for 30 and 100 vehicles
+* Merge pull request `#1825 <https://github.com/tier4/scenario_simulator_v2/issues/1825>`_ from tier4/refactor/vehicle_model_param
+  Create `default_vehicle_description` package to replace C++ hard-coded parameters
+* Merge branch 'develop' into fix/time-contrained-acceleration
+* Sort the dependencies of `scenario_test_runner` alphabetically
+* Merge remote-tracking branch 'origin/develop' into pin-actions-to-commit-shas
+* Merge pull request `#1880 <https://github.com/tier4/scenario_simulator_v2/issues/1880>`_ from tier4/fix/position-orientation
+  Fix/position orientation
+* Merge pull request `#1879 <https://github.com/tier4/scenario_simulator_v2/issues/1879>`_ from tier4/dotted-key-shorthand
+  Dotted key shorthand
+* Merge pull request `#1871 <https://github.com/tier4/scenario_simulator_v2/issues/1871>`_ from tier4/develop
+  Sync `master` with `develop`
+* Add scenarios for Position in `AddEntityAction` and `TeleportAction` to `workflow.txt`
+* Merge pull request `#1876 <https://github.com/tier4/scenario_simulator_v2/issues/1876>`_ from tier4/refactor-build-and-lint-workflows
+  Refactor build and lint workflows
+* Add scenarios to test Position in `AddEntityAction` and `TeleportAction`
+* Rewrite `sample.yaml` with the dotted key shorthand
+* Merge pull request `#1877 <https://github.com/tier4/scenario_simulator_v2/issues/1877>`_ from tier4/replace-code-owners
+  Replace code owners
+* Replace maintainers of all packages with code owners
+* Merge pull request `#1875 <https://github.com/tier4/scenario_simulator_v2/issues/1875>`_ from shouth/fix/autoware-launch-process-shutdown
+  Fix shutdown of the Autoware launch process and the nodes it started
+* Remove workflow `SpellCheck.yaml` and its dictionary
+* Remove optional scenario test and its related files
+* Remove the leftover node parameter `sigterm_timeout`
+  Nothing reads it any more. `FieldOperatorApplication` now takes its deadline
+  from `autoware_shutdown_timeout`, and `sigterm_timeout` is read by ROS 2
+  launch alone, which does not read it as a node parameter.
+  Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+* Merge branch 'master' into fix/autoware-launch-process-shutdown
+* Fix shutdown of the Autoware launch process and the nodes it started
+  `killpg` in `FieldOperatorApplication::~FieldOperatorApplication` never
+  terminated anything, because the Autoware launch process is not the leader of
+  a process group. Make it one, and ask the kernel to send it SIGINT if this
+  process dies before the destructor runs, which is the path a process group of
+  its own takes away. Read its deadline from a new parameter
+  `autoware_shutdown_timeout` instead of `sigterm_timeout`, which ROS 2 launch
+  reads to decide when to kill this process. Give the rosbag recorder, forked
+  the same way, the same parent-death signal.
+* Merge pull request `#1864 <https://github.com/tier4/scenario_simulator_v2/issues/1864>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1861 <https://github.com/tier4/scenario_simulator_v2/issues/1861>`_ from tier4/fix/right_turn
+  Update `traffic_simulator` to consider crossing traffic entities
+* Update: rename the map package and add its point cloud
+* Merge branch 'develop' into fix/right_turn
+* Merge pull request `#1863 <https://github.com/tier4/scenario_simulator_v2/issues/1863>`_ from tier4/fix/remove-yamale-dependency
+  Remove unused dependency `python-yamale-pip` from `scenario_test_runner`
+* Remove unused dependency `python-yamale-pip` from `scenario_test_runner`
+* Chore: tidy up the anchors and comments of the right turn scenario
+* Add test scenario for right turn
+* Merge branch 'develop' into fix/jazzy-home-ubuntu-traversal
+* Merge pull request `#1859 <https://github.com/tier4/scenario_simulator_v2/issues/1859>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1858 <https://github.com/tier4/scenario_simulator_v2/issues/1858>`_ from tier4/fix/distance_to_stop
+  Fix distance to stop
+* Add test scenario to check if npc does not overrun
+* Merge branch 'develop' into refactor/vehicle_model_param
+* Merge branch 'develop' into fix/launch_archtecture_type
+* Merge pull request `#1783 <https://github.com/tier4/scenario_simulator_v2/issues/1783>`_ from tier4/load_check
+  Add error handling for `/simulation/openscenario_preprocessor/load` response
+* Merge branch 'master' into load_check
+* Use default simulator parameters as fallback
+* Merge remote-tracking branch 'origin/master' into fix/lane-change-action
+* Merge branch 'master' into refactor/vehicle_model_param
+* Use default_vehicle_description parameters instead of C++ hard-coded parameters
+* Merge branch 'master' into load_check
+* Use exception instead of exit(1)
+* Add error handling for /simulation/openscenario_preprocessor/load response
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/parameter_value_distribution_1' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Add publish_visualization params to scenario_test_runner
+* Merge remote-tracking branch 'origin/master' into fix/time-contrained-acceleration
+* Contributors: Kota Tominaga, Kotaro Yoshimoto, Piotr Zyskowski, Shota Minami, Tatsuya Yamasaki, abco20, f0reachARR, yamacir-kit, ぐるぐる
+
 25.0.22 (2026-07-17)
 --------------------
 

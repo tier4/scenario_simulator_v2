@@ -12,26 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef GEOMETRY__INTERSECTION__COLLISION_HPP_
-#define GEOMETRY__INTERSECTION__COLLISION_HPP_
+#include <cmath>
+#include <traffic_simulator/utils/collision.hpp>
 
-#include <geometry/bounding_box.hpp>
-#include <geometry/polygon/polygon.hpp>
-#include <geometry_msgs/msg/pose.hpp>
-#include <traffic_simulator_msgs/msg/bounding_box.hpp>
-#include <vector>
-
-namespace math
-{
-namespace geometry
+namespace traffic_simulator
 {
 bool checkCollision2D(
   const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
-  const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1);
-bool contains(
-  const std::vector<geometry_msgs::msg::Point> & polygon, const geometry_msgs::msg::Point & point);
-}  // namespace geometry
-
-}  // namespace math
-
-#endif  // GEOMETRY__INTERSECTION__COLLISION_HPP_
+  const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1)
+{
+  if (
+    std::abs((pose0.position.z + bbox0.center.z) - (pose1.position.z + bbox1.center.z)) >
+    (std::abs(bbox0.dimensions.z + bbox1.dimensions.z) * 0.5)) {
+    return false;
+  }
+  return boost::geometry::intersects(
+    math::geometry::toPolygon2D(pose0, bbox0), math::geometry::toPolygon2D(pose1, bbox1));
+}
+}  // namespace traffic_simulator

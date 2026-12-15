@@ -2,6 +2,127 @@
 Changelog for package cpp_mock_scenarios
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1931 <https://github.com/tier4/scenario_simulator_v2/issues/1931>`_ from tier4/refactor/ego-entity-engine
+  Remove the dependency on concealer from traffic_simulator
+* Merge pull request `#1946 <https://github.com/tier4/scenario_simulator_v2/issues/1946>`_ from tier4/refactor/remove-unused-dependencies-of-traffic-simulator
+  Remove three dependencies of `traffic_simulator`
+* Hold allow_goal_modification in EgoEntity instead of a ROS 2 parameter
+  The flag was stored as a parameter of the node that the engine inherits,
+  which required two virtual functions with a name confusable with
+  common::getParameter and required the engine to be a rclcpp::Node. It is
+  now a member variable set by EgoEntity::setAllowGoalModification.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the dependency on rviz2 to the packages that launch it
+  traffic_simulator only installs an RViz configuration file and does not
+  use rviz2 itself. scenario_test_runner and cpp_mock_scenarios, whose
+  launch files start rviz2, now declare it as an execution dependency.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Merge remote-tracking branch 'origin/develop' into refactor/ego-entity-engine
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into refactor/remove-unused-dependencies
+* Remove the dependency on concealer from traffic_simulator
+  cpp_mock_scenarios and random_test_runner now give the type of the ego
+  entity that uses concealer, so they depend on concealer directly.
+  simple_sensor_simulator already used the headers of concealer and got
+  them only through traffic_simulator, so it also depends on concealer
+  directly now.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Let the callers of `API::spawn` give the type of the ego entity
+  `API::spawn` takes the type of the ego entity as a template argument and
+  uses it when the behavior is Autoware. Without the argument, `spawn`
+  works as before for the other behaviors, and throws an error for
+  Autoware.
+  After this change, no code of traffic_simulator refers to concealer.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Contributors: Shota Minami, Tatsuya Yamasaki, yamacir-kit
+
+26.0.0 (2026-12-01)
+-------------------
+* Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint
+  Fix the failures of the CI
+* Remove `ament_cmake_clang_format` from the test dependencies
+  The repository stops checking the code style with ament_clang_format.
+  `ament_lint_auto` registers only the linters that the manifest lists, so
+  removing the dependency removes the test.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/random-test-runner-localization-timeout
+* Merge remote-tracking branch 'origin/develop' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/develop' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/develop' into perf/precompute-lanelet-topology
+* Merge remote-tracking branch 'origin/develop' into perf/skip-distant-entity-collision-checks
+* Merge remote-tracking branch 'origin/develop' into perf/share-entity-statuses
+* Merge branch 'develop' into fix/time-contrained-acceleration
+* Merge remote-tracking branch 'origin/develop' into pin-actions-to-commit-shas
+* Merge pull request `#1871 <https://github.com/tier4/scenario_simulator_v2/issues/1871>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1889 <https://github.com/tier4/scenario_simulator_v2/issues/1889>`_ from tier4/merge-small-packages-into-traffic_simulator
+  Merge small packages into traffic simulator
+* Move `junit5.hpp` from `simple_junit` to `traffic_simulator`
+* Merge pull request `#1877 <https://github.com/tier4/scenario_simulator_v2/issues/1877>`_ from tier4/replace-code-owners
+  Replace code owners
+* Replace maintainers of all packages with code owners
+* Merge pull request `#1875 <https://github.com/tier4/scenario_simulator_v2/issues/1875>`_ from shouth/fix/autoware-launch-process-shutdown
+  Fix shutdown of the Autoware launch process and the nodes it started
+* Remove the leftover node parameter `sigterm_timeout`
+  Nothing reads it any more. `FieldOperatorApplication` now takes its deadline
+  from `autoware_shutdown_timeout`, and `sigterm_timeout` is read by ROS 2
+  launch alone, which does not read it as a node parameter.
+  Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+* Fix shutdown of the Autoware launch process and the nodes it started
+  `killpg` in `FieldOperatorApplication::~FieldOperatorApplication` never
+  terminated anything, because the Autoware launch process is not the leader of
+  a process group. Make it one, and ask the kernel to send it SIGINT if this
+  process dies before the destructor runs, which is the path a process group of
+  its own takes away. Read its deadline from a new parameter
+  `autoware_shutdown_timeout` instead of `sigterm_timeout`, which ROS 2 launch
+  reads to decide when to kill this process. Give the rosbag recorder, forked
+  the same way, the same parent-death signal.
+* Merge pull request `#1864 <https://github.com/tier4/scenario_simulator_v2/issues/1864>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge branch 'develop' into fix/jazzy-home-ubuntu-traversal
+* Merge pull request `#1859 <https://github.com/tier4/scenario_simulator_v2/issues/1859>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge branch 'develop' into refactor/vehicle_model_param
+* Merge pull request `#1855 <https://github.com/tier4/scenario_simulator_v2/issues/1855>`_ from tier4/fix/launch_archtecture_type
+  fix(scenario_test_runner): accept `awf/universe/20250130` from every launch file
+* fix(scenario_test_runner): accept `awf/universe/20250130` from every launch file
+* Merge branch 'master' into load_check
+* Merge remote-tracking branch 'origin/master' into fix/lane-change-action
+* Merge branch 'master' into refactor/vehicle_model_param
+* Merge branch 'master' into load_check
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/parameter_value_distribution_1' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/master' into fix/time-contrained-acceleration
+* Contributors: Kota Tominaga, Kotaro Yoshimoto, Piotr Zyskowski, Shota Minami, Tatsuya Yamasaki, abco20, yamacir-kit, ぐるぐる
+
 25.0.22 (2026-07-17)
 --------------------
 

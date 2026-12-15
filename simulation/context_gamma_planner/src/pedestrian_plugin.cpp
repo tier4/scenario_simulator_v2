@@ -14,6 +14,8 @@
 
 #include "context_gamma_planner/pedestrian_plugin.hpp"
 
+#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
+
 namespace context_gamma_planner
 {
 

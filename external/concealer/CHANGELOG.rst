@@ -2,6 +2,138 @@
 Changelog for package concealer
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1931 <https://github.com/tier4/scenario_simulator_v2/issues/1931>`_ from tier4/refactor/ego-entity-engine
+  Remove the dependency on concealer from traffic_simulator
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Merge remote-tracking branch 'origin/develop' into refactor/ego-entity-engine
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into refactor/remove-unused-dependencies
+* Move the conversion of the turn indicators command from `EgoEntity` to `FieldOperatorApplicationEngine`
+  After this change, the only name of concealer or of the Autoware messages
+  in `EgoEntity` is its base class.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the construction of route messages from `EgoEntity` to `FieldOperatorApplicationEngine`
+  `EgoEntity` now passes the route as lanelet IDs or poses, and a flag for
+  the goal modification. `FieldOperatorApplicationEngine::plan` makes the
+  route segments and the route option of Autoware from them.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the launch of Autoware from `EgoEntity` to `FieldOperatorApplicationEngine`
+  `concealer::FieldOperatorApplicationEngine` is a transitional adapter
+  between `EgoEntity` and `concealer::FieldOperatorApplication`. It will
+  hold the code of `EgoEntity` that depends on concealer, so that
+  traffic_simulator can stop depending on concealer later.
+  The constructor is a template, so that concealer does not have to know
+  `traffic_simulator::Configuration`.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Contributors: Shota Minami, Tatsuya Yamasaki, yamacir-kit
+
+26.0.0 (2026-12-01)
+-------------------
+* Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint
+  Fix the failures of the CI
+* Remove `ament_cmake_clang_format` from the test dependencies
+  The repository stops checking the code style with ament_clang_format.
+  `ament_lint_auto` registers only the linters that the manifest lists, so
+  removing the dependency removes the test.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/include-cstdint
+* Merge pull request `#1862 <https://github.com/tier4/scenario_simulator_v2/issues/1862>`_ from mikeedi/fix/random-test-runner-localization-timeout
+  Require the parameter `initialize_localization` instead of using a timeout of zero seconds when it is not set
+* Update the test to expect an error when `initialize_localization` is not set
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Require the parameter `initialize_localization` instead of defaulting to ten seconds
+  The simulator does not keep default values of parameters in C++. The
+  default value belongs to the launch file.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/random-test-runner-localization-timeout
+* Include <cstdint> where other packages rely on external headers for it
+  These files use fixed-width integer types but reach <cstdint> only
+  through headers of other projects, such as rclcpp or Lanelet2. They
+  build today, but would break in the same way as openscenario_interpreter
+  did if those headers stopped including it.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge remote-tracking branch 'origin/develop' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/develop' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/develop' into perf/precompute-lanelet-topology
+* Merge remote-tracking branch 'origin/develop' into perf/skip-distant-entity-collision-checks
+* Merge remote-tracking branch 'origin/develop' into perf/share-entity-statuses
+* Merge pull request `#1892 <https://github.com/tier4/scenario_simulator_v2/issues/1892>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge branch 'develop' into fix/time-contrained-acceleration
+* Merge pull request `#1860 <https://github.com/tier4/scenario_simulator_v2/issues/1860>`_ from oguzkaganozt/fix/mrm-state-transient-local
+  fix(concealer): subscribe to the MRM state as transient local
+* Merge remote-tracking branch 'origin/develop' into pin-actions-to-commit-shas
+* Merge pull request `#1871 <https://github.com/tier4/scenario_simulator_v2/issues/1871>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1844 <https://github.com/tier4/scenario_simulator_v2/issues/1844>`_ from tier4/fix/steer-report
+  fix steer report
+* Merge pull request `#1877 <https://github.com/tier4/scenario_simulator_v2/issues/1877>`_ from tier4/replace-code-owners
+  Replace code owners
+* Replace maintainers of all packages with code owners
+* Merge pull request `#1875 <https://github.com/tier4/scenario_simulator_v2/issues/1875>`_ from shouth/fix/autoware-launch-process-shutdown
+  Fix shutdown of the Autoware launch process and the nodes it started
+* Read `autoware_shutdown_timeout` outside the destructor
+  `common::getParameter` throws if the parameter was given a value of another
+  type, and a destructor is implicitly noexcept, so the process would terminate
+  before the SIGINT in `FieldOperatorApplication::~FieldOperatorApplication` is
+  ever sent, leaving behind exactly the Autoware processes that destructor
+  exists to stop. Read the parameter in the constructor and keep it as a member.
+  Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+* Fix shutdown of the Autoware launch process and the nodes it started
+  `killpg` in `FieldOperatorApplication::~FieldOperatorApplication` never
+  terminated anything, because the Autoware launch process is not the leader of
+  a process group. Make it one, and ask the kernel to send it SIGINT if this
+  process dies before the destructor runs, which is the path a process group of
+  its own takes away. Read its deadline from a new parameter
+  `autoware_shutdown_timeout` instead of `sigterm_timeout`, which ROS 2 launch
+  reads to decide when to kill this process. Give the rosbag recorder, forked
+  the same way, the same parent-death signal.
+* Merge pull request `#1864 <https://github.com/tier4/scenario_simulator_v2/issues/1864>`_ from tier4/develop
+  Sync `master` with `develop`
+* fix: default localization initialization timeout to ten seconds
+* fix(concealer): subscribe to the MRM state as transient local
+  The ADAPI publishes /api/fail_safe/mrm_state transient local and only
+  on change. A volatile subscription misses the current state, so with
+  Autoware running across the scenarios of a workflow, a scenario without
+  an MRM transition never receives NORMAL and its end condition times out.
+* Merge branch 'master' into load_check
+* Merge remote-tracking branch 'origin/master' into fix/lane-change-action
+* Merge branch 'master' into refactor/vehicle_model_param
+* explicit double to float cast
+* fix steer report
+* Merge branch 'master' into load_check
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/parameter_value_distribution_1' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/master' into fix/time-contrained-acceleration
+* Contributors: Kota Tominaga, Kotaro Yoshimoto, Mikhail Edukov, Oguz Ozturk, Piotr Zyskowski, Shota Minami, Tatsuya Yamasaki, abco20, yamacir-kit, ぐるぐる
+
 25.0.22 (2026-07-17)
 --------------------
 

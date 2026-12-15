@@ -1,4 +1,4 @@
-// Copyright 2021 The Autoware Foundation.
+// Copyright 2025 The Autoware Foundation.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,26 +12,52 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_ideal_steer_acc_geared.hpp"
+
+#include "autoware_vehicle_msgs/msg/gear_command.hpp"
+
 #include <algorithm>
-#include <autoware_vehicle_msgs/msg/gear_command.hpp>
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_ideal_steer_acc_geared.hpp>
+
+namespace autoware::simulator::simple_planning_simulator
+{
 
 SimModelIdealSteerAccGeared::SimModelIdealSteerAccGeared(double wheelbase)
 : SimModelInterface(4 /* dim x */, 2 /* dim u */), wheelbase_(wheelbase), current_acc_(0.0)
 {
 }
 
-double SimModelIdealSteerAccGeared::getX() { return state_(IDX::X); }
-double SimModelIdealSteerAccGeared::getY() { return state_(IDX::Y); }
-double SimModelIdealSteerAccGeared::getYaw() { return state_(IDX::YAW); }
-double SimModelIdealSteerAccGeared::getVx() { return state_(IDX::VX); }
-double SimModelIdealSteerAccGeared::getVy() { return 0.0; }
-double SimModelIdealSteerAccGeared::getAx() { return current_acc_; }
+double SimModelIdealSteerAccGeared::getX()
+{
+  return state_(IDX::X);
+}
+double SimModelIdealSteerAccGeared::getY()
+{
+  return state_(IDX::Y);
+}
+double SimModelIdealSteerAccGeared::getYaw()
+{
+  return state_(IDX::YAW);
+}
+double SimModelIdealSteerAccGeared::getVx()
+{
+  return state_(IDX::VX);
+}
+double SimModelIdealSteerAccGeared::getVy()
+{
+  return 0.0;
+}
+double SimModelIdealSteerAccGeared::getAx()
+{
+  return current_acc_;
+}
 double SimModelIdealSteerAccGeared::getWz()
 {
   return state_(IDX::VX) * std::tan(input_(IDX_U::STEER_DES)) / wheelbase_;
 }
-double SimModelIdealSteerAccGeared::getSteer() { return input_(IDX_U::STEER_DES); }
+double SimModelIdealSteerAccGeared::getSteer()
+{
+  return input_(IDX_U::STEER_DES);
+}
 void SimModelIdealSteerAccGeared::update(const double & dt)
 {
   const auto prev_state = state_;
@@ -86,11 +112,11 @@ void SimModelIdealSteerAccGeared::updateStateWithGear(
     if (state(IDX::VX) > 0.0) {
       setStopState();
     }
-  } else if (gear == GearCommand::PARK) {
-    setStopState();
-  } else {
+  } else {  // including 'gear == GearCommand::PARK'
     setStopState();
   }
   // calculate acc from velocity diff
   current_acc_ = (state(IDX::VX) - prev_state(IDX::VX)) / std::max(dt, 1.0e-5);
 }
+
+}  // namespace autoware::simulator::simple_planning_simulator

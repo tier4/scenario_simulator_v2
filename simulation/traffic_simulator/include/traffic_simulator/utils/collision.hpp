@@ -12,22 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef GEOMETRY__QUATERNION__NORM_HPP_
-#define GEOMETRY__QUATERNION__NORM_HPP_
+#ifndef TRAFFIC_SIMULATOR__UTILS__COLLISION_HPP_
+#define TRAFFIC_SIMULATOR__UTILS__COLLISION_HPP_
 
-#include <cmath>
-#include <geometry/quaternion/is_like_quaternion.hpp>
+#include <geometry/bounding_box.hpp>
+#include <geometry_msgs/msg/pose.hpp>
+#include <traffic_simulator_msgs/msg/bounding_box.hpp>
 
-namespace math
+namespace traffic_simulator
 {
-namespace geometry
-{
-template <typename T, std::enable_if_t<IsLikeQuaternion<T>::value, std::nullptr_t> = nullptr>
-auto norm(const T & q)
-{
-  return std::hypot(std::hypot(q.w, q.x), std::hypot(q.y, q.z));
-}
-}  // namespace geometry
-}  // namespace math
+bool checkCollision2D(
+  const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
+  const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1);
+}  // namespace traffic_simulator
 
-#endif  // GEOMETRY__QUATERNION__NORM_HPP_
+#endif  // TRAFFIC_SIMULATOR__UTILS__COLLISION_HPP_

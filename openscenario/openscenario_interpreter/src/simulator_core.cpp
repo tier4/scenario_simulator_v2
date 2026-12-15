@@ -395,8 +395,8 @@ auto SimulatorCore::ActionApplication::applyAssignControllerAction(
     auto & ego_entity = core->getEgoEntity(entity_ref);
 
     if (controller.properties.contains("allowGoalModification")) {
-      ego_entity.setParameter<bool>(
-        "allow_goal_modification", controller.properties.get<Boolean>("allowGoalModification"));
+      ego_entity.setAllowGoalModification(
+        controller.properties.get<Boolean>("allowGoalModification"));
     }
 
     for (const auto & module :

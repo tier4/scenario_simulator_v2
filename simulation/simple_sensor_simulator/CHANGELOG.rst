@@ -2,6 +2,180 @@
 Changelog for package simple_sensor_simulator
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1931 <https://github.com/tier4/scenario_simulator_v2/issues/1931>`_ from tier4/refactor/ego-entity-engine
+  Remove the dependency on concealer from traffic_simulator
+* Merge pull request `#1948 <https://github.com/tier4/scenario_simulator_v2/issues/1948>`_ from tier4/fix/jazzy-ci
+  Make the Jazzy job pass without ignoring its failures
+* Merge pull request `#1939 <https://github.com/tier4/scenario_simulator_v2/issues/1939>`_ from tier4/refactor/remove-unused-collision-and-polygon-functions
+  Remove unused collision and polygon functions
+* Merge pull request `#1937 <https://github.com/tier4/scenario_simulator_v2/issues/1937>`_ from tier4/refactor/move-plane-to-simple-sensor-simulator
+  Dissolve math::geometry::Plane into the detection sensor
+* Process all the available callbacks in the tests of LidarSensor
+  `LidarSensorTest.update_correct` failed on Jazzy because the point cloud
+  was not received. The fixture adds the node to the executor before it
+  creates the subscription, and on Jazzy the first call of `spin_some`
+  after that does not call the callback of the subscription. The second
+  call does, regardless of the time between the calls.
+  The tests now call `spin_all`, which repeats until no work is left.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge pull request `#1938 <https://github.com/tier4/scenario_simulator_v2/issues/1938>`_ from tier4/feature/wo_fall_guard_separate_brake
+  Add the `DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE` vehicle model
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* chore: match upstream in the new vehicle model files
+  `std::copysign` takes the magnitude of its first argument, so negating it
+  changed nothing. Upstream dates these files 2026.
+  Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge pull request `#1920 <https://github.com/tier4/scenario_simulator_v2/issues/1920>`_ from tier4/refactor/remove-unused-dependencies
+  Remove unused dependencies from the package manifests
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* fix(simple_sensor_simulator): zero-initialize the state vectors EgoEntitySimulation rebuilds
+  Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+* feat(simple_sensor_simulator): add DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE vehicle model
+  Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+* Remove the unused overloads of Primitive::transform
+  Nothing uses the overloads that take the pose of a sensor now that
+  the functions that called them are removed.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove the unused functions Primitive::getMax and Primitive::getMin
+  Only their own tests used them.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove the unused overload of Primitive::get2DConvexHull
+  Only its own test used the overload that takes the pose of a sensor.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Add a test of DetectionSensorBase::isOnOrAboveEgoPlane
+  The function had no test. The cases cover both sides of the ego plane,
+  a point on the plane, the threshold of the rotation that updates the
+  plane, and the two errors.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Use innerProduct and norm in isOnOrAboveEgoPlane
+  The results are unchanged: innerProduct evaluates the same expression
+  in the same order, and the norm of a vector is zero only if all of its
+  elements are zero.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Dissolve Plane into DetectionSensorBase::isOnOrAboveEgoPlane
+  isOnOrAboveEgoPlane is the only user of Plane. The plane is determined
+  by ego_plane_pose_opt\_ alone, so the member ego_plane_opt\_ is removed
+  and the equation of the plane is evaluated in place. The checks of the
+  constructor of Plane are kept where the pose of the plane is updated.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move Plane into the namespace simple_sensor_simulator
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move Plane from geometry to simple_sensor_simulator
+  The detection sensor of simple_sensor_simulator is the only user of
+  Plane. The contents are unchanged except for the path of the include.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge remote-tracking branch 'origin/develop' into refactor/ego-entity-engine
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into refactor/remove-unused-dependencies
+* Remove the dependency on concealer from traffic_simulator
+  cpp_mock_scenarios and random_test_runner now give the type of the ego
+  entity that uses concealer, so they depend on concealer directly.
+  simple_sensor_simulator already used the headers of concealer and got
+  them only through traffic_simulator, so it also depends on concealer
+  directly now.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove unused dependencies from the package manifests
+  The following dependencies were declared in `package.xml` but no trace of
+  their use was found in the sources, the build files or the launch files
+  of the package.
+  - `traffic_simulator`: `geographic_msgs`, `tier4_debug_msgs`,
+  `nlohmann-json-dev`, `libomp-dev`, `lanelet2_projection` and
+  `tinyxml2_vendor` (which was also found and linked in `CMakeLists.txt`)
+  - `openscenario_visualization`: `traffic_simulator`,
+  `traffic_simulator_msgs`, `visualization_msgs`, `color_names`,
+  `rclcpp_components` and `pkg-config`
+  - `geometry`: `tf2_ros`
+  - `do_nothing_plugin`: `behaviortree_cpp_v3`
+  - `openscenario_interpreter` and `simple_sensor_simulator`: `std_msgs`
+  - `simulation_interface`: `boost` (also found in `CMakeLists.txt`)
+  - `openscenario_utility`: `rclpy` and `python3-numpy`
+  - `scenario_test_runner`: `python3-xmlschema`
+  The following dependencies are used only by tests, so they are changed
+  from `depend` to `test_depend`.
+  - `traffic_simulator`: `ament_index_cpp`
+  - `scenario_test_runner`: `ament_copyright`, `ament_pep257` and
+  `python3-pytest`
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* feat(simple_sensor_simulator): follow simple_planning_simulator and add k_us to wo_fall_guard
+* Contributors: Shota Minami, Tatsuya Yamasaki, yamacir-kit
+
+26.0.0 (2026-12-01)
+-------------------
+* Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint
+  Fix the failures of the CI
+* Remove `ament_cmake_clang_format` from the test dependencies
+  The repository stops checking the code style with ament_clang_format.
+  `ament_lint_auto` registers only the linters that the manifest lists, so
+  removing the dependency removes the test.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/include-cstdint
+* Merge pull request `#1862 <https://github.com/tier4/scenario_simulator_v2/issues/1862>`_ from mikeedi/fix/random-test-runner-localization-timeout
+  Require the parameter `initialize_localization` instead of using a timeout of zero seconds when it is not set
+* Replace `vehicle_simulation::getRequiredParameter` with `common::getRequiredParameter`
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/random-test-runner-localization-timeout
+* Merge remote-tracking branch 'origin/develop' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/develop' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/develop' into perf/precompute-lanelet-topology
+* Merge remote-tracking branch 'origin/develop' into perf/skip-distant-entity-collision-checks
+* Merge remote-tracking branch 'origin/develop' into perf/share-entity-statuses
+* Merge pull request `#1892 <https://github.com/tier4/scenario_simulator_v2/issues/1892>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1825 <https://github.com/tier4/scenario_simulator_v2/issues/1825>`_ from tier4/refactor/vehicle_model_param
+  Create `default_vehicle_description` package to replace C++ hard-coded parameters
+* Merge branch 'develop' into fix/time-contrained-acceleration
+* Merge remote-tracking branch 'origin/develop' into pin-actions-to-commit-shas
+* Merge pull request `#1871 <https://github.com/tier4/scenario_simulator_v2/issues/1871>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1844 <https://github.com/tier4/scenario_simulator_v2/issues/1844>`_ from tier4/fix/steer-report
+  fix steer report
+* Merge pull request `#1876 <https://github.com/tier4/scenario_simulator_v2/issues/1876>`_ from tier4/refactor-build-and-lint-workflows
+  Refactor build and lint workflows
+* Merge pull request `#1877 <https://github.com/tier4/scenario_simulator_v2/issues/1877>`_ from tier4/replace-code-owners
+  Replace code owners
+* Replace maintainers of all packages with code owners
+* Remove workflow `SpellCheck.yaml` and its dictionary
+* Merge pull request `#1864 <https://github.com/tier4/scenario_simulator_v2/issues/1864>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge branch 'master' into load_check
+* Merge remote-tracking branch 'origin/master' into fix/lane-change-action
+* Merge branch 'master' into refactor/vehicle_model_param
+* explicit double to float cast
+* fix steer report
+* Fix EgoEntitySimulation test
+* Use default_vehicle_description parameters instead of C++ hard-coded parameters
+* Merge branch 'master' into load_check
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/parameter_value_distribution_1' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/master' into fix/time-contrained-acceleration
+* Contributors: Kota Tominaga, Kotaro Yoshimoto, Piotr Zyskowski, Shota Minami, Tatsuya Yamasaki, abco20, yamacir-kit, ぐるぐる
+
 25.0.22 (2026-07-17)
 --------------------
 

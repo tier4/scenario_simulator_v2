@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <behavior_tree_plugin/pedestrian/pedestrian_action_node.hpp>
+#include <get_parameter/get_parameter.hpp>
 #include <memory>
 #include <optional>
 #include <scenario_simulator_exception/exception.hpp>

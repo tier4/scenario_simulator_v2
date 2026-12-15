@@ -20,6 +20,7 @@
 #include <memory>
 #include <rclcpp/logger.hpp>
 
+#include "concealer/field_operator_application_engine.hpp"
 #include "random_test_runner/data_types.hpp"
 #include "random_test_runner/file_interactions/junit_xml_reporter.hpp"
 #include "random_test_runner/metrics/almost_standstill_metric.hpp"
@@ -89,7 +90,8 @@ public:
           " offset: " + std::to_string(test_description_.ego_start_position.offset));
       } else {
         api_->updateFrame();
-        api_->spawn(
+        api_->template spawn<
+          traffic_simulator::entity::BasicEgoEntity<concealer::FieldOperatorApplicationEngine>>(
           ego_name_, ego_start_canonicalized_lanelet_pose.value(), getVehicleParameters(),
           traffic_simulator::VehicleBehavior::autoware(), "lexus_rx450h");
 
@@ -136,7 +138,7 @@ public:
             return configuration;
           }());
 
-          ego_entity.template setParameter<bool>("allow_goal_modification", true);
+          ego_entity.setAllowGoalModification(true);
         }
 
         // XXX dirty hack: wait for autoware system to launch

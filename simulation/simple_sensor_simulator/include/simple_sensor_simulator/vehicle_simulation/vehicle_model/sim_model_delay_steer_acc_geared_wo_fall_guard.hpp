@@ -15,12 +15,14 @@
 #ifndef AUTOWARE__SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_HPP_  // NOLINT
 #define AUTOWARE__SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_HPP_  // NOLINT
 
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_interface.hpp"
+
 #include <Eigen/Core>
 #include <Eigen/LU>
+
 #include <deque>
 #include <iostream>
 #include <queue>
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_interface.hpp>
 
 namespace autoware::simulator::simple_planning_simulator
 {
@@ -43,12 +45,13 @@ public:
    * @param [in] steer_bias steering bias [rad]
    * @param [in] debug_acc_scaling_factor scaling factor for accel command
    * @param [in] debug_steer_scaling_factor scaling factor for steering command
+   * @param [in] k_us understeer gradient [s^2/m]; 0 keeps the ideal bicycle model
    */
   SimModelDelaySteerAccGearedWoFallGuard(
     double vx_lim, double steer_lim, double vx_rate_lim, double steer_rate_lim, double wheelbase,
     double dt, double acc_delay, double acc_time_constant, double steer_delay,
     double steer_time_constant, double steer_dead_band, double steer_bias,
-    double debug_acc_scaling_factor, double debug_steer_scaling_factor);
+    double debug_acc_scaling_factor, double debug_steer_scaling_factor, double k_us);
 
   /**
    * @brief default destructor
@@ -85,6 +88,14 @@ private:
   const double steer_bias_;                  //!< @brief steering angle bias [rad]
   const double debug_acc_scaling_factor_;    //!< @brief scaling factor for accel command
   const double debug_steer_scaling_factor_;  //!< @brief scaling factor for steering command
+  const double k_us_;                        //!< @brief understeer gradient [s^2/m]
+
+  /**
+   * @brief steady-state yaw rate including understeer:
+   *        ω = vx · tan(δ) / (L + k_us · vx²)
+   * Reduces to the ideal kinematic bicycle ω when k_us = 0.
+   */
+  double calc_yaw_rate(double vel, double steer) const;
 
   /**
    * @brief set queue buffer for input command

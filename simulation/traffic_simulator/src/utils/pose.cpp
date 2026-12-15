@@ -18,7 +18,6 @@
 #include <geometry/vector3/norm.hpp>
 #include <geometry/vector3/normalize.hpp>
 #include <geometry/vector3/operator.hpp>
-#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/lanelet_map.hpp>
 #include <traffic_simulator/lanelet_wrapper/pose.hpp>
@@ -170,12 +169,24 @@ auto transformRelativePoseToGlobal(
   const geometry_msgs::msg::Pose & global_pose, const geometry_msgs::msg::Pose & relative_pose)
   -> geometry_msgs::msg::Pose
 {
-  tf2::Transform ref_transform, relative_transform;
-  tf2::fromMsg(global_pose, ref_transform);
-  tf2::fromMsg(relative_pose, relative_transform);
-  geometry_msgs::msg::Pose ret;
-  tf2::toMsg(ref_transform * relative_transform, ret);
-  return ret;
+  const auto isometry = [](const geometry_msgs::msg::Pose & pose) -> Eigen::Isometry3d {
+    const auto & p = pose.position;
+    const auto & q = pose.orientation;
+    return Eigen::Translation3d(p.x, p.y, p.z) * Eigen::Quaterniond(q.w, q.x, q.y, q.z).normalized();
+  };
+  const Eigen::Isometry3d transform = isometry(global_pose) * isometry(relative_pose);
+  const Eigen::Vector3d position = transform.translation();
+  const Eigen::Quaterniond orientation(transform.linear());
+
+  geometry_msgs::msg::Pose pose;
+  pose.position.x = position.x();
+  pose.position.y = position.y();
+  pose.position.z = position.z();
+  pose.orientation.x = orientation.x();
+  pose.orientation.y = orientation.y();
+  pose.orientation.z = orientation.z();
+  pose.orientation.w = orientation.w();
+  return pose;
 }
 
 /// @note This function does not modify the orientation of entity.

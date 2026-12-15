@@ -26,10 +26,13 @@
 
 namespace vehicle_simulation
 {
+using autoware::simulator::simple_planning_simulator::SimModelInterface;
+
 enum class VehicleModelType {
   DELAY_STEER_ACC,
   DELAY_STEER_ACC_GEARED,
   DELAY_STEER_ACC_GEARED_WO_FALL_GUARD,
+  DELAY_STEER_ACC_GEARED_WO_FALL_GUARD_SEPARATE_BRAKE,
   DELAY_STEER_MAP_ACC_GEARED,
   DELAY_STEER_VEL,
   IDEAL_STEER_ACC,

@@ -2,6 +2,263 @@
 Changelog for package traffic_simulator
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.1.0 (2026-12-11)
+-------------------
+* Merge pull request `#1931 <https://github.com/tier4/scenario_simulator_v2/issues/1931>`_ from tier4/refactor/ego-entity-engine
+  Remove the dependency on concealer from traffic_simulator
+* Merge pull request `#1946 <https://github.com/tier4/scenario_simulator_v2/issues/1946>`_ from tier4/refactor/remove-unused-dependencies-of-traffic-simulator
+  Remove three dependencies of `traffic_simulator`
+* Update simulation/traffic_simulator/src/utils/pose.cpp
+  Co-authored-by: Shota Minami <shouth373@gmail.com>
+* Hold the engine of BasicEgoEntity as a data member
+  BasicEgoEntity only forwards calls to the engine and nothing outside the
+  class uses the members of the engine, so it does not have to inherit
+  from it.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Give each function added to ego_entity.hpp its own lines
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Hold allow_goal_modification in EgoEntity instead of a ROS 2 parameter
+  The flag was stored as a parameter of the node that the engine inherits,
+  which required two virtual functions with a name confusable with
+  common::getParameter and required the engine to be a rclcpp::Node. It is
+  now a member variable set by EgoEntity::setAllowGoalModification.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Compose poses with Eigen instead of tf2 in transformRelativePoseToGlobal
+  This function was the only user of tf2_geometry_msgs in
+  traffic_simulator, so the dependency goes with it. The results differ
+  from those of tf2 in the last digits.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the dependency on rviz2 to the packages that launch it
+  traffic_simulator only installs an RViz configuration file and does not
+  use rviz2 itself. scenario_test_runner and cpp_mock_scenarios, whose
+  launch files start rviz2, now declare it as an execution dependency.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove the unused LaneletLoader::convertMapToBin
+  Nothing calls this function, and it was the only user of
+  autoware_map_msgs in traffic_simulator, so the dependency goes with it.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge pull request `#1928 <https://github.com/tier4/scenario_simulator_v2/issues/1928>`_ from tier4/perf/reduce-spline-calculations
+  Reduce spline calculations
+* Merge branch 'develop' into perf/reduce-spline-calculations
+* Merge branch 'develop' into perf/reduce-container-malloc
+* Merge pull request `#1926 <https://github.com/tier4/scenario_simulator_v2/issues/1926>`_ from tier4/perf/remove-euclidean-distance-map
+  Remove Euclidean distance maps from NPC updates
+* Merge branch 'develop' into perf/remove-euclidean-distance-map
+* Merge pull request `#1920 <https://github.com/tier4/scenario_simulator_v2/issues/1920>`_ from tier4/refactor/remove-unused-dependencies
+  Remove unused dependencies from the package manifests
+* Merge pull request `#1925 <https://github.com/tier4/scenario_simulator_v2/issues/1925>`_ from tier4/perf/conflicting-status-view
+  Avoid copying entity statuses in conflicting traffic checks
+* Merge remote-tracking branch 'tier4/develop' into feature/wo_fall_guard_separate_brake
+  # Conflicts:
+  #	simulation/simple_sensor_simulator/src/vehicle_simulation/ego_entity_simulation.cpp
+* Remove the overload of distanceToNearestConflictingPose for std::vector
+  No caller remains. Without it, the template, statusReference and the
+  forwarding functions are unnecessary.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge remote-tracking branch 'origin/develop' into refactor/ego-entity-engine
+* Merge branch 'develop' into perf/conflicting-status-view
+* Merge branch 'develop' into refactor/remove-unused-dependencies
+* Remove the dependency on concealer from traffic_simulator
+  cpp_mock_scenarios and random_test_runner now give the type of the ego
+  entity that uses concealer, so they depend on concealer directly.
+  simple_sensor_simulator already used the headers of concealer and got
+  them only through traffic_simulator, so it also depends on concealer
+  directly now.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Let the callers of `API::spawn` give the type of the ego entity
+  `API::spawn` takes the type of the ego entity as a template argument and
+  uses it when the behavior is Autoware. Without the argument, `spawn`
+  works as before for the other behaviors, and throws an error for
+  Autoware.
+  After this change, no code of traffic_simulator refers to concealer.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Split `EgoEntity` into an abstract class and `BasicEgoEntity<Engine>`
+  `EgoEntity` no longer knows concealer. It declares the operations it
+  needs from Autoware as pure virtual functions. `BasicEgoEntity<Engine>`
+  implements them by forwarding to the given engine.
+  `is<EgoEntity>()`, `as<EgoEntity>()` and `getEgoEntity` work as before,
+  because `EgoEntity` is a base class of the actual type.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the conversion of the turn indicators command from `EgoEntity` to `FieldOperatorApplicationEngine`
+  After this change, the only name of concealer or of the Autoware messages
+  in `EgoEntity` is its base class.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the construction of route messages from `EgoEntity` to `FieldOperatorApplicationEngine`
+  `EgoEntity` now passes the route as lanelet IDs or poses, and a flag for
+  the goal modification. `FieldOperatorApplicationEngine::plan` makes the
+  route segments and the route option of Autoware from them.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Move the launch of Autoware from `EgoEntity` to `FieldOperatorApplicationEngine`
+  `concealer::FieldOperatorApplicationEngine` is a transitional adapter
+  between `EgoEntity` and `concealer::FieldOperatorApplication`. It will
+  hold the code of `EgoEntity` that depends on concealer, so that
+  traffic_simulator can stop depending on concealer later.
+  The constructor is a template, so that concealer does not have to know
+  `traffic_simulator::Configuration`.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove unused includes of concealer from `entity_base.hpp`
+  `entity_base.hpp` included the headers of concealer and of the Autoware
+  messages but did not use them. Two files of the behavior plugins got the
+  headers they use only through these includes, so they include them
+  directly now.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* evaluate spline matching candidates on demand
+* remove Euclidean distance maps from NPC updates
+* avoid copying entity statuses in conflicting traffic checks
+* Remove unused dependencies from the package manifests
+  The following dependencies were declared in `package.xml` but no trace of
+  their use was found in the sources, the build files or the launch files
+  of the package.
+  - `traffic_simulator`: `geographic_msgs`, `tier4_debug_msgs`,
+  `nlohmann-json-dev`, `libomp-dev`, `lanelet2_projection` and
+  `tinyxml2_vendor` (which was also found and linked in `CMakeLists.txt`)
+  - `openscenario_visualization`: `traffic_simulator`,
+  `traffic_simulator_msgs`, `visualization_msgs`, `color_names`,
+  `rclcpp_components` and `pkg-config`
+  - `geometry`: `tf2_ros`
+  - `do_nothing_plugin`: `behaviortree_cpp_v3`
+  - `openscenario_interpreter` and `simple_sensor_simulator`: `std_msgs`
+  - `simulation_interface`: `boost` (also found in `CMakeLists.txt`)
+  - `openscenario_utility`: `rclpy` and `python3-numpy`
+  - `scenario_test_runner`: `python3-xmlschema`
+  The following dependencies are used only by tests, so they are changed
+  from `depend` to `test_depend`.
+  - `traffic_simulator`: `ament_index_cpp`
+  - `scenario_test_runner`: `ament_copyright`, `ament_pep257` and
+  `python3-pytest`
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Contributors: Shota Minami, Tatsuya Yamasaki, abco20, yamacir-kit
+
+26.0.0 (2026-12-01)
+-------------------
+* Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint
+  Fix the failures of the CI
+* Do not treat `-Woverloaded-virtual` as an error in traffic_simulator
+  GCC 13 enables `-Woverloaded-virtual` with `-Wall`, and
+  `EgoEntity::setStatus` hides the virtual functions
+  `EntityBase::setStatus`. The option was given only on ARM, so the build
+  with GCC 13 on x86-64 failed.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove `ament_cmake_clang_format` from the test dependencies
+  The repository stops checking the code style with ament_clang_format.
+  `ament_lint_auto` registers only the linters that the manifest lists, so
+  removing the dependency removes the test.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/include-cstdint
+* Merge branch 'develop' into fix/random-test-runner-localization-timeout
+* Merge pull request `#1870 <https://github.com/tier4/scenario_simulator_v2/issues/1870>`_ from tier4/perf/precompute-lanelet-topology
+  Precompute lanelet topology data
+* Throw `lanelet::NoSuchPrimitiveError` for unknown lanelet ids
+* Merge pull request `#1457 <https://github.com/tier4/scenario_simulator_v2/issues/1457>`_ from tier4/feature/rviz/distance-display
+  Add Rviz Marker for some conditions
+* Merge pull request `#1900 <https://github.com/tier4/scenario_simulator_v2/issues/1900>`_ from tier4/develop
+  Sync `master` with `develop`
+* Include <cstdint> where other packages rely on external headers for it
+  These files use fixed-width integer types but reach <cstdint> only
+  through headers of other projects, such as rclcpp or Lanelet2. They
+  build today, but would break in the same way as openscenario_interpreter
+  did if those headers stopped including it.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge pull request `#1868 <https://github.com/tier4/scenario_simulator_v2/issues/1868>`_ from tier4/perf/share-entity-statuses
+  share entity status snapshots through owning read-only views
+* Restore the indentation of Enabled in the Rviz config
+* Merge remote-tracking branch 'origin/develop' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/develop' into parameter_value_distribution_1
+* Merge pull request `#1359 <https://github.com/tier4/scenario_simulator_v2/issues/1359>`_ from tier4/fix/time-contrained-acceleration
+  Fix/time contrained acceleration
+* Merge remote-tracking branch 'origin/develop' into perf/precompute-lanelet-topology
+* Merge remote-tracking branch 'origin/develop' into perf/skip-distant-entity-collision-checks
+* Merge remote-tracking branch 'origin/develop' into perf/share-entity-statuses
+* Merge pull request `#1892 <https://github.com/tier4/scenario_simulator_v2/issues/1892>`_ from tier4/develop
+  Sync `master` with `develop`
+* Pass `continuous` through time-constrained speed change
+* Merge branch 'develop' into fix/time-contrained-acceleration
+* Merge remote-tracking branch 'origin/develop' into pin-actions-to-commit-shas
+* Merge pull request `#1880 <https://github.com/tier4/scenario_simulator_v2/issues/1880>`_ from tier4/fix/position-orientation
+  Fix/position orientation
+* Merge pull request `#1871 <https://github.com/tier4/scenario_simulator_v2/issues/1871>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1889 <https://github.com/tier4/scenario_simulator_v2/issues/1889>`_ from tier4/merge-small-packages-into-traffic_simulator
+  Merge small packages into traffic simulator
+* Move the test of `junit5.hpp` from `simple_junit` to `traffic_simulator`
+* Move `junit5.hpp` from `simple_junit` to `traffic_simulator`
+* Remove the dependency of `traffic_simulator` on `arithmetic`
+* Merge pull request `#1876 <https://github.com/tier4/scenario_simulator_v2/issues/1876>`_ from tier4/refactor-build-and-lint-workflows
+  Refactor build and lint workflows
+* Fix `EntityBase::setStatus` to recalculate LaneletPose from the given map pose
+* Merge pull request `#1877 <https://github.com/tier4/scenario_simulator_v2/issues/1877>`_ from tier4/replace-code-owners
+  Replace code owners
+* Replace maintainers of all packages with code owners
+* Remove workflow `SpellCheck.yaml` and its dictionary
+* share entity status snapshots through owning read-only views
+* precompute lanelet length and centerline caches
+* precompute lanelet topology
+* Merge branch 'master' into fix/autoware-launch-process-shutdown
+* Merge pull request `#1865 <https://github.com/tier4/scenario_simulator_v2/issues/1865>`_ from tier4/documentation
+  Merge GitHub Actions workflows related to documentation
+* Merge pull request `#1866 <https://github.com/tier4/scenario_simulator_v2/issues/1866>`_ from tier4/perf/openscenario-interpreter-build-time
+  Reduce openscenario interpreter build time
+* Replace links to the old documentation site
+* Merge pull request `#1864 <https://github.com/tier4/scenario_simulator_v2/issues/1864>`_ from tier4/develop
+  Sync `master` with `develop`
+* isolate runtime operations
+* Merge pull request `#1861 <https://github.com/tier4/scenario_simulator_v2/issues/1861>`_ from tier4/fix/right_turn
+  Update `traffic_simulator` to consider crossing traffic entities
+* Remove use of `geometry_msgs` detail headers
+* Update: give way only to the traffic on lanes the route has yet to reach
+* Update: stop before the body enters the crossed lane, and until traffic is through it
+* Merge branch 'develop' into fix/jazzy-home-ubuntu-traversal
+* Update `distanceToNearestConflictingPose` to consider crossing traffic entities
+* Merge pull request `#1859 <https://github.com/tier4/scenario_simulator_v2/issues/1859>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1858 <https://github.com/tier4/scenario_simulator_v2/issues/1858>`_ from tier4/fix/distance_to_stop
+  Fix distance to stop
+* Fix wrong distance calculation
+* Fix wrong calculation of distance to crossing entity in stop line
+* Merge branch 'develop' into refactor/vehicle_model_param
+* Merge branch 'develop' into fix/launch_archtecture_type
+* Merge branch 'develop' into load_check
+* Merge pull request `#1851 <https://github.com/tier4/scenario_simulator_v2/issues/1851>`_ from tier4/fix/lane-change-action
+  Fix/lane change action
+* fix: use pose::toCanonicalizedLaneletPose to not throw an exception when pose canonicalization is failed
+* refactor: use helper::constructCanonicalizedLaneletPose to minimize diff
+* fix: use emplace_back to construct CanonicalizedLaneletPose
+* fix: use correct index to return lanelet pose in v2::laneChangeTrajectory function
+* Merge branch 'master' into load_check
+* Merge remote-tracking branch 'origin/master' into fix/lane-change-action
+* Cleanup free function `v2::laneChangeTrajectory`
+* Merge branch 'master' into refactor/vehicle_model_param
+* Split `laneChangeTrajectory` into `v1::` and `v2::` for backward compatibility
+* Update `laneChangeTrajectory` to return `CanonicalizedLaneletPose`
+* Merge branch 'master' into load_check
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/parameter_value_distribution_1' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Fix rviz grouping
+* Add marker to Rviz
+* Merge remote-tracking branch 'origin/master' into fix/time-contrained-acceleration
+* Contributors: Kota Tominaga, Kotaro Yoshimoto, Piotr Zyskowski, Shota Minami, Tatsuya Yamasaki, abco20, f0reachARR, yamacir-kit, ぐるぐる
+
 25.0.22 (2026-07-17)
 --------------------
 

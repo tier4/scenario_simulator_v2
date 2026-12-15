@@ -17,6 +17,7 @@ install(
 install(
   DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/config
             ${CMAKE_CURRENT_SOURCE_DIR}/launch
+            ${CMAKE_CURRENT_SOURCE_DIR}/map
             ${CMAKE_CURRENT_SOURCE_DIR}/scenario
   DESTINATION share/${PROJECT_NAME})
 
