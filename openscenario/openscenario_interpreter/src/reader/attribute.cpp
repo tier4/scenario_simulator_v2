@@ -12,9 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <cstdlib>
+#include <filesystem>
 #include <openscenario_interpreter/reader/attribute.hpp>
 #include <openscenario_interpreter/scope.hpp>
 #include <openscenario_interpreter/syntax/rule.hpp>
+#include <sstream>
 
 namespace openscenario_interpreter
 {
@@ -25,7 +28,15 @@ auto substitute(const std::string & attribute, const Scope & scope) -> String
   auto dirname = [](auto &&, auto && scope) { return scope.dirname(); };
 
   auto find_pkg_share = [](auto && package_name, const auto &) {
-    return ament_index_cpp::get_package_share_directory(package_name);
+    if (const auto prefixes = std::getenv("AMENT_PREFIX_PATH")) {
+      auto stream = std::istringstream(prefixes);
+      for (std::string prefix; std::getline(stream, prefix, ':'); ) {
+        if (not prefix.empty() and std::filesystem::exists(prefix + "/share/ament_index/resource_index/packages/" + package_name)) {
+          return prefix + "/share/" + package_name;
+        }
+      }
+    }
+    throw SyntaxError("The package ", std::quoted(package_name), " specified by `$(find-pkg-share ...)` was not found in AMENT_PREFIX_PATH");
   };
 
   auto ros2 = [](auto && arguments, const auto &) {
