@@ -13,23 +13,11 @@
 // limitations under the License.
 
 #include <openscenario_interpreter/reader/element.hpp>
-#include <openscenario_interpreter/scope.hpp>
-#include <openscenario_interpreter/syntax/orientation.hpp>
-#include <openscenario_interpreter/syntax/position.hpp>
-#include <openscenario_interpreter/syntax/properties.hpp>
-#include <openscenario_interpreter/syntax/range.hpp>
 
 namespace openscenario_interpreter
 {
 inline namespace reader
 {
-template auto readElement(const std::string &, const pugi::xml_node &, Scope &)
-  -> syntax::Orientation;
-template auto readElement(const std::string &, const pugi::xml_node &, Scope &) -> syntax::Position;
-template auto readElement(const std::string &, const pugi::xml_node &, Scope &)
-  -> syntax::Properties;
-template auto readElement(const std::string &, const pugi::xml_node &, Scope &) -> syntax::Range;
-
 auto choice(
   const pugi::xml_node & node,
   const std::unordered_map<std::string, std::function<Object(const pugi::xml_node &)>> & callees)
