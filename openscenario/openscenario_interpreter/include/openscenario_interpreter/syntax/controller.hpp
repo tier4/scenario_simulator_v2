@@ -59,6 +59,8 @@ struct Controller : public Scope
   explicit Controller(const pugi::xml_node &, Scope &);
 
   auto isAutoware() const & -> bool;
+
+  auto startsAtPlanning() const -> bool;
 };
 }  // namespace syntax
 }  // namespace openscenario_interpreter

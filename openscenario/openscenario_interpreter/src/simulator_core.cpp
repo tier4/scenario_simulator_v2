@@ -393,6 +393,7 @@ auto SimulatorCore::ActionApplication::applyAssignControllerAction(
     }());
 
     auto & ego_entity = core->getEgoEntity(entity_ref);
+    ego_entity.setStartAtPlanning(controller.startsAtPlanning());
 
     if (controller.properties.contains("allowGoalModification")) {
       ego_entity.setParameter<bool>(
@@ -579,6 +580,12 @@ auto SimulatorCore::NonStandardOperation::isEngageable(const std::string & ego_r
 auto SimulatorCore::NonStandardOperation::isEngaged(const std::string & ego_ref) -> bool
 {
   return core->getEgoEntity(ego_ref).isEngaged();
+}
+
+auto SimulatorCore::NonStandardOperation::isReadyToStartScenario(const std::string & ego_ref)
+  -> bool
+{
+  return core->getEgoEntity(ego_ref).isReadyToStartScenario();
 }
 
 auto SimulatorCore::NonStandardOperation::sendCooperateCommand(

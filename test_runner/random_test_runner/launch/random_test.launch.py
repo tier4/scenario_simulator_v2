@@ -53,6 +53,11 @@ class RandomTestRunnerLaunch(object):
         }
 
         self.random_test_arguments = {
+            "acknowledge_deprecation":
+                {"default": False,
+                 "description": "Set true to acknowledge that random_test_runner is deprecated and will be "
+                                "removed on or after 2027-03-01. random_test_runner does not start unless "
+                                "this is true"},
             "test_parameters_filename":
                 {"default": "",
                  "description": "Yaml filename within random_test_runner/param directory containing test parameters."
@@ -78,6 +83,7 @@ class RandomTestRunnerLaunch(object):
                  "description": "Directory to which result.yaml and result.junit.xml files will be placed"},
 
             "initialize_duration": {"default": 35, "description": "How long test runner will wait for Autoware to initialize"},
+            "initialize_localization": {"default": 10, "description": "Positive response timeout for localization initialization, in seconds"},
 
             # test suite arguments #
             "test_name": {"default": "random_test",

@@ -2,6 +2,135 @@
 Changelog for package traffic_simulator
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.0.0 (2026-12-01)
+-------------------
+* Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint
+  Fix the failures of the CI
+* Do not treat `-Woverloaded-virtual` as an error in traffic_simulator
+  GCC 13 enables `-Woverloaded-virtual` with `-Wall`, and
+  `EgoEntity::setStatus` hides the virtual functions
+  `EntityBase::setStatus`. The option was given only on ARM, so the build
+  with GCC 13 on x86-64 failed.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Remove `ament_cmake_clang_format` from the test dependencies
+  The repository stops checking the code style with ament_clang_format.
+  `ament_lint_auto` registers only the linters that the manifest lists, so
+  removing the dependency removes the test.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/include-cstdint
+* Merge branch 'develop' into fix/random-test-runner-localization-timeout
+* Merge pull request `#1870 <https://github.com/tier4/scenario_simulator_v2/issues/1870>`_ from tier4/perf/precompute-lanelet-topology
+  Precompute lanelet topology data
+* Throw `lanelet::NoSuchPrimitiveError` for unknown lanelet ids
+* Merge pull request `#1457 <https://github.com/tier4/scenario_simulator_v2/issues/1457>`_ from tier4/feature/rviz/distance-display
+  Add Rviz Marker for some conditions
+* Merge pull request `#1900 <https://github.com/tier4/scenario_simulator_v2/issues/1900>`_ from tier4/develop
+  Sync `master` with `develop`
+* Include <cstdint> where other packages rely on external headers for it
+  These files use fixed-width integer types but reach <cstdint> only
+  through headers of other projects, such as rclcpp or Lanelet2. They
+  build today, but would break in the same way as openscenario_interpreter
+  did if those headers stopped including it.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge pull request `#1868 <https://github.com/tier4/scenario_simulator_v2/issues/1868>`_ from tier4/perf/share-entity-statuses
+  share entity status snapshots through owning read-only views
+* Restore the indentation of Enabled in the Rviz config
+* Merge remote-tracking branch 'origin/develop' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/develop' into parameter_value_distribution_1
+* Merge pull request `#1359 <https://github.com/tier4/scenario_simulator_v2/issues/1359>`_ from tier4/fix/time-contrained-acceleration
+  Fix/time contrained acceleration
+* Merge remote-tracking branch 'origin/develop' into perf/precompute-lanelet-topology
+* Merge remote-tracking branch 'origin/develop' into perf/skip-distant-entity-collision-checks
+* Merge remote-tracking branch 'origin/develop' into perf/share-entity-statuses
+* Merge pull request `#1892 <https://github.com/tier4/scenario_simulator_v2/issues/1892>`_ from tier4/develop
+  Sync `master` with `develop`
+* Pass `continuous` through time-constrained speed change
+* Merge branch 'develop' into fix/time-contrained-acceleration
+* Merge remote-tracking branch 'origin/develop' into pin-actions-to-commit-shas
+* Merge pull request `#1880 <https://github.com/tier4/scenario_simulator_v2/issues/1880>`_ from tier4/fix/position-orientation
+  Fix/position orientation
+* Merge pull request `#1871 <https://github.com/tier4/scenario_simulator_v2/issues/1871>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1889 <https://github.com/tier4/scenario_simulator_v2/issues/1889>`_ from tier4/merge-small-packages-into-traffic_simulator
+  Merge small packages into traffic simulator
+* Move the test of `junit5.hpp` from `simple_junit` to `traffic_simulator`
+* Move `junit5.hpp` from `simple_junit` to `traffic_simulator`
+* Remove the dependency of `traffic_simulator` on `arithmetic`
+* Merge pull request `#1876 <https://github.com/tier4/scenario_simulator_v2/issues/1876>`_ from tier4/refactor-build-and-lint-workflows
+  Refactor build and lint workflows
+* Fix `EntityBase::setStatus` to recalculate LaneletPose from the given map pose
+* Merge pull request `#1877 <https://github.com/tier4/scenario_simulator_v2/issues/1877>`_ from tier4/replace-code-owners
+  Replace code owners
+* Replace maintainers of all packages with code owners
+* Remove workflow `SpellCheck.yaml` and its dictionary
+* share entity status snapshots through owning read-only views
+* precompute lanelet length and centerline caches
+* precompute lanelet topology
+* Merge branch 'master' into fix/autoware-launch-process-shutdown
+* Merge pull request `#1865 <https://github.com/tier4/scenario_simulator_v2/issues/1865>`_ from tier4/documentation
+  Merge GitHub Actions workflows related to documentation
+* Merge pull request `#1866 <https://github.com/tier4/scenario_simulator_v2/issues/1866>`_ from tier4/perf/openscenario-interpreter-build-time
+  Reduce openscenario interpreter build time
+* Replace links to the old documentation site
+* Merge pull request `#1864 <https://github.com/tier4/scenario_simulator_v2/issues/1864>`_ from tier4/develop
+  Sync `master` with `develop`
+* isolate runtime operations
+* Merge pull request `#1861 <https://github.com/tier4/scenario_simulator_v2/issues/1861>`_ from tier4/fix/right_turn
+  Update `traffic_simulator` to consider crossing traffic entities
+* Remove use of `geometry_msgs` detail headers
+* Update: give way only to the traffic on lanes the route has yet to reach
+* Update: stop before the body enters the crossed lane, and until traffic is through it
+* Merge branch 'develop' into fix/jazzy-home-ubuntu-traversal
+* Update `distanceToNearestConflictingPose` to consider crossing traffic entities
+* Merge pull request `#1859 <https://github.com/tier4/scenario_simulator_v2/issues/1859>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1858 <https://github.com/tier4/scenario_simulator_v2/issues/1858>`_ from tier4/fix/distance_to_stop
+  Fix distance to stop
+* Fix wrong distance calculation
+* Fix wrong calculation of distance to crossing entity in stop line
+* Merge branch 'develop' into refactor/vehicle_model_param
+* Merge branch 'develop' into fix/launch_archtecture_type
+* Merge branch 'develop' into load_check
+* Merge pull request `#1851 <https://github.com/tier4/scenario_simulator_v2/issues/1851>`_ from tier4/fix/lane-change-action
+  Fix/lane change action
+* fix: use pose::toCanonicalizedLaneletPose to not throw an exception when pose canonicalization is failed
+* refactor: use helper::constructCanonicalizedLaneletPose to minimize diff
+* fix: use emplace_back to construct CanonicalizedLaneletPose
+* fix: use correct index to return lanelet pose in v2::laneChangeTrajectory function
+* Merge branch 'master' into load_check
+* Merge remote-tracking branch 'origin/master' into fix/lane-change-action
+* Cleanup free function `v2::laneChangeTrajectory`
+* Merge branch 'master' into refactor/vehicle_model_param
+* Split `laneChangeTrajectory` into `v1::` and `v2::` for backward compatibility
+* Update `laneChangeTrajectory` to return `CanonicalizedLaneletPose`
+* Merge branch 'master' into load_check
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/parameter_value_distribution_1' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Fix rviz grouping
+* Add marker to Rviz
+* Merge remote-tracking branch 'origin/master' into fix/time-contrained-acceleration
+* Contributors: Kota Tominaga, Kotaro Yoshimoto, Piotr Zyskowski, Shota Minami, Tatsuya Yamasaki, abco20, f0reachARR, yamacir-kit, ぐるぐる
+
 25.0.22 (2026-07-17)
 --------------------
 

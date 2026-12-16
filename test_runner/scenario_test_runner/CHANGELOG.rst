@@ -2,6 +2,126 @@
 Changelog for package scenario_test_runner
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.0.0 (2026-12-01)
+-------------------
+* Merge branch 'develop' into fix/include-cstdint
+* Merge branch 'develop' into fix/random-test-runner-localization-timeout
+* Merge pull request `#1909 <https://github.com/tier4/scenario_simulator_v2/issues/1909>`_ from tier4/refactor/parameter-value-distribution-1
+  Extract small independent changes from `#1253 <https://github.com/tier4/scenario_simulator_v2/issues/1253>`_
+* Split `ControllerAction` of the `AssignControllerAction` scenario
+  `ControllerAction` is a choice of one action in OpenSCENARIO 1.3, so a
+  `ControllerAction` with both `AssignControllerAction` and
+  `OverrideControllerValueAction` does not conform to
+  `OpenSCENARIO-1.3.xsd`. Give each of them its own `Action`.
+  (cherry picked from commit 9e791d07d1dad6753d2e93400165b8228b46f005)
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge pull request `#1457 <https://github.com/tier4/scenario_simulator_v2/issues/1457>`_ from tier4/feature/rviz/distance-display
+  Add Rviz Marker for some conditions
+* Merge pull request `#1900 <https://github.com/tier4/scenario_simulator_v2/issues/1900>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge remote-tracking branch 'origin/develop' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/develop' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/develop' into perf/precompute-lanelet-topology
+* Merge remote-tracking branch 'origin/develop' into perf/skip-distant-entity-collision-checks
+* Merge remote-tracking branch 'origin/develop' into perf/share-entity-statuses
+* Merge pull request `#1867 <https://github.com/tier4/scenario_simulator_v2/issues/1867>`_ from tier4/perf/trajectory-collision-bounds
+  prefilter trajectory collisions with axis-aligned bounds
+* Merge pull request `#1892 <https://github.com/tier4/scenario_simulator_v2/issues/1892>`_ from tier4/develop
+  Sync `master` with `develop`
+* add execution time scenarios for 30 and 100 vehicles
+* Merge pull request `#1825 <https://github.com/tier4/scenario_simulator_v2/issues/1825>`_ from tier4/refactor/vehicle_model_param
+  Create `default_vehicle_description` package to replace C++ hard-coded parameters
+* Merge branch 'develop' into fix/time-contrained-acceleration
+* Sort the dependencies of `scenario_test_runner` alphabetically
+* Merge remote-tracking branch 'origin/develop' into pin-actions-to-commit-shas
+* Merge pull request `#1880 <https://github.com/tier4/scenario_simulator_v2/issues/1880>`_ from tier4/fix/position-orientation
+  Fix/position orientation
+* Merge pull request `#1879 <https://github.com/tier4/scenario_simulator_v2/issues/1879>`_ from tier4/dotted-key-shorthand
+  Dotted key shorthand
+* Merge pull request `#1871 <https://github.com/tier4/scenario_simulator_v2/issues/1871>`_ from tier4/develop
+  Sync `master` with `develop`
+* Add scenarios for Position in `AddEntityAction` and `TeleportAction` to `workflow.txt`
+* Merge pull request `#1876 <https://github.com/tier4/scenario_simulator_v2/issues/1876>`_ from tier4/refactor-build-and-lint-workflows
+  Refactor build and lint workflows
+* Add scenarios to test Position in `AddEntityAction` and `TeleportAction`
+* Rewrite `sample.yaml` with the dotted key shorthand
+* Merge pull request `#1877 <https://github.com/tier4/scenario_simulator_v2/issues/1877>`_ from tier4/replace-code-owners
+  Replace code owners
+* Replace maintainers of all packages with code owners
+* Merge pull request `#1875 <https://github.com/tier4/scenario_simulator_v2/issues/1875>`_ from shouth/fix/autoware-launch-process-shutdown
+  Fix shutdown of the Autoware launch process and the nodes it started
+* Remove workflow `SpellCheck.yaml` and its dictionary
+* Remove optional scenario test and its related files
+* Remove the leftover node parameter `sigterm_timeout`
+  Nothing reads it any more. `FieldOperatorApplication` now takes its deadline
+  from `autoware_shutdown_timeout`, and `sigterm_timeout` is read by ROS 2
+  launch alone, which does not read it as a node parameter.
+  Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+* Merge branch 'master' into fix/autoware-launch-process-shutdown
+* Fix shutdown of the Autoware launch process and the nodes it started
+  `killpg` in `FieldOperatorApplication::~FieldOperatorApplication` never
+  terminated anything, because the Autoware launch process is not the leader of
+  a process group. Make it one, and ask the kernel to send it SIGINT if this
+  process dies before the destructor runs, which is the path a process group of
+  its own takes away. Read its deadline from a new parameter
+  `autoware_shutdown_timeout` instead of `sigterm_timeout`, which ROS 2 launch
+  reads to decide when to kill this process. Give the rosbag recorder, forked
+  the same way, the same parent-death signal.
+* Merge pull request `#1864 <https://github.com/tier4/scenario_simulator_v2/issues/1864>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1861 <https://github.com/tier4/scenario_simulator_v2/issues/1861>`_ from tier4/fix/right_turn
+  Update `traffic_simulator` to consider crossing traffic entities
+* Update: rename the map package and add its point cloud
+* Merge branch 'develop' into fix/right_turn
+* Merge pull request `#1863 <https://github.com/tier4/scenario_simulator_v2/issues/1863>`_ from tier4/fix/remove-yamale-dependency
+  Remove unused dependency `python-yamale-pip` from `scenario_test_runner`
+* Remove unused dependency `python-yamale-pip` from `scenario_test_runner`
+* Chore: tidy up the anchors and comments of the right turn scenario
+* Add test scenario for right turn
+* Merge branch 'develop' into fix/jazzy-home-ubuntu-traversal
+* Merge pull request `#1859 <https://github.com/tier4/scenario_simulator_v2/issues/1859>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1858 <https://github.com/tier4/scenario_simulator_v2/issues/1858>`_ from tier4/fix/distance_to_stop
+  Fix distance to stop
+* Add test scenario to check if npc does not overrun
+* Merge branch 'develop' into refactor/vehicle_model_param
+* Merge branch 'develop' into fix/launch_archtecture_type
+* Merge pull request `#1783 <https://github.com/tier4/scenario_simulator_v2/issues/1783>`_ from tier4/load_check
+  Add error handling for `/simulation/openscenario_preprocessor/load` response
+* Merge branch 'master' into load_check
+* Use default simulator parameters as fallback
+* Merge remote-tracking branch 'origin/master' into fix/lane-change-action
+* Merge branch 'master' into refactor/vehicle_model_param
+* Use default_vehicle_description parameters instead of C++ hard-coded parameters
+* Merge branch 'master' into load_check
+* Use exception instead of exit(1)
+* Add error handling for /simulation/openscenario_preprocessor/load response
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/parameter_value_distribution_1' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Add publish_visualization params to scenario_test_runner
+* Merge remote-tracking branch 'origin/master' into fix/time-contrained-acceleration
+* Contributors: Kota Tominaga, Kotaro Yoshimoto, Piotr Zyskowski, Shota Minami, Tatsuya Yamasaki, abco20, f0reachARR, yamacir-kit, ぐるぐる
+
 25.0.22 (2026-07-17)
 --------------------
 

@@ -2,6 +2,77 @@
 Changelog for package simple_sensor_simulator
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+26.0.0 (2026-12-01)
+-------------------
+* Merge pull request `#1902 <https://github.com/tier4/scenario_simulator_v2/issues/1902>`_ from tier4/fix/include-cstdint
+  Fix the failures of the CI
+* Remove `ament_cmake_clang_format` from the test dependencies
+  The repository stops checking the code style with ament_clang_format.
+  `ament_lint_auto` registers only the linters that the manifest lists, so
+  removing the dependency removes the test.
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/include-cstdint
+* Merge pull request `#1862 <https://github.com/tier4/scenario_simulator_v2/issues/1862>`_ from mikeedi/fix/random-test-runner-localization-timeout
+  Require the parameter `initialize_localization` instead of using a timeout of zero seconds when it is not set
+* Replace `vehicle_simulation::getRequiredParameter` with `common::getRequiredParameter`
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+* Merge branch 'develop' into fix/random-test-runner-localization-timeout
+* Merge remote-tracking branch 'origin/develop' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/develop' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/develop' into perf/precompute-lanelet-topology
+* Merge remote-tracking branch 'origin/develop' into perf/skip-distant-entity-collision-checks
+* Merge remote-tracking branch 'origin/develop' into perf/share-entity-statuses
+* Merge pull request `#1892 <https://github.com/tier4/scenario_simulator_v2/issues/1892>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1825 <https://github.com/tier4/scenario_simulator_v2/issues/1825>`_ from tier4/refactor/vehicle_model_param
+  Create `default_vehicle_description` package to replace C++ hard-coded parameters
+* Merge branch 'develop' into fix/time-contrained-acceleration
+* Merge remote-tracking branch 'origin/develop' into pin-actions-to-commit-shas
+* Merge pull request `#1871 <https://github.com/tier4/scenario_simulator_v2/issues/1871>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge pull request `#1844 <https://github.com/tier4/scenario_simulator_v2/issues/1844>`_ from tier4/fix/steer-report
+  fix steer report
+* Merge pull request `#1876 <https://github.com/tier4/scenario_simulator_v2/issues/1876>`_ from tier4/refactor-build-and-lint-workflows
+  Refactor build and lint workflows
+* Merge pull request `#1877 <https://github.com/tier4/scenario_simulator_v2/issues/1877>`_ from tier4/replace-code-owners
+  Replace code owners
+* Replace maintainers of all packages with code owners
+* Remove workflow `SpellCheck.yaml` and its dictionary
+* Merge pull request `#1864 <https://github.com/tier4/scenario_simulator_v2/issues/1864>`_ from tier4/develop
+  Sync `master` with `develop`
+* Merge branch 'master' into load_check
+* Merge remote-tracking branch 'origin/master' into fix/lane-change-action
+* Merge branch 'master' into refactor/vehicle_model_param
+* explicit double to float cast
+* fix steer report
+* Fix EgoEntitySimulation test
+* Use default_vehicle_description parameters instead of C++ hard-coded parameters
+* Merge branch 'master' into load_check
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge remote-tracking branch 'origin/parameter_value_distribution_1' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into parameter_value_distribution_1
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge branch 'master' into feature/rviz/distance-display
+* Merge remote-tracking branch 'origin/master' into fix/time-contrained-acceleration
+* Contributors: Kota Tominaga, Kotaro Yoshimoto, Piotr Zyskowski, Shota Minami, Tatsuya Yamasaki, abco20, yamacir-kit, ぐるぐる
+
 25.0.22 (2026-07-17)
 --------------------
 

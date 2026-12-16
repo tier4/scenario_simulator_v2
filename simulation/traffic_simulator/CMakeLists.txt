@@ -3,6 +3,9 @@ project(traffic_simulator)
 
 add_compile_options(-Wno-error=class-memaccess)
 
+# GCC 13 enables -Woverloaded-virtual with -Wall, and EgoEntity::setStatus hides the virtual functions EntityBase::setStatus.
+add_compile_options(-Wno-error=overloaded-virtual)
+
 if(NOT CMAKE_C_STANDARD)
   set(CMAKE_C_STANDARD 99)
 endif()

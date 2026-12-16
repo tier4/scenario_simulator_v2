@@ -159,7 +159,9 @@ auto ScenarioSimulator::updateEntityStatus(
     try {
       if (isEgo(status.name())) {
         assert(ego_entity_simulation_ && "Ego is spawned but ego_entity_simulation_ is nullptr!");
-        if (req.overwrite_ego_status()) {
+        if (req.hold_ego_before_engage()) {
+          ego_entity_simulation_->holdBeforeEngage(current_scenario_time_ + step_time_, step_time_);
+        } else if (req.overwrite_ego_status()) {
           traffic_simulator_msgs::msg::EntityStatus ego_status_msg;
           simulation_interface::toMsg(status, ego_status_msg);
           ego_entity_simulation_->overwrite(

@@ -189,6 +189,8 @@ public:
 
     static auto isEngaged(const std::string & ego_ref) -> bool;
 
+    static auto isReadyToStartScenario(const std::string & ego_ref) -> bool;
+
     static auto sendCooperateCommand(const std::string & module_name, const std::string & command)
       -> void;
 

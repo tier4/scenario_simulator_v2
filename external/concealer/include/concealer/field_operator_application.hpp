@@ -169,6 +169,8 @@ struct FieldOperatorApplication : public rclcpp::Node
 
   auto engaged() const -> bool;
 
+  auto planningStarted() const -> bool;
+
   auto initialize(const geometry_msgs::msg::Pose &) -> void;
 
   auto EgoStartService() -> void;

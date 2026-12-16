@@ -1,0 +1,303 @@
+ScenarioModifiers:
+  ScenarioModifier: []
+OpenSCENARIO:
+  FileHeader:
+    revMajor: 1
+    revMinor: 2
+    date: '2026-12-02T00:00:00+09:00'
+    description: 'Start before engagement: pedestrian waits 10 seconds near EGO, moves
+      aside, then EGO reaches its goal. Requires Autoware readiness to be blocked
+      by the pedestrian.'
+    author: ''
+  ParameterDeclarations:
+    ParameterDeclaration: []
+  CatalogLocations:
+    CatalogLocation: []
+  RoadNetwork:
+    LogicFile:
+      filepath: $(find-pkg-share kashiwanoha_map)/map/lanelet2_map.osm
+    SceneGraphFile:
+      filepath: lanelet2_map.pcd
+    TrafficSignals:
+      TrafficSignalController: []
+  Entities:
+    ScenarioObject:
+    - name: ego
+      Vehicle:
+        name: ''
+        vehicleCategory: car
+        BoundingBox:
+          Center:
+            x: 0
+            y: 0
+            z: 0
+          Dimensions:
+            width: 2.25
+            length: 4.77
+            height: 2.5
+        Performance:
+          maxSpeed: 30
+          maxAcceleration: INF
+          maxDeceleration: INF
+        Axles:
+          FrontAxle:
+            maxSteering: 3.1415
+            wheelDiameter: 0.6
+            trackWidth: 4
+            positionX: 1
+            positionZ: 0.3
+          RearAxle:
+            maxSteering: 3.1415
+            wheelDiameter: 0.6
+            trackWidth: 4
+            positionX: -1
+            positionZ: 0.3
+        Properties:
+          Property: []
+      ObjectController:
+        Controller:
+          name: ''
+          Properties:
+            Property:
+            - name: isEgo
+              value: 'true'
+            - name: maxSpeed
+              value: '5.0'
+            - name: scenarioStartMode
+              value: after_route_request
+    - name: pedestrian
+      Pedestrian:
+        name: Pedestrian
+        mass: 60
+        model: ''
+        pedestrianCategory: pedestrian
+        BoundingBox:
+          Center:
+            x: 0
+            y: 0
+            z: 1
+          Dimensions:
+            width: 0.8
+            length: 0.8
+            height: 2
+        Properties:
+          Property: []
+  Storyboard:
+    Init:
+      Actions:
+        Private:
+        - entityRef: ego
+          PrivateAction:
+          - TeleportAction:
+              Position:
+                LanePosition:
+                  roadId: ''
+                  laneId: '34513'
+                  s: 20
+                  offset: 0
+                  Orientation:
+                    type: relative
+                    h: 0
+                    p: 0
+                    r: 0
+          - RoutingAction:
+              AcquirePositionAction:
+                Position:
+                  LanePosition:
+                    roadId: ''
+                    laneId: '34507'
+                    s: 50
+                    offset: 0
+                    Orientation:
+                      type: relative
+                      h: 0
+                      p: 0
+                      r: 0
+        - entityRef: pedestrian
+          PrivateAction:
+          - TeleportAction:
+              Position:
+                LanePosition:
+                  roadId: ''
+                  laneId: '34513'
+                  s: 24
+                  offset: 0
+                  Orientation:
+                    type: relative
+                    h: 0
+                    p: 0
+                    r: 0
+          - LongitudinalAction:
+              SpeedAction:
+                SpeedActionDynamics:
+                  dynamicsDimension: time
+                  value: 0
+                  dynamicsShape: step
+                SpeedActionTarget:
+                  AbsoluteTargetSpeed:
+                    value: 0
+    Story:
+    - name: ''
+      Act:
+      - name: _EndCondition
+        ManeuverGroup:
+        - maximumExecutionCount: 1
+          name: ''
+          Actors:
+            selectTriggeringEntities: false
+            EntityRef:
+            - entityRef: pedestrian
+          Maneuver:
+          - name: ''
+            Event:
+            - name: pedestrian_moves_at_10_seconds
+              priority: overwrite
+              StartTrigger:
+                ConditionGroup:
+                - Condition:
+                  - name: ''
+                    delay: 0
+                    conditionEdge: none
+                    ByValueCondition:
+                      SimulationTimeCondition:
+                        value: 10
+                        rule: greaterThan
+              Action:
+              - name: pedestrian_leaves
+                PrivateAction:
+                  RoutingAction:
+                    FollowTrajectoryAction:
+                      initialDistanceOffset: 0
+                      TimeReference:
+                        Timing:
+                          domainAbsoluteRelative: relative
+                          offset: 0
+                          scale: 1
+                      TrajectoryFollowingMode:
+                        followingMode: position
+                      TrajectoryRef:
+                        Trajectory:
+                          closed: false
+                          name: leave_ego
+                          Shape:
+                            Polyline:
+                              Vertex:
+                              - time: 0
+                                Position:
+                                  LanePosition:
+                                    roadId: ''
+                                    laneId: '34513'
+                                    s: 24
+                                    offset: 0
+                                    Orientation:
+                                      type: relative
+                                      h: 0
+                                      p: 0
+                                      r: 0
+                              - time: 8
+                                Position:
+                                  LanePosition:
+                                    roadId: ''
+                                    laneId: '34513'
+                                    s: 24
+                                    offset: 8
+                                    Orientation:
+                                      type: relative
+                                      h: 0
+                                      p: 0
+                                      r: 0
+        - maximumExecutionCount: 1
+          name: ''
+          Actors:
+            selectTriggeringEntities: false
+            EntityRef:
+            - entityRef: ego
+          Maneuver:
+          - name: ''
+            Event:
+            - name: ego_reaches_goal
+              priority: overwrite
+              StartTrigger:
+                ConditionGroup:
+                - Condition:
+                  - name: ''
+                    delay: 0
+                    conditionEdge: none
+                    ByEntityCondition:
+                      TriggeringEntities:
+                        triggeringEntitiesRule: any
+                        EntityRef:
+                        - entityRef: ego
+                      EntityCondition:
+                        ReachPositionCondition:
+                          Position:
+                            LanePosition:
+                              roadId: ''
+                              laneId: '34507'
+                              s: 50
+                              offset: 0
+                              Orientation:
+                                type: relative
+                                h: 0
+                                p: 0
+                                r: 0
+                          tolerance: 2
+              Action:
+              - name: ''
+                UserDefinedAction:
+                  CustomCommandAction:
+                    type: exitSuccess
+            - name: timeout
+              priority: overwrite
+              StartTrigger:
+                ConditionGroup:
+                - Condition:
+                  - name: ''
+                    delay: 0
+                    conditionEdge: none
+                    ByValueCondition:
+                      SimulationTimeCondition:
+                        value: 180
+                        rule: greaterThan
+              Action:
+              - name: ''
+                UserDefinedAction:
+                  CustomCommandAction:
+                    type: exitFailure
+            - name: unexpected_early_engagement
+              priority: overwrite
+              StartTrigger:
+                ConditionGroup:
+                - Condition:
+                  - name: ''
+                    delay: 0
+                    conditionEdge: none
+                    ByValueCondition:
+                      SimulationTimeCondition:
+                        value: 10
+                        rule: lessThan
+                  - name: ego_driving
+                    delay: 0
+                    conditionEdge: none
+                    ByValueCondition:
+                      UserDefinedValueCondition:
+                        name: ego.currentState
+                        value: DRIVING
+                        rule: equalTo
+              Action:
+              - name: ''
+                UserDefinedAction:
+                  CustomCommandAction:
+                    type: exitFailure
+        StartTrigger:
+          ConditionGroup:
+          - Condition:
+            - name: ''
+              delay: 0
+              conditionEdge: none
+              ByValueCondition:
+                SimulationTimeCondition:
+                  value: 0
+                  rule: greaterThan
+    StopTrigger:
+      ConditionGroup: []

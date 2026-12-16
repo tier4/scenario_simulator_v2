@@ -81,6 +81,23 @@ Event:
             type: exitFailure
 ```
 
+## Start a scenario before engagement
+
+The simulator-specific `scenarioStartMode` property supports two start conditions:
+after engagement (`after_engage`, the default), or when Autoware reaches `PLANNING`. Set the property on the EGO controller:
+
+```yaml
+ObjectController:
+  Controller:
+    name: Autoware
+    Properties:
+      Property:
+        - name: isEgo
+          value: 'true'
+        - name: scenarioStartMode
+          value: PLANNING
+```
+
 ## Use custom topic content in scenario
 
 In `UserDefinedValueCondition`, you can treat ros2 topic content by writing the name of topic in the name field.

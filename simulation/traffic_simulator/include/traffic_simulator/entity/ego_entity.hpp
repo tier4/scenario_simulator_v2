@@ -35,6 +35,8 @@ namespace entity
 class EgoEntity : public VehicleEntity, private concealer::FieldOperatorApplication
 {
   bool is_controlled_by_simulator_{false};
+  bool start_at_planning_{false};
+  bool initial_engagement_completed_{false};
   std::optional<double> target_speed_;
   traffic_simulator_msgs::msg::BehaviorParameter behavior_parameter_;
   std::shared_ptr<traffic_simulator_msgs::msg::PolylineTrajectory> polyline_trajectory_;
@@ -179,6 +181,10 @@ public:
   auto engage() -> void;
   auto isEngaged() const -> bool;
   auto isEngageable() const -> bool;
+
+  auto setStartAtPlanning(bool enabled) -> void;
+  auto isReadyToStartScenario() const -> bool;
+  auto isWaitingForInitialEngagement() -> bool;
   auto sendCooperateCommand(const std::string & module_name, const std::string & command) -> void;
   auto getMinimumRiskManeuverBehaviorName() const -> std::string;
   auto getMinimumRiskManeuverStateName() const -> std::string;

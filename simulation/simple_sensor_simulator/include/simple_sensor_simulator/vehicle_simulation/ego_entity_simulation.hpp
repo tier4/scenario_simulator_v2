@@ -48,6 +48,9 @@ enum class VehicleModelType {
 class EgoEntitySimulation
 {
 public:
+  /// Keep publishing a stationary ego while the scenario runs before initial engagement.
+  auto holdBeforeEngage(double current_time, double step_time) -> void;
+
   const std::unique_ptr<concealer::AutowareUniverse> autoware;
 
 private:
