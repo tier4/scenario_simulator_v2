@@ -12,12 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <array>
+#include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <memory>
 #include <openscenario_interpreter/reader/attribute.hpp>
 #include <openscenario_interpreter/scope.hpp>
 #include <openscenario_interpreter/syntax/rule.hpp>
 #include <sstream>
+#include <system_error>
 
 namespace openscenario_interpreter
 {
@@ -40,13 +45,24 @@ auto substitute(const std::string & attribute, const Scope & scope) -> String
   };
 
   auto ros2 = [](auto && arguments, const auto &) {
+    auto dollar = [](const auto & command) {
+      if (auto pipe = std::unique_ptr<FILE, decltype(&pclose)>(popen(command.c_str(), "r"), pclose); not pipe) {
+        throw std::system_error(errno, std::system_category());
+      } else {
+        auto result = std::string();
+        for (std::array<char, 128> buffer; std::fgets(buffer.data(), buffer.size(), pipe.get());) {
+          result += buffer.data();
+        }
+        return result;
+      }
+    };
     auto remove_trailing_newline = [](auto && s) {
       while (s.back() == '\n') {
         s.pop_back();
       }
       return s;
     };
-    if (auto && result = remove_trailing_newline(concealer::dollar("ros2 " + arguments));
+    if (auto && result = remove_trailing_newline(dollar("ros2 " + arguments));
         result.find('\n') != std::string::npos) {
       throw SyntaxError(
         "The substitution result by `$(ros2 ...)` must not contain a newline character. "

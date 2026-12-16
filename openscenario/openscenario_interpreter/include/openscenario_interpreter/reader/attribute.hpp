@@ -16,7 +16,6 @@
 #define OPENSCENARIO_INTERPRETER__READER__ATTRIBUTE_HPP_
 
 #include <boost/algorithm/string/replace.hpp>
-#include <concealer/execute.hpp>
 #include <functional>
 #include <openscenario_interpreter/reader/evaluate.hpp>
 #include <openscenario_interpreter/syntax/parameter_type.hpp>
