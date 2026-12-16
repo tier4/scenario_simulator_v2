@@ -149,7 +149,7 @@ auto LaneletLoader::overwriteLaneletsCenterline(lanelet::LaneletMapPtr lanelet_m
   const bool use_custom_centerline = common::getParameter<bool>("use_custom_centerline", true);
 
   if (use_custom_centerline) {
-    std::cerr
+    std::cout
       << "use_custom_centerline is set to true (legacy mode). "
          "This default will change to false after end of January 2026. "
          "Please update your configuration to explicitly set use_custom_centerline to false."

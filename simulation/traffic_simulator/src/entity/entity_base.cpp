@@ -770,7 +770,7 @@ auto EntityBase::requestSynchronize(
   }
 
   if (tolerance == 0.0) {
-    std::cerr
+    std::cout
       << "The tolerance is set to 0.0. This may cause the entity to never reach the target lanelet."
       << std::endl;
   }
@@ -779,7 +779,7 @@ auto EntityBase::requestSynchronize(
   if (isNearbyPosition(entity_target, tolerance)) {
     if (getCurrentTwist().linear.x < target_speed + getMaxAcceleration() * step_time_) {
     } else {
-      std::cerr
+      std::cout
         << "The entity has already arrived to the target lanelet and the entity is not nearly "
            "stopped."
         << std::endl;
@@ -819,7 +819,7 @@ auto EntityBase::requestSynchronize(
         CanonicalizedLaneletPose(target_entity_lanelet_pose), target_sync_pose, true, false,
         lane_changeable_routing_configuration);
       if (!target_entity_distance.has_value() || target_entity_distance.value() < 0.0) {
-        std::cerr
+        std::cout
           << "Failed to get distance between target entity and target lanelet pose. Check if "
              "target entity has already passed the target lanelet. If not, please contact the "
              "developer since there might be an undiscovered bug."
