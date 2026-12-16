@@ -138,6 +138,10 @@ auto make(const traffic_simulator_msgs::EntityStatus & status)
   auto object_classification = autoware_perception_msgs::msg::ObjectClassification();
 
   object_classification.label = [&]() {
+    if (status.type().type() == traffic_simulator_msgs::EntityType::MISC_OBJECT) {
+      return autoware_perception_msgs::msg::ObjectClassification::HAZARD;
+    }
+
     switch (status.subtype().value()) {
       case traffic_simulator_msgs::EntitySubtype::CAR:
         return autoware_perception_msgs::msg::ObjectClassification::CAR;
