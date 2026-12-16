@@ -162,7 +162,8 @@ auto EgoEntitySimulation::makeSimulationModel(
       }
       return std::make_shared<SimModelDelaySteerMapAccGeared>(
         vel_lim, steer_lim, vel_rate_lim, steer_rate_lim, wheel_base, step_time, acc_time_delay,
-        acc_time_constant, steer_time_delay, steer_time_constant, acceleration_map_path);
+        acc_time_constant, steer_time_delay, steer_time_constant, steer_bias,
+        acceleration_map_path);
     case VehicleModelType::DELAY_STEER_VEL:
       return std::make_shared<SimModelDelaySteerVel>(
         vel_lim, steer_lim, vel_rate_lim, steer_rate_lim, wheel_base, step_time, vel_time_delay,
