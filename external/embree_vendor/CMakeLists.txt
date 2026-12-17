@@ -25,6 +25,11 @@ macro(build_embree)
     -Wno-dev
     -DCMAKE_INSTALL_PREFIX=${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}_install
     -DEMBREE_ISPC_SUPPORT=OFF)
+  # Embree is built for the same target as this package: a cross build's toolchain file is passed on (ExternalProject
+  # does not pass it by itself, and Embree would be configured for the build host).
+  if(CMAKE_TOOLCHAIN_FILE)
+    list(APPEND cmake_configure_args -DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE})
+  endif()
 
   include(ExternalProject)
   externalproject_add(embree-ext
