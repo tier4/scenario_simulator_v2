@@ -23,6 +23,7 @@
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <map>
 #include <memory>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <simple_sensor_simulator/sensor_simulation/lidar/lidar_sensor.hpp>
 #include <simple_sensor_simulator/sensor_simulation/lidar/raycaster.hpp>
@@ -152,6 +153,8 @@ private:
   std::map<std::string, simulation_api_schema::EntityStatus> entity_status_;
   simulation_api_schema::UpdateTrafficLightsRequest traffic_signals_states_;
   traffic_simulator_msgs::BoundingBox getBoundingBox(const std::string & name);
+  tf2_ros::TransformBroadcaster broadcaster_{this};
+  std::optional<geometry_msgs::msg::Vector3> viewpoint_;
   zeromq::MultiServer server_;
   std::shared_ptr<vehicle_simulation::EgoEntitySimulation> ego_entity_simulation_;
 

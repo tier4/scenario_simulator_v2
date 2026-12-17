@@ -12,11 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <boost/qvm/vec_operations.hpp>
 #include <chrono>
-#include <geometry/boost/qvm.hpp>
 #include <iostream>
-#include <std_msgs/msg/header.hpp>
 #include <traffic_simulator/entity/entity_manager.hpp>
 #include <traffic_simulator/utils/route.hpp>
 #include <unordered_map>
@@ -146,81 +143,6 @@ auto EntityManager::updateLaneletMarker() const -> void
     markers.markers.emplace_back(marker);
   }
   lanelet_marker_pub_ptr_->publish(markers);
-}
-
-auto EntityManager::broadcastEntityTransform() -> void
-{
-  static bool is_send = false;
-  static geometry_msgs::msg::Pose pose;
-
-  using boost::qvm::operator/;
-  using boost::qvm::operator*;
-  using boost::qvm::operator+=;
-  std::vector<std::string> names = getEntityNames();
-  /**
-   * @note This part of the process is intended to ensure that frames are issued in a position that makes
-   * it as easy as possible to see the entities that will appear in the scenario.
-   * In the past, we used to publish the frames of all entities, but that would be too heavy processing,
-   * so we publish the average of the coordinates of all entities.
-   */
-  if (const auto ego_name = getFirstEgoName()) {
-    if (!is_send) {
-      pose = getEntity(ego_name.value()).getMapPose();
-      is_send = true;
-    }
-    broadcastTransform(
-      geometry_msgs::build<geometry_msgs::msg::PoseStamped>()
-        /**
-           * @note This is the intended implementation.
-           * It is easier to create rviz config if the name "ego" is fixed,
-           * so the frame_id "ego" is issued regardless of the name of the ego entity.
-           */
-        .header(std_msgs::build<std_msgs::msg::Header>().stamp(clock_ptr_->now()).frame_id("ego"))
-        .pose(pose),
-      true);
-  }
-
-  if (!names.empty()) {
-    if (!is_send) {
-      pose = geometry_msgs::build<geometry_msgs::msg::Pose>()
-               .position(std::accumulate(
-                 names.begin(), names.end(), geometry_msgs::msg::Point(),
-                 [this, names](geometry_msgs::msg::Point point, const std::string & name) {
-                   point += getEntity(name).getMapPose().position *
-                            (1.0 / static_cast<double>(names.size()));
-                   return point;
-                 }))
-               .orientation(geometry_msgs::msg::Quaternion());
-      is_send = true;
-    }
-    broadcastTransform(
-      geometry_msgs::build<geometry_msgs::msg::PoseStamped>()
-        .header(
-          std_msgs::build<std_msgs::msg::Header>().stamp(clock_ptr_->now()).frame_id("entities"))
-        .pose(pose),
-      true);
-  }
-}
-
-auto EntityManager::broadcastTransform(
-  const geometry_msgs::msg::PoseStamped & pose, const bool static_transform) -> void
-{
-  geometry_msgs::msg::TransformStamped transform_stamped;
-  {
-    transform_stamped.header.stamp = pose.header.stamp;
-    transform_stamped.header.frame_id = "map";
-    transform_stamped.child_frame_id = pose.header.frame_id;
-    transform_stamped.transform.translation.x = pose.pose.position.x;
-    transform_stamped.transform.translation.y = pose.pose.position.y;
-    transform_stamped.transform.translation.z = pose.pose.position.z;
-    transform_stamped.transform.rotation = pose.pose.orientation;
-  }
-
-  if (static_transform) {
-    broadcaster_.sendTransform(transform_stamped);
-  } else {
-    base_link_broadcaster_.sendTransform(transform_stamped);
-  }
 }
 
 // ego - checks, getters
