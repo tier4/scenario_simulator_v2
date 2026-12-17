@@ -18,7 +18,6 @@
 #include <simulation_interface/simulation_api_schema.pb.h>
 
 #include <functional>
-#include <rclcpp/rclcpp.hpp>
 #include <scenario_simulator_exception/exception.hpp>
 #include <simulation_interface/constants.hpp>
 #include <string>
@@ -34,10 +33,12 @@ public:
   template <typename... Ts>
   explicit MultiServer(
     const simulation_interface::TransportProtocol & protocol,
-    const simulation_interface::HostName & hostname, const unsigned int socket_port, Ts &&... xs)
+    const simulation_interface::HostName & hostname, const unsigned int socket_port,
+    const std::function<bool()> & ok, Ts &&... xs)
   : context_(1),
     type_(zmq::socket_type::rep),
     socket_(context_, type_),
+    ok_(ok),
     functions_(std::forward<decltype(xs)>(xs)...)
   {
     socket_.bind(simulation_interface::getEndPoint(protocol, hostname, socket_port));
@@ -55,6 +56,7 @@ private:
   const zmq::socket_type type_;
   zmq::pollitem_t poll_item_;
   zmq::socket_t socket_;
+  const std::function<bool()> ok_;
 
 #define DEFINE_FUNCTION_TYPE(TYPENAME)                                      \
   using TYPENAME = std::function<simulation_api_schema::TYPENAME##Response( \

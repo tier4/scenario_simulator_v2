@@ -13,11 +13,11 @@
 // limitations under the License.
 
 #include <boost/qvm/vec_operations.hpp>
+#include <chrono>
 #include <geometry/boost/qvm.hpp>
-#include <rclcpp/logging.hpp>
+#include <iostream>
 #include <std_msgs/msg/header.hpp>
 #include <traffic_simulator/entity/entity_manager.hpp>
-#include <traffic_simulator/helper/stop_watch.hpp>
 #include <traffic_simulator/utils/route.hpp>
 #include <unordered_map>
 #include <vector>
@@ -64,8 +64,7 @@ auto EntityManager::makeDebugMarker() const -> visualization_msgs::msg::MarkerAr
 // update
 auto EntityManager::update(const double current_time, const double step_time) -> void
 {
-  helper::StopWatch<std::chrono::milliseconds> stop_watch_update(
-    "EntityManager::update", configuration_.verbose);
+  const auto begin = std::chrono::steady_clock::now();
   setVerbose(configuration_.verbose);
   if (npc_logic_started_) {
     traffic_lights_ptr_->startTrafficLightsUpdate(
@@ -113,9 +112,10 @@ auto EntityManager::update(const double current_time, const double step_time) ->
     status_array_msg.data.emplace_back(status_with_trajectory);
   }
   entity_status_array_pub_ptr_->publish(status_array_msg);
-  stop_watch_update.stop();
   if (configuration_.verbose) {
-    stop_watch_update.print();
+    std::cout << "elapsed time in stop watch EntityManager::update : "
+              << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count()
+              << " milliseconds" << std::endl;
   }
 }
 
@@ -123,9 +123,8 @@ auto EntityManager::updateNpcLogic(
   const std::string & name, const double current_time, const double step_time)
   -> const CanonicalizedEntityStatus &
 {
-  /// @note Maybe replaced by RCLCPP_DEBUG and ROS logging level
   if (configuration_.verbose) {
-    RCLCPP_INFO_STREAM(rclcpp::get_logger("EntityManager"), "update " << name << " behavior");
+    std::cout << "update " << name << " behavior" << std::endl;
   }
   auto & entity = getEntity(name);
   // Update npc completely if logic has started, otherwise update Autoware only - if it is Ego
