@@ -16,8 +16,8 @@
 #include <geometry/distance.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/transform.hpp>
+#include <iostream>
 #include <limits>
-#include <rclcpp/rclcpp.hpp>
 #include <scenario_simulator_exception/exception.hpp>
 #include <string>
 #include <traffic_simulator/data_type/routing_configuration.hpp>
@@ -770,19 +770,19 @@ auto EntityBase::requestSynchronize(
   }
 
   if (tolerance == 0.0) {
-    RCLCPP_WARN_ONCE(
-      rclcpp::get_logger("traffic_simulator"),
-      "The tolerance is set to 0.0. This may cause the entity to never reach the target lanelet.");
+    std::cout
+      << "The tolerance is set to 0.0. This may cause the entity to never reach the target lanelet."
+      << std::endl;
   }
 
   ///@brief Check if the entity has already arrived to the target lanelet.
   if (isNearbyPosition(entity_target, tolerance)) {
     if (getCurrentTwist().linear.x < target_speed + getMaxAcceleration() * step_time_) {
     } else {
-      RCLCPP_WARN_ONCE(
-        rclcpp::get_logger("traffic_simulator"),
-        "The entity has already arrived to the target lanelet and the entity is not nearly "
-        "stopped.");
+      std::cout
+        << "The entity has already arrived to the target lanelet and the entity is not nearly "
+           "stopped."
+        << std::endl;
     }
     target_speed_ = target_speed;
     return true;
@@ -819,11 +819,11 @@ auto EntityBase::requestSynchronize(
         CanonicalizedLaneletPose(target_entity_lanelet_pose), target_sync_pose, true, false,
         lane_changeable_routing_configuration);
       if (!target_entity_distance.has_value() || target_entity_distance.value() < 0.0) {
-        RCLCPP_WARN_ONCE(
-          rclcpp::get_logger("traffic_simulator"),
-          "Failed to get distance between target entity and target lanelet pose. Check if target "
-          "entity has already passed the target lanelet. If not, please contact the developer "
-          "since there might be an undiscovered bug.");
+        std::cout
+          << "Failed to get distance between target entity and target lanelet pose. Check if "
+             "target entity has already passed the target lanelet. If not, please contact the "
+             "developer since there might be an undiscovered bug."
+          << std::endl;
         return true;
       }
 
