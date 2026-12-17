@@ -4602,21 +4602,25 @@ Visualization Manager:
   Value: true
   Views:
     Current:
-      Angle: 0
-      Class: rviz_default_plugins/TopDownOrtho
+      Class: rviz_default_plugins/FrameAligned
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
         Swap Stereo Eyes: false
         Value: false
       Invert Z Axis: false
+      Lock Camera: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Scale: 10
+      Pitch: 1.5697963237762451
+      Point towards: -z axis
+      Position:
+        X: 0
+        Y: 0
+        Z: 0
       Target Frame: entities
-      Value: TopDownOrtho (rviz_default_plugins)
-      X: 66.42724609375
-      Y: -19.859375
+      Value: FrameAligned (rviz_default_plugins)
+      Yaw: 1.5707999467849731
     Saved:
       - Class: rviz_default_plugins/ThirdPersonFollower
         Distance: 18

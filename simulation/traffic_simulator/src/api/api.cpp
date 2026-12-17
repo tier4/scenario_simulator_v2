@@ -142,7 +142,6 @@ auto API::updateFrame() -> bool
     }
   }
 
-  entity_manager_ptr_->broadcastEntityTransform();
   clock_.update();
   clock_pub_->publish(clock_.getCurrentRosTimeAsMsg());
   debug_marker_pub_->publish(entity_manager_ptr_->makeDebugMarker());
