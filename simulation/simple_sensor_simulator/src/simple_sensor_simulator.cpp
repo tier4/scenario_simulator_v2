@@ -32,6 +32,7 @@ ScenarioSimulator::ScenarioSimulator(const rclcpp::NodeOptions & options)
 : Node("simple_sensor_simulator", options),
   server_(
     simulation_interface::protocol, simulation_interface::HostName::ANY, getSocketPort(),
+    []() { return rclcpp::ok(); },
     [this](auto &&... xs) { return initialize(std::forward<decltype(xs)>(xs)...); },
     [this](auto &&... xs) { return updateFrame(std::forward<decltype(xs)>(xs)...); },
     [this](auto &&... xs) { return spawnVehicleEntity(std::forward<decltype(xs)>(xs)...); },
@@ -113,6 +114,49 @@ auto ScenarioSimulator::updateFrame(const simulation_api_schema::UpdateFrameRequ
     });
   sensor_sim_.updateSensorFrame(
     current_simulation_time_, current_ros_time_, entity_status, traffic_signals_states_);
+
+  /*
+     The frame "entities" is the viewpoint from which RViz looks down at the
+     entities. It is placed above the center of the entities, at a height from
+     which all of them are in sight, and it approaches that position gradually
+     so that the view does not jump when an entity appears or disappears.
+  */
+  if (not entity_status_.empty()) {
+    auto x_min = std::numeric_limits<double>::max();
+    auto x_max = std::numeric_limits<double>::lowest();
+    auto y_min = std::numeric_limits<double>::max();
+    auto y_max = std::numeric_limits<double>::lowest();
+    auto z_max = std::numeric_limits<double>::lowest();
+
+    for (const auto & [name, status] : entity_status_) {
+      x_min = std::min(x_min, status.pose().position().x());
+      x_max = std::max(x_max, status.pose().position().x());
+      y_min = std::min(y_min, status.pose().position().y());
+      y_max = std::max(y_max, status.pose().position().y());
+      z_max = std::max(z_max, status.pose().position().z());
+    }
+
+    geometry_msgs::msg::Vector3 target;
+    target.x = (x_min + x_max) / 2;
+    target.y = (y_min + y_max) / 2;
+    target.z = z_max + std::max(x_max - x_min, y_max - y_min) + 75;
+
+    if (viewpoint_) {
+      viewpoint_->x += (target.x - viewpoint_->x) * 0.05;
+      viewpoint_->y += (target.y - viewpoint_->y) * 0.05;
+      viewpoint_->z += (target.z - viewpoint_->z) * 0.05;
+    } else {
+      viewpoint_ = target;
+    }
+
+    geometry_msgs::msg::TransformStamped transform;
+    transform.header.stamp = current_ros_time_;
+    transform.header.frame_id = "map";
+    transform.child_frame_id = "entities";
+    transform.transform.translation = *viewpoint_;
+    broadcaster_.sendTransform(transform);
+  }
+
   res.mutable_result()->set_success(true);
   res.mutable_result()->set_description("succeed to update frame");
   return res;

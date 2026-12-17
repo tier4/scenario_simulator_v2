@@ -98,7 +98,7 @@ void MultiServer::poll()
 
 void MultiServer::start_poll()
 {
-  while (rclcpp::ok()) {
+  while (ok_()) {
     common::status_monitor.touch(__func__);
     poll();
   }
