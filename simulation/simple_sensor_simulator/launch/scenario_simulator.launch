@@ -2,7 +2,7 @@
 <launch>
     <!-- Agnocast -->
     <arg name="use_system_agnocast_heaphook" default="true" description="true: apt installed library, false: locally built"/>
-    <let name="agnocast_heaphook_path" value="/opt/ros/humble/lib/libagnocast_heaphook.so" if="$(var use_system_agnocast_heaphook)"/>
+    <let name="agnocast_heaphook_path" value="/opt/ros/$(env ROS_DISTRO)/lib/libagnocast_heaphook.so" if="$(var use_system_agnocast_heaphook)"/>
     <let name="agnocast_heaphook_path" value="$(env AGNOCAST_HEAPHOOK_PATH)" unless="$(var use_system_agnocast_heaphook)"/>
     
     <let name="enable_agnocast" value="$(env ENABLE_AGNOCAST_SIMULATOR 0)" />

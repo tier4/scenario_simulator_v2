@@ -78,6 +78,7 @@ ament_auto_add_library(traffic_simulator SHARED
   src/traffic_lights/traffic_light_publisher.cpp
   src/traffic_lights/traffic_lights.cpp
   src/traffic_lights/traffic_lights_base.cpp
+  src/utils/collision.cpp
   src/utils/distance.cpp
   src/utils/lanelet_map.cpp
   src/utils/pose.cpp
@@ -85,18 +86,9 @@ ament_auto_add_library(traffic_simulator SHARED
   src/utils/traffic_lights.cpp
 )
 
-ament_auto_add_library(visualization_component SHARED
-  src/visualization/visualization_component.cpp
-)
-
 ament_auto_add_executable(visualization_node
   src/visualization/visualization_node.cpp
 )
-target_link_libraries(visualization_node visualization_component)
-
-ament_export_libraries(visualization_component)
-
-rclcpp_components_register_nodes(visualization_component "traffic_simulator::VisualizationComponent")
 
 target_link_libraries(traffic_simulator
   pugixml

@@ -12,9 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc_geared_wo_fall_guard.hpp"
+
+#include "autoware_vehicle_msgs/msg/gear_command.hpp"
+
 #include <algorithm>
-#include <autoware_vehicle_msgs/msg/gear_command.hpp>
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc_geared_wo_fall_guard.hpp>
 
 namespace autoware::simulator::simple_planning_simulator
 {
@@ -50,29 +52,39 @@ double SimModelDelaySteerAccGearedWoFallGuard::calc_yaw_rate(double vel, double 
   return vel * std::tan(steer) / denom;
 }
 
-double SimModelDelaySteerAccGearedWoFallGuard::getX() { return state_(IDX::X); }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getY() { return state_(IDX::Y); }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getYaw() { return state_(IDX::YAW); }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getVx() { return state_(IDX::VX); }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getVy() { return 0.0; }
-
-double SimModelDelaySteerAccGearedWoFallGuard::getAx() { return state_(IDX::ACCX); }
-
+double SimModelDelaySteerAccGearedWoFallGuard::getX()
+{
+  return state_(IDX::X);
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getY()
+{
+  return state_(IDX::Y);
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getYaw()
+{
+  return state_(IDX::YAW);
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getVx()
+{
+  return state_(IDX::VX);
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getVy()
+{
+  return 0.0;
+}
+double SimModelDelaySteerAccGearedWoFallGuard::getAx()
+{
+  return state_(IDX::ACCX);
+}
 double SimModelDelaySteerAccGearedWoFallGuard::getWz()
 {
   return calc_yaw_rate(state_(IDX::VX), state_(IDX::STEER));
 }
-
 double SimModelDelaySteerAccGearedWoFallGuard::getSteer()
 {
   // return measured values with bias added to actual values
   return state_(IDX::STEER) + steer_bias_;
 }
-
 void SimModelDelaySteerAccGearedWoFallGuard::update(const double & dt)
 {
   Eigen::VectorXd delayed_input = Eigen::VectorXd::Zero(dim_u_);

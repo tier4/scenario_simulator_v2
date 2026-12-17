@@ -3,7 +3,7 @@
 
 <package format="3">
   <name>openscenario_interpreter_example</name>
-  <version>26.0.0</version>
+  <version>26.1.0</version>
   <description>Examples for some TIER IV OpenSCENARIO Interpreter's features</description>
   <maintainer email="kotaro.yoshimoto@tier4.jp">Kotaro Yoshimoto</maintainer>
   <maintainer email="shota.minami.2@tier4.jp">Shota Minami</maintainer>

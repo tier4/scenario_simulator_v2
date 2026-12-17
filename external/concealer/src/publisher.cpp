@@ -12,12 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Quaternion.h>
 
 #include <Eigen/Geometry>
 #include <concealer/publisher.hpp>
-#include <geometry/quaternion/euler_to_quaternion.hpp>
-#include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <scenario_simulator_exception/exception.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
@@ -255,14 +254,18 @@ auto NormalDistribution<sensor_msgs::msg::Imu>::operator()(sensor_msgs::msg::Imu
     return imu;
   }
 
-  imu.orientation = math::geometry::convertEulerAngleToQuaternion([this, &imu] {
-    auto rpy = math::geometry::convertQuaternionToEulerAngle(imu.orientation);
-
-    rpy.x = orientation_r_error.apply(engine, rpy.x);
-    rpy.y = orientation_p_error.apply(engine, rpy.y);
-    rpy.z = orientation_y_error.apply(engine, rpy.z);
-    return rpy;
-  }());
+  imu.orientation = [&]()
+  {
+    tf2::Quaternion orientation;
+    tf2::fromMsg(imu.orientation, orientation);
+    double r, p, y;
+    tf2::Matrix3x3(orientation).getRPY(r, p, y);
+    r = orientation_r_error.apply(engine, r);
+    p = orientation_p_error.apply(engine, p);
+    y = orientation_y_error.apply(engine, y);
+    orientation.setRPY(r, p, y);
+    return tf2::toMsg(orientation);
+  }();
 
   imu.angular_velocity.x = angular_velocity_x_error.apply(engine, imu.angular_velocity.x);
   imu.angular_velocity.y = angular_velocity_y_error.apply(engine, imu.angular_velocity.y);

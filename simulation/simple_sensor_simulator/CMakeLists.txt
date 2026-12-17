@@ -44,6 +44,7 @@ ament_auto_add_library(simple_sensor_simulator_component SHARED
   src/sensor_simulation/detection_sensor/detection_sensor.cpp
   src/sensor_simulation/lidar/lidar_noise_model_v1.cpp
   src/sensor_simulation/lidar/lidar_sensor.cpp
+  src/sensor_simulation/lidar/segmented_point_cloud.cpp
   src/sensor_simulation/imu/imu_sensor.cpp
   src/sensor_simulation/lidar/raycaster.cpp
   src/sensor_simulation/occupancy_grid/grid_traversal.cpp
@@ -55,6 +56,8 @@ ament_auto_add_library(simple_sensor_simulator_component SHARED
   src/sensor_simulation/sensor_simulation.cpp
   src/simple_sensor_simulator.cpp
   src/vehicle_simulation/ego_entity_simulation.cpp
+  src/vehicle_simulation/utils/csv_loader.cpp
+  src/vehicle_simulation/utils/linear_interpolation.cpp
   src/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc.cpp
   src/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc_geared.cpp
   src/vehicle_simulation/vehicle_model/sim_model_delay_steer_acc_geared_wo_fall_guard.cpp

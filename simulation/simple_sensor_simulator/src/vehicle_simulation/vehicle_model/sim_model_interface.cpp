@@ -1,4 +1,4 @@
-// Copyright 2021 The Autoware Foundation.
+// Copyright 2025 The Autoware Foundation.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,7 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_interface.hpp>
+#include "simple_sensor_simulator/vehicle_simulation/vehicle_model/sim_model_interface.hpp"
+
+namespace autoware::simulator::simple_planning_simulator
+{
 
 SimModelInterface::SimModelInterface(int dim_x, int dim_u) : dim_x_(dim_x), dim_u_(dim_u)
 {
@@ -33,9 +36,29 @@ void SimModelInterface::updateEuler(const double & dt, const Eigen::VectorXd & i
 {
   state_ += calcModel(state_, input) * dt;
 }
-void SimModelInterface::getState(Eigen::VectorXd & state) { state = state_; }
-void SimModelInterface::getInput(Eigen::VectorXd & input) { input = input_; }
-void SimModelInterface::setState(const Eigen::VectorXd & state) { state_ = state; }
-void SimModelInterface::setInput(const Eigen::VectorXd & input) { input_ = input; }
-void SimModelInterface::setGear(const uint8_t gear) { gear_ = gear; }
-uint8_t SimModelInterface::getGear() const { return gear_; }
+void SimModelInterface::getState(Eigen::VectorXd & state)
+{
+  state = state_;
+}
+void SimModelInterface::getInput(Eigen::VectorXd & input)
+{
+  input = input_;
+}
+void SimModelInterface::setState(const Eigen::VectorXd & state)
+{
+  state_ = state;
+}
+void SimModelInterface::setInput(const Eigen::VectorXd & input)
+{
+  input_ = input;
+}
+void SimModelInterface::setGear(const uint8_t gear)
+{
+  gear_ = gear;
+}
+uint8_t SimModelInterface::getGear() const
+{
+  return gear_;
+}
+
+}  // namespace autoware::simulator::simple_planning_simulator

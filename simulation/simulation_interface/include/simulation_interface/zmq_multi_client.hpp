@@ -20,7 +20,6 @@
 #include <functional>
 #include <iostream>
 #include <memory>
-#include <rclcpp/rclcpp.hpp>
 #include <scenario_simulator_exception/exception.hpp>
 #include <simulation_interface/constants.hpp>
 #include <string>

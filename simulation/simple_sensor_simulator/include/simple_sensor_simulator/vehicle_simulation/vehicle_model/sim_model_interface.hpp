@@ -1,4 +1,4 @@
-// Copyright 2021 The Autoware Foundation.
+// Copyright 2025 The Autoware Foundation.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,11 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_INTERFACE_HPP_
-#define SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_INTERFACE_HPP_
+#ifndef AUTOWARE__SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_INTERFACE_HPP_
+#define AUTOWARE__SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_INTERFACE_HPP_
 
-#include <autoware_vehicle_msgs/msg/gear_command.hpp>
-#include <eigen3/Eigen/Core>
+#include <Eigen/Core>
+
+#include "autoware_vehicle_msgs/msg/gear_command.hpp"
+
+namespace autoware::simulator::simple_planning_simulator
+{
 
 /**
  * @class SimModelInterface
@@ -44,7 +48,7 @@ public:
   /**
    * @brief destructor
    */
-  ~SimModelInterface() = default;
+  virtual ~SimModelInterface() = default;
 
   /**
    * @brief get state vector of model
@@ -57,12 +61,6 @@ public:
    * @param [out] input input vector
    */
   void getInput(Eigen::VectorXd & input);
-
-  /**
-   * @brief set state vector of model
-   * @param [in] state state vector
-   */
-  void setState(const Eigen::VectorXd & state);
 
   /**
    * @brief set input vector of model
@@ -89,6 +87,14 @@ public:
    * @param [in] input vehicle input
    */
   void updateEuler(const double & dt, const Eigen::VectorXd & input);
+
+  /**
+   * @brief set state vector of model
+   * @details In some sim models, the state member should be updated as well. Therefore, this
+   * function is defined as virtual.
+   * @param [in] state state vector
+   */
+  virtual void setState(const Eigen::VectorXd & state);
 
   /**
    * @brief update vehicle states
@@ -160,4 +166,6 @@ public:
     const Eigen::VectorXd & state, const Eigen::VectorXd & input) = 0;
 };
 
-#endif  // SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_INTERFACE_HPP_
+}  // namespace autoware::simulator::simple_planning_simulator
+
+#endif  // AUTOWARE__SIMPLE_PLANNING_SIMULATOR__VEHICLE_MODEL__SIM_MODEL_INTERFACE_HPP_
