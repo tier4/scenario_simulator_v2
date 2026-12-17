@@ -252,13 +252,7 @@ public:
 
   auto getRouteLanelets(double /*unused horizon*/) -> lanelet::Ids override
   {
-    lanelet::Ids ids{};
-
-    for (const auto & point : engine.getPathWithLaneId().points) {
-      ids += point.lane_ids;
-    }
-
-    return ids;
+    return engine.getRouteLanelets();
   }
 
   auto getTurnIndicatorsCommandName() const -> std::string override
