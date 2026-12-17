@@ -23,7 +23,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <traffic_simulator/helper/stop_watch.hpp>
 #include <traffic_simulator_msgs/msg/behavior_parameter.hpp>
 #include <traffic_simulator_msgs/msg/obstacle.hpp>
 #include <traffic_simulator_msgs/msg/vehicle_parameters.hpp>

@@ -25,6 +25,7 @@
 #include <geometry/vector3/truncate.hpp>
 #include <iostream>
 #include <scenario_simulator_exception/exception.hpp>
+#include <sstream>
 #include <traffic_simulator/behavior/follow_trajectory.hpp>
 #include <traffic_simulator/behavior/follow_waypoint_controller.hpp>
 #include <traffic_simulator/utils/distance.hpp>
@@ -686,9 +687,9 @@ auto makeUpdatedStatus(
       const auto is_final = is_target_waypoint_final();
 
       /// @note this_step_distance does not affect final waypoint handling logic, so it's not displayed for final waypoints
-      RCLCPP_INFO_STREAM(
-        rclcpp::get_logger("traffic_simulator"),
-        std::setprecision(2)
+      std::ostringstream message;
+      message
+        << std::setprecision(2)
           << "[FTA-RESULT] Entity: " << entity_status.name << ", time: " << entity_status.time
           << "s, step distance: " << (is_final ? "N/A" : std::to_string(this_step_distance) + "m")
           << " | Waypoint: type: "
@@ -696,7 +697,8 @@ auto makeUpdatedStatus(
           << ", position: [" << target_pos.x << ", " << target_pos.y << ", " << target_pos.z
           << "] | State: distance: " << distance << "m, remaining time: "
           << (isfinite(remaining_time) ? std::to_string(remaining_time) + "s" : "N/A")
-          << " | Result: action: " << action << ", reason: " << reason);
+          << " | Result: action: " << action << ", reason: " << reason;
+      std::cout << message.str() << std::endl;
     }
   };
 
@@ -836,9 +838,8 @@ auto makeUpdatedStatus(
     auto const target = target_waypoint().position.position;
 
     // clang-format off
-    RCLCPP_INFO_STREAM(
-      rclcpp::get_logger("traffic_simulator"),
-      "  --------------------   " << std::endl
+    std::cout
+      << "  --------------------   " << std::endl
         << "name: " << entity_status.name << std::endl
         << "time: " << entity_status.time << std::endl
         << "lanelet_pose_valid: " << (entity_status.lanelet_pose_valid ? "true" : "false") << std::endl
@@ -862,7 +863,7 @@ auto makeUpdatedStatus(
         << "trajectory_base_time: "
           << (isfinite(polyline_trajectory.base_time) ? std::to_string(polyline_trajectory.base_time) : "N/A")
           << std::endl
-        << "trajectory_closed: " << (polyline_trajectory.closed ? "true" : "false"));
+        << "trajectory_closed: " << (polyline_trajectory.closed ? "true" : "false") << std::endl;
     // clang-format on
   }
 
