@@ -14,7 +14,7 @@
 
 #include "ego_adapter.hpp"
 
-#include "param_io.hpp"
+#include "param_map.hpp"
 
 #include <get_parameter/get_parameter.hpp>
 #include <openscenario_interpreter/headless_bridge.hpp>

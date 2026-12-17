@@ -18,40 +18,18 @@
 #ifndef LOCKSTEP_RUNNER__PARAM_IO_HPP_
 #define LOCKSTEP_RUNNER__PARAM_IO_HPP_
 
+#include "param_map.hpp"
+
 #include <autoware/ml_planner/ml_planner_core.hpp>
 #include <autoware/vehicle_info_utils/vehicle_info.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <cstdint>
-#include <stdexcept>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace lockstep_runner
 {
-// Every parameter of a YAML file by its (dotted) name, whatever node it is written for.
-using ParamMap = std::unordered_map<std::string, rclcpp::Parameter>;
-
-ParamMap load_param_map(const std::string & yaml_path);
-
-template <typename T>
-T param_or(const ParamMap & p, const std::string & name, const T & node_default)
-{
-  const auto it = p.find(name);
-  return it == p.end() ? node_default : it->second.get_value<T>();
-}
-
-template <typename T>
-T required(const ParamMap & p, const std::string & name)
-{
-  const auto it = p.find(name);
-  if (it == p.end()) {
-    throw std::runtime_error("missing parameter " + name);
-  }
-  return it->second.get_value<T>();
-}
-
 // $(env X) and $(find-pkg-share P) as the launch files write them.
 std::string resolve_substitutions(const std::string & text);
 

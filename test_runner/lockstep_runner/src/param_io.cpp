@@ -17,32 +17,14 @@
 #include "lockstep_runner/ros_compat.hpp"
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
-#include <rcl_yaml_param_parser/parser.h>
 
 #include <cstdlib>
 #include <filesystem>
 #include <regex>
+#include <stdexcept>
 
 namespace lockstep_runner
 {
-ParamMap load_param_map(const std::string & yaml_path)
-{
-  rcl_params_t * params = rcl_yaml_node_struct_init(rcl_get_default_allocator());
-  if (!rcl_parse_yaml_file(yaml_path.c_str(), params)) {
-    rcl_yaml_node_struct_fini(params);
-    throw std::runtime_error("failed to parse " + yaml_path);
-  }
-  const auto map = rclcpp::parameter_map_from(params, "");
-  rcl_yaml_node_struct_fini(params);
-  ParamMap flat;
-  for (const auto & [ns, list] : map) {
-    for (const auto & p : list) {
-      flat[p.get_name()] = p;
-    }
-  }
-  return flat;
-}
-
 std::string resolve_substitutions(const std::string & text)
 {
   std::string result = text;

@@ -416,6 +416,18 @@ if(SSV2_HEADLESS_EGO)
   find_package(tinyxml2_vendor REQUIRED)
   ament_auto_find_build_dependencies()
 
+  # --- lockstep_policy_runner: the same loop with planning and control in a policy server ---------
+  # SSv2, the replayer and messages only: no Autoware planning or control component, TensorRT or acados.
+  ament_auto_add_executable(lockstep_policy_runner src/lockstep_policy_runner.cpp src/ego_adapter.cpp)
+  target_compile_definitions(lockstep_policy_runner PRIVATE SSV2_HEADLESS_EGO)
+  target_include_directories(lockstep_policy_runner PRIVATE src)
+  target_link_libraries(lockstep_policy_runner lockstep_runner_replay)
+  find_package(autoware_control_msgs REQUIRED)
+  find_package(autoware_planning_msgs REQUIRED)
+  find_package(rcl_yaml_param_parser REQUIRED)
+  ament_target_dependencies(lockstep_policy_runner
+    autoware_control_msgs autoware_perception_msgs autoware_planning_msgs autoware_vehicle_msgs rcl_yaml_param_parser)
+
   # The Autoware side, from the underlay. Not in package.xml (see there).
   set(autoware_deps
     autoware_lanelet2_extension
