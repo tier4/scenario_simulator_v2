@@ -1,0 +1,84 @@
+# Lane-matching analysis grid configuration - vehicle preset.
+#
+# Two independent hashes are derived from this file:
+#
+#   grid_config_sha256  covers the `grid:` and `yaw:` sections - everything that decides WHICH
+#                       points are sampled. Two dumps can only be compared when these match.
+#   run_config_sha256   covers the `entity:` and `matching:` sections - everything that decides
+#                       HOW a sample is evaluated. compare.py refuses a mismatch as well,
+#                       unless --allow-run-config-mismatch is given.
+#
+# Both hashes are taken over the *effective* values after defaults are applied, so reformatting
+# this file or reordering its keys does not change them; changing a value does.
+
+# --------------------------------------------------------------------------------------------
+# grid_config_sha256 - the grid is a pure function of the map geometry and this section alone.
+# Nothing here may ever depend on a matching result: adaptive refinement would make two
+# revisions sample different points and there would be nothing left to compare.
+# --------------------------------------------------------------------------------------------
+grid:
+  # Lattice anchor in map coordinates. Lattice points are origin + k * pitch, so keeping this
+  # fixed keeps the sample locations stable even if the map bounding box shifts slightly.
+  origin: {x: 0.0, y: 0.0}
+
+  # Finest first. Each pitch must be an exact integer multiple of the previous one and each
+  # dilation must be strictly larger, which is what makes the tiers a partition: a point is
+  # sampled at the finest tier whose region contains it, exactly once.
+  # `dilation` is the maximum 2D distance to a lanelet polygon; the last tier must be null,
+  # meaning "the rest of the map bounding box".
+  tiers:
+    - {name: lane, pitch: 0.25, dilation: 0.5}
+    - {name: near, pitch: 1.00, dilation: 5.0}
+    - {name: far,  pitch: 5.00, dilation: null}
+
+  map_bbox_margin: 10.0
+
+  # Lanelet `subtype` values that define the regions above.
+  region_subtypes: [road, crosswalk, walkway, road_shoulder]
+
+  z:
+    # nearest_lanelet: altitude of the nearest point on the nearest lanelet's centerline.
+    #                  Never 0.0 by default - a flat z breaks as soon as the map has elevation.
+    # constant:        use `constant` below instead.
+    mode: nearest_lanelet
+    constant: 0.0
+
+  # Safety valve. A full dump of the largest map in this repository produces ~110k points; this
+  # leaves room to halve the tier-0 pitch twice before it trips.
+  max_points: 5000000
+
+yaw:
+  count: 8
+  offset_deg: 0.0
+
+# --------------------------------------------------------------------------------------------
+# run_config_sha256 - how each sample is evaluated. Has no influence on the grid.
+# --------------------------------------------------------------------------------------------
+entity:
+  # A runtime parameter, deliberately not swept: sweeping it would multiply the sample count by
+  # the number of entity types for very little added signal.
+  bounding_box:
+    center:     {x: 1.5, y: 0.0, z: 0.9}
+    dimensions: {x: 4.5, y: 2.1, z: 1.8}
+
+  include_crosswalk: false
+
+  # Mirrors VehicleEntity: max(front, rear track width) * 0.5 + 1.5.
+  matching_distance: 2.55
+
+  # VEHICLE | PEDESTRIAN | VEHICLE_WITH_ROAD_SHOULDER.
+  # The default matches traffic_simulator's own RoutingConfiguration default.
+  routing_graph_type: VEHICLE_WITH_ROAD_SHOULDER
+
+matching:
+  # lower = lanelet_wrapper::pose::toLaneletPose      (raw s/offset, pre-canonicalization)
+  # upper = traffic_simulator::pose::toCanonicalizedLaneletPose  (the production path)
+  layers: [lower, upper]
+
+  # Record the raw stage-0 candidate set from findMatchingLanes, so the fallback stage can be
+  # attributed afterwards without instrumenting traffic_simulator.
+  probe_bbox_candidates: true
+
+  # Pinned deliberately. traffic_simulator's own default is still true (legacy); flipping it
+  # regenerates every centerline and moves every s and offset on the map.
+  use_custom_centerline: false
