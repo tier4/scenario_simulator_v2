@@ -17,8 +17,6 @@ case "${1:-minor}" in
     else
       part=${1:-minor}
     fi
-    catkin_generate_changelog -y 1>&2
-    catkin_tag_changelog --bump "$part" 1>&2
     catkin_package_version --bump "$part" 1>&2
     catkin_package_version
     ;;
