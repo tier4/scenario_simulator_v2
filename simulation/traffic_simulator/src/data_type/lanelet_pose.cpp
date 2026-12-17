@@ -12,8 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/quat_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
-#include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry/spline/catmull_rom_spline.hpp>
 #include <scenario_simulator_exception/exception.hpp>
@@ -102,7 +103,7 @@ auto CanonicalizedLaneletPose::adjustOrientationAndOzPosition() -> void
 {
   using math::geometry::convertEulerAngleToQuaternion;
   using math::geometry::convertQuaternionToEulerAngle;
-  using math::geometry::getRotation;
+  using boost::qvm::operator*;
   const auto spline = lanelet_wrapper::lanelet_map::centerPointsSpline(lanelet_pose_.lanelet_id);
   // adjust Oz position
   if (const auto s_value = spline->getSValue(map_pose_)) {
@@ -119,7 +120,7 @@ auto CanonicalizedLaneletPose::adjustOrientationAndOzPosition() -> void
                                       .y(lanelet_rpy.y)
                                       .z(entity_rpy.z));
     lanelet_pose_.rpy =
-      convertQuaternionToEulerAngle(getRotation(lanelet_quaternion, map_pose_.orientation));
+      convertQuaternionToEulerAngle(boost::qvm::conjugate(lanelet_quaternion) * map_pose_.orientation);
   }
 }
 

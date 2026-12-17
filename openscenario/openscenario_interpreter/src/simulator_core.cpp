@@ -12,11 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Eigen/Geometry>
 #include <algorithm>
 #include <boost/math/constants/constants.hpp>
 #include <cctype>
 #include <cmath>
-#include <geometry/quaternion/get_rotation_matrix.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <get_parameter/get_parameter.hpp>
 #include <limits>
@@ -469,8 +469,9 @@ auto SimulatorCore::ConditionEvaluation::evaluateRelativeSpeed(
         return direction(entity->getMapPose().orientation) * entity->getCurrentTwist().linear.x;
       };
 
-      const Eigen::Matrix3d rotation =
-        math::geometry::getRotationMatrix(observer->getMapPose().orientation);
+      const Eigen::Matrix3d rotation = [](const auto & q) {
+        return Eigen::Quaterniond(q.w, q.x, q.y, q.z).normalized().toRotationMatrix();
+      }(observer->getMapPose().orientation);
 
       return rotation.transpose() * velocity(observed) - rotation.transpose() * velocity(observer);
     }

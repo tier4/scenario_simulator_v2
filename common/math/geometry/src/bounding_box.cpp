@@ -12,12 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <algorithm>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/vec_mat_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
 #include <geometry/polygon/polygon.hpp>
-
-// headers in Eigen
-#define EIGEN_MPL2_ONLY
-#include <Eigen/Core>
+#include <iterator>
 #include <optional>
 #include <vector>
 
@@ -25,79 +27,6 @@ namespace math
 {
 namespace geometry
 {
-/**
- * @brief Get the Polygon Distance object
- *
- * @param pose0 pose of the first bounding box
- * @param bbox0 size of the first bounding box
- * @param pose1 pose of the second bounding box
- * @param bbox1 size of the second bounding box
- * @retval std::nullopt bounding box intersects
- * @retval 0 <= distance between two bounding boxes
- */
-std::optional<double> getPolygonDistance(
-  const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
-  const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1)
-{
-  const auto poly0 = toPolygon2D(pose0, bbox0);
-  const auto poly1 = toPolygon2D(pose1, bbox1);
-  if (boost::geometry::intersects(poly0, poly1)) {
-    return std::nullopt;
-  }
-  if (boost::geometry::intersects(poly1, poly0)) {
-    return std::nullopt;
-  }
-  if (boost::geometry::disjoint(poly0, poly1)) {
-    return boost::geometry::distance(poly0, poly1);
-  }
-  return std::nullopt;
-}
-
-// inspiration taken from
-// https://stackoverflow.com/questions/62138176/how-to-find-two-points-that-form-closest-distance-between-two-rectangles
-std::optional<std::pair<geometry_msgs::msg::Pose, geometry_msgs::msg::Pose>> getClosestPoses(
-  const geometry_msgs::msg::Pose & pose0, const traffic_simulator_msgs::msg::BoundingBox & bbox0,
-  const geometry_msgs::msg::Pose & pose1, const traffic_simulator_msgs::msg::BoundingBox & bbox1)
-{
-  const auto poly0 = toPolygon2D(pose0, bbox0);
-  const auto poly1 = toPolygon2D(pose1, bbox1);
-
-  if (boost::geometry::disjoint(poly0, poly1)) {
-    auto point0 = boost_point();
-    auto point1 = boost_point();
-    auto min_distance = boost::numeric::bounds<double>::highest();
-
-    auto findNearestPointToSegment = [&](const auto & segment, const auto & points) {
-      for (auto && point : points) {
-        auto nearest_point_from_segment =
-          pointToSegmentProjection(point, *segment.first, *segment.second);
-        auto distance = boost::geometry::distance(point, nearest_point_from_segment);
-        if (distance < min_distance) {
-          min_distance = distance;
-          point0 = point;
-          point1 = nearest_point_from_segment;
-        }
-      }
-    };
-
-    auto findNearestPointInPolygon = [&](const auto & poly0, const auto & poly1) {
-      auto segments = boost::make_iterator_range(
-        boost::geometry::segments_begin(poly0), boost::geometry::segments_end(poly0));
-      auto points = boost::geometry::exterior_ring(poly1);
-
-      for (auto && segment : segments) {
-        findNearestPointToSegment(segment, points);
-      }
-    };
-
-    findNearestPointInPolygon(poly0, poly1);
-    findNearestPointInPolygon(poly1, poly0);
-
-    return std::make_pair(toPose(point0), toPose(point1));
-  }
-  return std::nullopt;
-}
-
 boost_point pointToSegmentProjection(
   const boost_point & p, const boost_point & p1, const boost_point & p2)
 {
@@ -230,24 +159,20 @@ boost_polygon toBoostPolygon(const std::vector<geometry_msgs::msg::Point> & poin
   return poly;
 }
 
-geometry_msgs::msg::Pose toPose(const boost_point & point)
+std::vector<geometry_msgs::msg::Point> transformPoints(
+  const geometry_msgs::msg::Pose & pose, const std::vector<geometry_msgs::msg::Point> & points)
 {
-  geometry_msgs::msg::Pose pose;
-  pose.position.x = point.x();
-  pose.position.y = point.y();
+  using boost::qvm::operator*;
+  using boost::qvm::operator+;
 
-  return pose;
-}
-
-geometry_msgs::msg::Pose subtractPoses(
-  const geometry_msgs::msg::Pose & pose1, const geometry_msgs::msg::Pose & pose2)
-{
-  auto point1 = toBoostPoint(pose1.position);
-  auto point2 = toBoostPoint(pose2.position);
-
-  boost::geometry::subtract_point(point1, point2);
-
-  return toPose(point1);
+  const auto rotation =
+    boost::qvm::convert_to<boost::qvm::mat<double, 3, 3>>(boost::qvm::normalized(pose.orientation));
+  std::vector<geometry_msgs::msg::Point> transformed_points;
+  transformed_points.reserve(points.size());
+  std::transform(
+    points.begin(), points.end(), std::back_inserter(transformed_points),
+    [&](const auto & point) { return pose.position + rotation * point; });
+  return transformed_points;
 }
 
 DistancesFromCenterToEdge getDistancesFromCenterToEdge(
@@ -262,25 +187,6 @@ DistancesFromCenterToEdge getDistancesFromCenterToEdge(
   distances.down = bounding_box.center.z - bounding_box.dimensions.z * 0.5;
 
   return distances;
-}
-
-boost_point getClosestPointOnPolygon(const boost_point & query_point, const boost_polygon & polygon)
-{
-  auto min_distance = std::numeric_limits<double>::max();
-  boost_point closest_point;
-
-  const auto & vertices = polygon.outer();
-  for (size_t i = 0; i < vertices.size(); ++i) {
-    const auto projected_point =
-      pointToSegmentProjection(query_point, vertices[i], vertices[(i + 1) % vertices.size()]);
-    const auto distance = boost::geometry::distance(query_point, projected_point);
-    if (distance < min_distance) {
-      min_distance = distance;
-      closest_point = projected_point;
-    }
-  }
-
-  return closest_point;
 }
 }  // namespace geometry
 }  // namespace math

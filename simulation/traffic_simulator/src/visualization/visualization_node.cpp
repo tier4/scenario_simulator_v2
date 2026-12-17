@@ -13,10 +13,13 @@
 // limitations under the License.
 
 #include <algorithm>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
 #include <cmath>
 #include <color_names/color_names.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/spline/catmull_rom_spline.hpp>
-#include <geometry/transform.hpp>
 #include <get_parameter/get_parameter.hpp>
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
@@ -34,6 +37,9 @@ auto generateMarker(
   const rclcpp::Time & stamp, bool use_trajectory_based_front_entity_detection,
   double trajectory_based_detection_offset) -> visualization_msgs::msg::MarkerArray
 {
+  using boost::qvm::operator*;
+  using boost::qvm::operator+;
+
   constexpr auto default_quaternion = rosidl_runtime_cpp::MessageInitialization::DEFAULTS_ONLY;
   auto ret = visualization_msgs::msg::MarkerArray();
 
@@ -100,42 +106,42 @@ auto generateMarker(
   p0.x = status.bounding_box.center.x + status.bounding_box.dimensions.x * 0.5;
   p0.y = status.bounding_box.center.y + status.bounding_box.dimensions.y * 0.5;
   p0.z = status.bounding_box.center.z + status.bounding_box.dimensions.z * 0.5;
-  p0 = math::geometry::transformPoint(status.pose, p0);
+  p0 = status.pose.position + boost::qvm::normalized(status.pose.orientation) * p0;
 
   p1.x = status.bounding_box.center.x + status.bounding_box.dimensions.x * 0.5;
   p1.y = status.bounding_box.center.y + status.bounding_box.dimensions.y * 0.5;
   p1.z = status.bounding_box.center.z - status.bounding_box.dimensions.z * 0.5;
-  p1 = math::geometry::transformPoint(status.pose, p1);
+  p1 = status.pose.position + boost::qvm::normalized(status.pose.orientation) * p1;
 
   p2.x = status.bounding_box.center.x + status.bounding_box.dimensions.x * 0.5;
   p2.y = status.bounding_box.center.y - status.bounding_box.dimensions.y * 0.5;
   p2.z = status.bounding_box.center.z + status.bounding_box.dimensions.z * 0.5;
-  p2 = math::geometry::transformPoint(status.pose, p2);
+  p2 = status.pose.position + boost::qvm::normalized(status.pose.orientation) * p2;
 
   p3.x = status.bounding_box.center.x - status.bounding_box.dimensions.x * 0.5;
   p3.y = status.bounding_box.center.y + status.bounding_box.dimensions.y * 0.5;
   p3.z = status.bounding_box.center.z + status.bounding_box.dimensions.z * 0.5;
-  p3 = math::geometry::transformPoint(status.pose, p3);
+  p3 = status.pose.position + boost::qvm::normalized(status.pose.orientation) * p3;
 
   p4.x = status.bounding_box.center.x + status.bounding_box.dimensions.x * 0.5;
   p4.y = status.bounding_box.center.y - status.bounding_box.dimensions.y * 0.5;
   p4.z = status.bounding_box.center.z - status.bounding_box.dimensions.z * 0.5;
-  p4 = math::geometry::transformPoint(status.pose, p4);
+  p4 = status.pose.position + boost::qvm::normalized(status.pose.orientation) * p4;
 
   p5.x = status.bounding_box.center.x - status.bounding_box.dimensions.x * 0.5;
   p5.y = status.bounding_box.center.y + status.bounding_box.dimensions.y * 0.5;
   p5.z = status.bounding_box.center.z - status.bounding_box.dimensions.z * 0.5;
-  p5 = math::geometry::transformPoint(status.pose, p5);
+  p5 = status.pose.position + boost::qvm::normalized(status.pose.orientation) * p5;
 
   p6.x = status.bounding_box.center.x - status.bounding_box.dimensions.x * 0.5;
   p6.y = status.bounding_box.center.y - status.bounding_box.dimensions.y * 0.5;
   p6.z = status.bounding_box.center.z + status.bounding_box.dimensions.z * 0.5;
-  p6 = math::geometry::transformPoint(status.pose, p6);
+  p6 = status.pose.position + boost::qvm::normalized(status.pose.orientation) * p6;
 
   p7.x = status.bounding_box.center.x - status.bounding_box.dimensions.x * 0.5;
   p7.y = status.bounding_box.center.y - status.bounding_box.dimensions.y * 0.5;
   p7.z = status.bounding_box.center.z - status.bounding_box.dimensions.z * 0.5;
-  p7 = math::geometry::transformPoint(status.pose, p7);
+  p7 = status.pose.position + boost::qvm::normalized(status.pose.orientation) * p7;
 
   bbox.points.emplace_back(p0);
   bbox.points.emplace_back(p3);
@@ -201,7 +207,7 @@ auto generateMarker(
   text.pose.position.y = status.bounding_box.center.y;
   text.pose.position.z =
     status.bounding_box.center.z + status.bounding_box.dimensions.z * 0.5 + 1.0;
-  text.pose.position = math::geometry::transformPoint(status.pose, text.pose.position);
+  text.pose.position = status.pose.position + boost::qvm::normalized(status.pose.orientation) * text.pose.position;
   text.pose.orientation = status.pose.orientation;
   text.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
   text.scale.x = 0.0;
@@ -225,19 +231,19 @@ auto generateMarker(
   pf.x = status.bounding_box.center.x + status.bounding_box.dimensions.x * 0.5 + 1.0;
   pf.y = status.bounding_box.center.y;
   pf.z = status.bounding_box.center.z - status.bounding_box.dimensions.z * 0.5;
-  pf = math::geometry::transformPoint(status.pose, pf);
+  pf = status.pose.position + boost::qvm::normalized(status.pose.orientation) * pf;
 
   pl.x = status.bounding_box.center.x + status.bounding_box.dimensions.x * 0.5 + 1.0 -
          arrow_size * arrow_ratio;
   pl.y = status.bounding_box.center.y + arrow_size;
   pl.z = status.bounding_box.center.z - status.bounding_box.dimensions.z * 0.5;
-  pl = math::geometry::transformPoint(status.pose, pl);
+  pl = status.pose.position + boost::qvm::normalized(status.pose.orientation) * pl;
 
   pr.x = status.bounding_box.center.x + status.bounding_box.dimensions.x * 0.5 + 1.0 -
          arrow_size * arrow_ratio;
   pr.y = status.bounding_box.center.y - arrow_size;
   pr.z = status.bounding_box.center.z - status.bounding_box.dimensions.z * 0.5;
-  pr = math::geometry::transformPoint(status.pose, pr);
+  pr = status.pose.position + boost::qvm::normalized(status.pose.orientation) * pr;
   arrow.points = {pf, pl, pr};
   arrow.colors = {color};
   arrow.type = visualization_msgs::msg::Marker::TRIANGLE_LIST;
@@ -255,7 +261,7 @@ auto generateMarker(
   text_action.id = 3;
   text_action.action = visualization_msgs::msg::Marker::ADD;
   text_action.pose.position =
-    math::geometry::transformPoint(status.pose, status.bounding_box.center);
+    status.pose.position + boost::qvm::normalized(status.pose.orientation) * status.bounding_box.center;
   text_action.pose.orientation = status.pose.orientation;
   text_action.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
   text_action.scale.x = 0.0;

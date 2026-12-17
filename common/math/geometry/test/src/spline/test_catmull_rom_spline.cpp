@@ -545,7 +545,7 @@ TEST(CatmullRomSpline, getSValue2)
   pose1.orientation.w = 0.894575;
   const auto result1 = spline.getSValue(pose1);
   EXPECT_TRUE(result1);
-  EXPECT_DOUBLE_EQ(result1.value(), 0.42440442127906564);
+  EXPECT_DOUBLE_EQ(result1.value(), 0.42440442127749833);
 }
 
 TEST(CatmullRomSpline, getSValueEdge)

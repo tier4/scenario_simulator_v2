@@ -12,25 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef GEOMETRY__VECTOR3__IS_FINITE_HPP_
-#define GEOMETRY__VECTOR3__IS_FINITE_HPP_
+#ifndef GEOMETRY__BOOST__FUSION_HPP_
+#define GEOMETRY__BOOST__FUSION_HPP_
 
-#include <cmath>
-#include <geometry/vector3/is_like_vector3.hpp>
+#include <boost/fusion/include/adapt_struct.hpp>
+#include <geometry_msgs/msg/point.hpp>
+#include <geometry_msgs/msg/vector3.hpp>
 
-namespace math
-{
-namespace geometry
-{
-/// @note import std::isfinite for scalar types into this namespace
-using std::isfinite;
+BOOST_FUSION_ADAPT_STRUCT(geometry_msgs::msg::Point, x, y, z)
 
-template <typename T, std::enable_if_t<IsLikeVector3<T>::value, std::nullptr_t> = nullptr>
-auto isfinite(const T & v)
-{
-  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-}
-}  // namespace geometry
-}  // namespace math
+BOOST_FUSION_ADAPT_STRUCT(geometry_msgs::msg::Vector3, x, y, z)
 
-#endif  // GEOMETRY__VECTOR3__IS_FINITE_HPP_
+#endif  // GEOMETRY__BOOST__FUSION_HPP_

@@ -14,7 +14,6 @@
 
 #include <gtest/gtest.h>
 
-#include <geometry/vector3/vector3.hpp>
 #include <regex>
 #include <scenario_simulator_exception/exception.hpp>
 #include <traffic_simulator/helper/helper.hpp>

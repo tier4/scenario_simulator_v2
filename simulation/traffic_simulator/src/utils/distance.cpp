@@ -12,9 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/geometry.hpp>
+#include <boost/geometry/geometries/point_xy.hpp>
+#include <boost/geometry/geometries/polygon.hpp>
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
-#include <geometry/distance.hpp>
-#include <geometry/transform.hpp>
 #include <traffic_simulator/data_type/other_entity_statuses.hpp>
 #include <traffic_simulator/helper/helper.hpp>
 #include <traffic_simulator/lanelet_wrapper/distance.hpp>
@@ -127,7 +132,15 @@ auto boundingBoxDistance(
   const geometry_msgs::msg::Pose & to,
   const traffic_simulator_msgs::msg::BoundingBox & to_bounding_box) -> std::optional<double>
 {
-  return math::geometry::getPolygonDistance(from, from_bounding_box, to, to_bounding_box);
+  const auto from_polygon = math::geometry::toPolygon2D(from, from_bounding_box);
+  const auto to_polygon = math::geometry::toPolygon2D(to, to_bounding_box);
+  if (
+    boost::geometry::intersects(from_polygon, to_polygon) or
+    boost::geometry::intersects(to_polygon, from_polygon)) {
+    return std::nullopt;
+  } else {
+    return boost::geometry::distance(from_polygon, to_polygon);
+  }
 }
 
 auto boundingBoxLaneLateralDistance(
@@ -237,8 +250,9 @@ auto splineDistanceToBoundingBox(
     const auto bounding_box_map_points = math::geometry::transformPoints(
       static_cast<geometry_msgs::msg::Pose>(target_lanelet_pose_alternative.value()),
       math::geometry::getPointsFromBbox(target_bounding_box));
+    using boost::qvm::operator-;
     const auto bounding_box_diagonal_length =
-      math::geometry::getDistance(bounding_box_map_points[0], bounding_box_map_points[2]);
+      boost::qvm::mag(bounding_box_map_points[2] - bounding_box_map_points[0]);
     if (const auto longitudinal_distance = distance::longitudinalDistance(
           from_lanelet_pose, target_lanelet_pose_alternative.value(), include_adjacent_lanelet,
           include_opposite_direction, routing_configuration);
@@ -284,6 +298,26 @@ auto splineDistanceToBoundingBox(
 }
 
 // Bounds
+namespace
+{
+auto getDistance2D(
+  const std::vector<geometry_msgs::msg::Point> & polygon0,
+  const std::vector<geometry_msgs::msg::Point> & polygon1) -> double
+{
+  using boost_point = boost::geometry::model::d2::point_xy<double>;
+  using boost_polygon = boost::geometry::model::polygon<boost_point>;
+  boost_polygon poly0;
+  for (const auto & point : polygon0) {
+    boost::geometry::exterior_ring(poly0).push_back(boost_point(point.x, point.y));
+  }
+  boost_polygon poly1;
+  for (const auto & point : polygon1) {
+    boost::geometry::exterior_ring(poly1).push_back(boost_point(point.x, point.y));
+  }
+  return boost::geometry::distance(poly0, poly1);
+}
+}  // namespace
+
 auto distanceToLeftLaneBound(
   const geometry_msgs::msg::Pose & map_pose,
   const traffic_simulator_msgs::msg::BoundingBox & bounding_box, const lanelet::Id lanelet_id)
@@ -297,7 +331,7 @@ auto distanceToLeftLaneBound(
              polygon.empty()) {
     THROW_SEMANTIC_ERROR("Failed to calculate 2d polygon.");
   } else {
-    return math::geometry::getDistance2D(bound, polygon);
+    return getDistance2D(bound, polygon);
   }
 }
 
@@ -333,7 +367,7 @@ auto distanceToRightLaneBound(
              polygon.empty()) {
     THROW_SEMANTIC_ERROR("Failed to calculate 2d polygon.");
   } else {
-    return math::geometry::getDistance2D(bound, polygon);
+    return getDistance2D(bound, polygon);
   }
 }
 
@@ -492,8 +526,12 @@ static auto distanceToCrossingTraffic(
     const auto pose = pose::toMapPose(lanelet_wrapper::pose::alongLaneletPose(
       from_status.getLaneletPose(), following_lanelets, distance - edges.front));
     for (const auto side : {edges.left, edges.right}) {
-      const auto corner = math::geometry::transformPoint(
-        pose, geometry_msgs::build<geometry_msgs::msg::Point>().x(edges.front).y(side).z(0.0));
+      using boost::qvm::operator*;
+      using boost::qvm::operator+;
+      const auto corner =
+        pose.position +
+        boost::qvm::normalized(pose.orientation) *
+          geometry_msgs::build<geometry_msgs::msg::Point>().x(edges.front).y(side).z(0.0);
       if (lanelet_wrapper::lanelet_map::isInLanelet(id, corner)) {
         return true;
       }
@@ -640,8 +678,9 @@ auto distanceToSpline(
 
   const auto bounding_box_map_points =
     math::geometry::transformPoints(map_pose, math::geometry::getPointsFromBbox(bounding_box));
+  using boost::qvm::operator-;
   const auto bounding_box_diagonal_length =
-    math::geometry::getDistance(bounding_box_map_points[0], bounding_box_map_points[2]);
+    boost::qvm::mag(bounding_box_map_points[2] - bounding_box_map_points[0]);
 
   /// @note it may be a good idea to develop spline.getSquaredDistanceIn2D(point, s_start, s_end);
   std::vector<double> distances;

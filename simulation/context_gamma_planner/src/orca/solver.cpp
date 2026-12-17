@@ -14,18 +14,16 @@
 
 #include "context_gamma_planner/orca/solver.hpp"
 
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
+
 namespace context_gamma_planner
 {
 namespace
 {
-using math::geometry::operator+;
-using math::geometry::operator-;
-using math::geometry::operator*;
-
-inline double det(const geometry_msgs::msg::Vector3 & a, const geometry_msgs::msg::Vector3 & b)
-{
-  return math::geometry::cross2d(a, b);
-}
+using boost::qvm::operator+;
+using boost::qvm::operator-;
+using boost::qvm::operator*;
 }  // namespace
 
 auto applyConstraintOnLine(
@@ -33,18 +31,18 @@ auto applyConstraintOnLine(
   const geometry_msgs::msg::Vector3 & preferred_velocity, const bool prioritize_direction_alignment)
   -> std::optional<geometry_msgs::msg::Vector3>
 {
-  using math::geometry::operator+;
-  using math::geometry::operator-;
-  using math::geometry::operator*;
+  using boost::qvm::operator+;
+  using boost::qvm::operator-;
+  using boost::qvm::operator*;
 
   const auto & constraint_point = constraint_lines[line_no].point;
   const auto & constraint_direction = constraint_lines[line_no].direction;
 
   const auto point_direction_projection =
-    math::geometry::innerProduct(constraint_point, constraint_direction);
+    boost::qvm::dot(constraint_point, constraint_direction);
   const auto discriminant = point_direction_projection * point_direction_projection +
                             maximum_speed * maximum_speed -
-                            math::geometry::innerProduct(constraint_point, constraint_point);
+                            boost::qvm::dot(constraint_point, constraint_point);
 
   if (discriminant < 0.0) {
     return std::nullopt;
@@ -59,9 +57,9 @@ auto applyConstraintOnLine(
     const auto & other_constraint_point = constraint_lines[i].point;
     const auto & other_constraint_direction = constraint_lines[i].direction;
     const auto denominator =
-      math::geometry::cross2d(constraint_direction, other_constraint_direction);
-    const auto numerator = math::geometry::cross2d(
-      other_constraint_direction, constraint_point - other_constraint_point);
+      boost::qvm::cross(constraint_direction, other_constraint_direction).z;
+    const auto numerator = boost::qvm::cross(
+      other_constraint_direction, constraint_point - other_constraint_point).z;
 
     if (std::fabs(denominator) <= ORCA_EPSILON) {
       if (numerator < 0.0f) {
@@ -84,25 +82,25 @@ auto applyConstraintOnLine(
   }
 
   if (prioritize_direction_alignment) {
-    if (math::geometry::innerProduct(preferred_velocity, constraint_direction) > 0.0) {
-      return math::geometry::castToVec(constraint_point) +
+    if (boost::qvm::dot(preferred_velocity, constraint_direction) > 0.0) {
+      return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * parameter_upper_bound;
     } else {
-      return math::geometry::castToVec(constraint_point) +
+      return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * parameter_lower_bound;
     }
   } else {
     const auto preferred_parameter =
-      math::geometry::innerProduct(constraint_direction, (preferred_velocity - constraint_point));
+      boost::qvm::dot(constraint_direction, (preferred_velocity - constraint_point));
 
     if (preferred_parameter < parameter_lower_bound) {
-      return math::geometry::castToVec(constraint_point) +
+      return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * parameter_lower_bound;
     } else if (preferred_parameter > parameter_upper_bound) {
-      return math::geometry::castToVec(constraint_point) +
+      return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * parameter_upper_bound;
     } else {
-      return math::geometry::castToVec(constraint_point) +
+      return boost::qvm::convert_to<geometry_msgs::msg::Vector3>(constraint_point) +
              constraint_direction * preferred_parameter;
     }
   }
@@ -116,14 +114,14 @@ static std::size_t solveLinearProgramForConstraints(
 {
   if (direction_opt) {
     result = opt_velocity * radius;
-  } else if (math::geometry::innerProduct(opt_velocity, opt_velocity) > radius * radius) {
-    result = math::geometry::normalize(opt_velocity) * radius;
+  } else if (boost::qvm::dot(opt_velocity, opt_velocity) > radius * radius) {
+    result = boost::qvm::normalized(opt_velocity) * radius;
   } else {
     result = opt_velocity;
   }
 
   for (std::size_t i = 0; i < lines.size(); ++i) {
-    if (math::geometry::cross2d(lines[i].direction, lines[i].point - result) > 0.0) {
+    if (boost::qvm::cross(lines[i].direction, lines[i].point - result).z > 0.0) {
       const auto temp_result = result;
       const auto new_result = applyConstraintOnLine(lines, i, radius, opt_velocity, direction_opt);
       if (!new_result) {
@@ -146,16 +144,16 @@ static void resolveConstraintViolationViaIntersectionSearch(
   std::vector<line> proj_lines;
 
   for (std::size_t i = begin_line; i < lines.size(); ++i) {
-    const auto violation = math::geometry::cross2d(lines[i].direction, lines[i].point - result);
+    const auto violation = boost::qvm::cross(lines[i].direction, lines[i].point - result).z;
     if (violation > distance) {
       proj_lines.clear();
 
       for (std::size_t j = 0; j < i; ++j) {
         line l;
-        const double determinant = math::geometry::cross2d(lines[i].direction, lines[j].direction);
+        const double determinant = boost::qvm::cross(lines[i].direction, lines[j].direction).z;
 
         if (std::fabs(determinant) <= ORCA_EPSILON) {
-          if (math::geometry::innerProduct(lines[i].direction, lines[j].direction) > 0.0) {
+          if (boost::qvm::dot(lines[i].direction, lines[j].direction) > 0.0) {
             // Line i and line j point in the same direction.
             continue;
           } else {
@@ -164,12 +162,12 @@ static void resolveConstraintViolationViaIntersectionSearch(
           }
         } else {
           l.point = lines[i].point +
-                    lines[i].direction * (math::geometry::cross2d(
-                                            lines[j].direction, lines[i].point - lines[j].point) /
+                    lines[i].direction * (boost::qvm::cross(
+                                            lines[j].direction, lines[i].point - lines[j].point).z /
                                           determinant);
         }
 
-        l.direction = math::geometry::normalize(lines[j].direction - lines[i].direction);
+        l.direction = boost::qvm::normalized(lines[j].direction - lines[i].direction);
         proj_lines.push_back(l);
       }
 
@@ -186,7 +184,7 @@ static void resolveConstraintViolationViaIntersectionSearch(
         result = temp_result;
       }
 
-      distance = math::geometry::cross2d(lines[i].direction, lines[i].point - result);
+      distance = boost::qvm::cross(lines[i].direction, lines[i].point - result).z;
     }
   }
 }

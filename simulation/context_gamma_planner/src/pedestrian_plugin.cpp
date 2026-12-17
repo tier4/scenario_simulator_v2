@@ -14,6 +14,8 @@
 
 #include "context_gamma_planner/pedestrian_plugin.hpp"
 
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 namespace context_gamma_planner
@@ -81,7 +83,7 @@ auto PedestrianPlugin::getCurrentAction() const -> const std::string &
 
 void PedestrianPlugin::update(double current_time, double step_time)
 {
-  using math::geometry::operator-;
+  using boost::qvm::operator-;
 
   tickOnce(current_time, step_time);
   while (getCurrentAction() == "root") {
@@ -138,7 +140,7 @@ void PedestrianPlugin::update(double current_time, double step_time)
   const auto planning_speed = getPlanningSpeed() ? getPlanningSpeed().value() : 0.0;
 
   const auto optimized_velocity = optimizeVelocityWithConstraints(
-    orca_lines, planning_speed, math::geometry::castToVec(getNextGoal() - ego_pose.position),
+    orca_lines, planning_speed, boost::qvm::convert_to<geometry_msgs::msg::Vector3>(getNextGoal() - ego_pose.position),
     false);
   if (optimized_velocity) {
     updateEgoPose(optimized_velocity.value(), step_time);
@@ -166,7 +168,7 @@ void PedestrianPlugin::updateEgoPose(
   }
 
   ego_entity->setMapPose(map_pose);
-  ego_entity->setLinearVelocity(math::geometry::norm(velocity));
+  ego_entity->setLinearVelocity(boost::qvm::mag(velocity));
 }
 
 }  // namespace context_gamma_planner

@@ -25,14 +25,12 @@
 
 #include <algorithm>
 #include <behavior_tree_plugin/pedestrian/walk_straight_action.hpp>
+#include <boost/qvm/vec_operations.hpp>
 #include <cmath>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/bounding_box.hpp>
-#include <geometry/distance.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <geometry/spline/catmull_rom_spline.hpp>
-#include <geometry/transform.hpp>
-#include <geometry/vector3/norm.hpp>
-#include <geometry/vector3/operator.hpp>
 #include <get_parameter/get_parameter.hpp>
 #include <limits>
 #include <optional>
@@ -141,11 +139,11 @@ bool WalkStraightAction::isObstacleInFront(
     }
   } else {
     auto isObstacleInFrontOfPedestrian = [this](const double detection_horizon) {
-      using math::geometry::operator-;
+      using boost::qvm::operator-;
       const auto & pedestrian_pose = canonicalized_entity_status_->getMapPose();
       for (const auto & [_, entity_status] : other_entity_status_) {
         const auto & other_position = entity_status.getMapPose().position;
-        if (const auto distance = math::geometry::norm(other_position - pedestrian_pose.position);
+        if (const auto distance = boost::qvm::mag(other_position - pedestrian_pose.position);
             distance <= detection_horizon) {
           if (
             isPointInFront(pedestrian_pose, other_position) &&

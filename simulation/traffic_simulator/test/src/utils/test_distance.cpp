@@ -496,8 +496,7 @@ TEST_F(distanceTest_IntersectionMap, longitudinalDistance_adjacent_noOpposite_ch
 }
 
 /**
- * @note Test equality with math::geometry::getPolygonDistance
- * function result on intersecting bounding boxes.
+ * @note Test result correctness on intersecting bounding boxes.
  */
 TEST(distance, boundingBoxDistance_intersection)
 {
@@ -508,15 +507,11 @@ TEST(distance, boundingBoxDistance_intersection)
 
   const auto result_distance = traffic_simulator::distance::boundingBoxDistance(
     pose_from, bounding_box_from, pose_to, bounding_box_to);
-  const auto actual_distance =
-    math::geometry::getPolygonDistance(pose_from, bounding_box_from, pose_to, bounding_box_to);
   EXPECT_FALSE(result_distance.has_value());
-  EXPECT_FALSE(actual_distance.has_value());
 }
 
 /**
- * @note Test equality with math::geometry::getPolygonDistance
- * function result on disjoint bounding boxes.
+ * @note Test result correctness on disjoint bounding boxes.
  */
 TEST(distance, boundingBoxDistance_disjoint)
 {
@@ -527,12 +522,8 @@ TEST(distance, boundingBoxDistance_disjoint)
 
   const auto result_distance = traffic_simulator::distance::boundingBoxDistance(
     pose_from, bounding_box_from, pose_to, bounding_box_to);
-  const auto actual_distance =
-    math::geometry::getPolygonDistance(pose_from, bounding_box_from, pose_to, bounding_box_to);
   ASSERT_TRUE(result_distance.has_value());
-  ASSERT_TRUE(actual_distance.has_value());
-  EXPECT_NEAR(
-    actual_distance.value(), result_distance.value(), std::numeric_limits<double>::epsilon());
+  EXPECT_NEAR(result_distance.value(), 19.0, 1e-9);
 }
 
 /**

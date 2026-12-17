@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <boost/qvm/quat_operations.hpp>
+#include <boost/qvm/quat_vec_operations.hpp>
+#include <boost/qvm/vec_operations.hpp>
+#include <geometry/boost/qvm.hpp>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry_msgs/msg/vector3.hpp>
 #include <simple_sensor_simulator/sensor_simulation/lidar/raycaster.hpp>
@@ -25,16 +29,14 @@ namespace simple_sensor_simulator
 Raycaster::Entity::Entity(const traffic_simulator_msgs::EntityStatus & status)
 : entity_status(status)
 {
+  using boost::qvm::operator*;
+  using boost::qvm::operator+=;
+
   geometry_msgs::msg::Pose pose;
   simulation_interface::toMsg(entity_status.pose(), pose);
-  auto rotation = math::geometry::getRotationMatrix(pose.orientation);
   geometry_msgs::msg::Point center_point;
   simulation_interface::toMsg(entity_status.bounding_box().center(), center_point);
-  Eigen::Vector3d center(center_point.x, center_point.y, center_point.z);
-  center = rotation * center;
-  pose.position.x = pose.position.x + center.x();
-  pose.position.y = pose.position.y + center.y();
-  pose.position.z = pose.position.z + center.z();
+  pose.position += boost::qvm::normalized(pose.orientation) * center_point;
 
   primitive = std::make_unique<simple_sensor_simulator::primitives::Box>(
     entity_status.bounding_box().dimensions().x(), entity_status.bounding_box().dimensions().y(),
@@ -71,7 +73,8 @@ void Raycaster::setDirection(
     configuration.horizontal_resolution());
   rotation_matrices_.clear();
   for (const auto & q : quat_directions) {
-    rotation_matrices_.push_back(math::geometry::getRotationMatrix(q));
+    rotation_matrices_.push_back(
+      Eigen::Quaterniond(q.w, q.x, q.y, q.z).normalized().toRotationMatrix());
   }
 }
 

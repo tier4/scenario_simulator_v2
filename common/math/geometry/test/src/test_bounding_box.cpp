@@ -19,7 +19,6 @@
 #include <scenario_simulator_exception/exception.hpp>
 
 #include "expect_eq_macros.hpp"
-#include "geometry/distance.hpp"
 #include "test_utils.hpp"
 
 TEST(BoundingBox, getPointsFromBboxDefault)
@@ -108,125 +107,50 @@ TEST(BoundingBox, toPolygon2D_fullPose)
   EXPECT_BOOST_POINT_2D_AND_POINT_EQ(polygon.outer()[4], makePoint(x + 1.0, y + 2.0));
 }
 
-TEST(BoundingBox, getPolygonDistanceWithCollision)
+constexpr double EPS = 1e-3;
+
+geometry_msgs::msg::Pose getFilledPose()
 {
-  geometry_msgs::msg::Pose pose0;
-  traffic_simulator_msgs::msg::BoundingBox bbox0 = makeBbox(3.0, 3.0, 3.0);
-  geometry_msgs::msg::Pose pose1;
-  traffic_simulator_msgs::msg::BoundingBox bbox1 = makeBbox(1.0, 1.0, 1.0);
-  EXPECT_EQ(math::geometry::getPolygonDistance(pose0, bbox0, pose1, bbox1), std::nullopt);
+  geometry_msgs::msg::Pose pose;
+  pose.position = makePoint(1.0, 2.0, 3.0);
+  pose.orientation =
+    math::geometry::convertEulerAngleToQuaternion(makeVector(90.0 * M_PI / 180.0, 0.0));
+  return pose;
 }
 
-TEST(BoundingBox, getPolygonDistanceTouch)
+TEST(BoundingBox, transformPointsRealPose)
 {
-  geometry_msgs::msg::Pose pose0;
-  traffic_simulator_msgs::msg::BoundingBox bbox0 = makeBbox(4.0, 4.0, 4.0);
-  geometry_msgs::msg::Pose pose1 = makePose(3.0, 3.0, 3.0);
-  traffic_simulator_msgs::msg::BoundingBox bbox1 = makeBbox(2.0, 2.0, 2.0);
-  EXPECT_EQ(math::geometry::getPolygonDistance(pose0, bbox0, pose1, bbox1), std::nullopt);
+  geometry_msgs::msg::Pose pose = getFilledPose();
+  std::vector<geometry_msgs::msg::Point> points{makePoint(1.0, 2.0, 3.0), makePoint(1.0, 4.0, 3.0)};
+
+  geometry_msgs::msg::Point ans0 = makePoint(2.0, -1.0, 5.0);
+  geometry_msgs::msg::Point ans1 = makePoint(2.0, -1.0, 7.0);
+
+  std::vector<geometry_msgs::msg::Point> ans = math::geometry::transformPoints(pose, points);
+  EXPECT_EQ(ans.size(), size_t(2));
+  EXPECT_POINT_NEAR(ans[0], ans0, EPS);
+  EXPECT_POINT_NEAR(ans[1], ans1, EPS);
 }
 
-TEST(BoundingBox, getPolygonDistanceWithoutCollision)
+TEST(BoundingBox, transformPointsNoPose)
 {
-  geometry_msgs::msg::Pose pose0;
-  traffic_simulator_msgs::msg::BoundingBox bbox0 = makeBbox(3.0, 3.0, 3.0);
-  geometry_msgs::msg::Pose pose1 = makePose(0.0, 5.0);
-  traffic_simulator_msgs::msg::BoundingBox bbox1 = makeBbox(1.0, 1.0, 1.0);
-  const auto ans = math::geometry::getPolygonDistance(pose0, bbox0, pose1, bbox1);
-  EXPECT_TRUE(ans);
-  EXPECT_DOUBLE_EQ(ans.value(), 3.0);
+  geometry_msgs::msg::Pose pose;
+  std::vector<geometry_msgs::msg::Point> points{makePoint(1.0, 2.0, 3.0), makePoint(1.0, 4.0, 3.0)};
+
+  std::vector<geometry_msgs::msg::Point> ans = math::geometry::transformPoints(pose, points);
+  EXPECT_EQ(ans.size(), size_t(2));
+  EXPECT_POINT_NEAR(ans[0], points[0], EPS);
+  EXPECT_POINT_NEAR(ans[1], points[1], EPS);
 }
 
-TEST(BoundingBox, getClosestPoses)
+TEST(BoundingBox, transformPointsEmptyVector)
 {
-  traffic_simulator_msgs::msg::BoundingBox bbox = makeBbox(1.0, 1.0, 1.0);
-  geometry_msgs::msg::Pose pose0;
-  geometry_msgs::msg::Pose pose1 = makePose(5.0, 5.0);
+  geometry_msgs::msg::Pose pose = getFilledPose();
+  std::vector<geometry_msgs::msg::Point> points;
 
-  {
-    const auto actual = math::geometry::getClosestPoses(pose0, bbox, pose1, bbox);
-    ASSERT_TRUE(actual);
-
-    geometry_msgs::msg::Pose expected_pose0 = makePose(0.5, 0.5);
-    geometry_msgs::msg::Pose expected_pose1 = makePose(4.5, 4.5);
-    EXPECT_POSE_EQ(actual.value().first, expected_pose1);
-    EXPECT_POSE_EQ(actual.value().second, expected_pose0);
-  }
-
-  {  // reverse order
-    const auto actual = math::geometry::getClosestPoses(pose1, bbox, pose0, bbox);
-    ASSERT_TRUE(actual);
-
-    geometry_msgs::msg::Pose expected_pose0 = makePose(0.5, 0.5);
-    geometry_msgs::msg::Pose expected_pose1 = makePose(4.5, 4.5);
-    EXPECT_POSE_EQ(actual.value().first, expected_pose0);
-    EXPECT_POSE_EQ(actual.value().second, expected_pose1);
-  }
-}
-
-TEST(BoundingBox, getClosestPosesWithAlmostTouch)
-{
-  traffic_simulator_msgs::msg::BoundingBox bbox0 = makeBbox(1.0, 1.0, 1.0);
-  geometry_msgs::msg::Pose pose0;
-  traffic_simulator_msgs::msg::BoundingBox bbox1 = makeBbox(1.0, 10.0, 1.0);
-  geometry_msgs::msg::Pose pose1 = makePose(1.1, 0.0);
-
-  {
-    const auto actual = math::geometry::getClosestPoses(pose0, bbox0, pose1, bbox1);
-    ASSERT_TRUE(actual);
-    const auto distance = math::geometry::getDistance(actual.value().first, actual.value().second);
-    EXPECT_NEAR(distance, 0.1, 0.0001);
-  }
-
-  {  // reverse order
-    const auto actual = math::geometry::getClosestPoses(pose1, bbox1, pose0, bbox0);
-    ASSERT_TRUE(actual);
-    const auto distance = math::geometry::getDistance(actual.value().first, actual.value().second);
-    EXPECT_NEAR(distance, 0.1, 0.0001);
-  }
-}
-
-TEST(BoundingBox, getClosestPosesWithIntersection)
-{
-  traffic_simulator_msgs::msg::BoundingBox bbox = makeBbox(1.0, 1.0, 1.0);
-  geometry_msgs::msg::Pose pose0;
-  geometry_msgs::msg::Pose pose1 = makePose(0.6, 0.6);
-
-  const auto actual = math::geometry::getClosestPoses(pose0, bbox, pose1, bbox);
-  ASSERT_FALSE(actual);
-}
-
-TEST(BoundingBox, getClosestPointOnPolygonAtVertex)
-{
-  const auto pose = geometry_msgs::msg::Pose();
-  const auto bounding_box = makeBbox(2.0, 2.0, 2.0);
-  const auto polygon = math::geometry::toPolygon2D(pose, bounding_box);
-  const auto query_point = math::geometry::toBoostPoint(makePoint(1.0, 1.0));
-  const auto result = math::geometry::getClosestPointOnPolygon(query_point, polygon);
-  EXPECT_DOUBLE_EQ(result.x(), 1.0);
-  EXPECT_DOUBLE_EQ(result.y(), 1.0);
-}
-
-TEST(BoundingBox, getClosestPointOnPolygonNearEdge)
-{
-  const auto pose = geometry_msgs::msg::Pose();
-  const auto bounding_box = makeBbox(2.0, 2.0, 2.0);
-  const auto polygon = math::geometry::toPolygon2D(pose, bounding_box);
-  const auto query_point = math::geometry::toBoostPoint(makePoint(0.5, 2.0));
-  const auto result = math::geometry::getClosestPointOnPolygon(query_point, polygon);
-  EXPECT_DOUBLE_EQ(result.x(), 0.5);
-  EXPECT_DOUBLE_EQ(result.y(), 1.0);
-}
-
-TEST(BoundingBox, getClosestPointOnPolygonDiagonal)
-{
-  const auto pose = geometry_msgs::msg::Pose();
-  const auto bounding_box = makeBbox(2.0, 2.0, 2.0);
-  const auto polygon = math::geometry::toPolygon2D(pose, bounding_box);
-  const auto query_point = math::geometry::toBoostPoint(makePoint(2.0, 2.0));
-  const auto result = math::geometry::getClosestPointOnPolygon(query_point, polygon);
-  EXPECT_DOUBLE_EQ(result.x(), 1.0);
-  EXPECT_DOUBLE_EQ(result.y(), 1.0);
+  std::vector<geometry_msgs::msg::Point> ans;
+  EXPECT_NO_THROW(ans = math::geometry::transformPoints(pose, points));
+  EXPECT_EQ(ans.size(), size_t(0));
 }
 
 int main(int argc, char ** argv)
