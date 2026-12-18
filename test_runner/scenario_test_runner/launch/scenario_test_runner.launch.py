@@ -95,6 +95,7 @@ def launch_setup(context, *args, **kwargs):
     launch_rviz                                 = LaunchConfiguration("launch_rviz",                                 default=False)
     launch_simple_sensor_simulator              = LaunchConfiguration("launch_simple_sensor_simulator",              default=True)
     launch_visualization                        = LaunchConfiguration("launch_visualization",                        default=True)
+    mrm_behavior_name_source                    = LaunchConfiguration("mrm_behavior_name_source",                    default="legacy")
     output_directory                            = LaunchConfiguration("output_directory",                            default=Path("/tmp"))
     override_parameters                         = LaunchConfiguration("override_parameters",                         default="")
     parameter_file_path                         = LaunchConfiguration("parameter_file_path",                         default=Path(get_package_share_directory("scenario_test_runner")) / "config/parameters.yaml")
@@ -105,9 +106,11 @@ def launch_setup(context, *args, **kwargs):
     record                                      = LaunchConfiguration("record",                                      default=True)
     record_option                               = LaunchConfiguration("record_option",                               default="")
     record_storage_id                           = LaunchConfiguration("record_storage_id",                           default="")
+    reset_mrm_after_initialization              = LaunchConfiguration("reset_mrm_after_initialization",              default=False)
     rviz_config                                 = LaunchConfiguration("rviz_config",                                 default=default_rviz_config_file())
     scenario                                    = LaunchConfiguration("scenario",                                    default=Path("/dev/null"))
     sensor_model                                = LaunchConfiguration("sensor_model",                                default="")
+    simulator_core_shutdown_threshold           = LaunchConfiguration("simulator_core_shutdown_threshold",           default=30)
     sigterm_timeout                             = LaunchConfiguration("sigterm_timeout",                             default=30)
     simulate_localization                       = LaunchConfiguration("simulate_localization",                       default=True)
     speed_condition                             = LaunchConfiguration("speed_condition",                             default="legacy")
@@ -135,6 +138,7 @@ def launch_setup(context, *args, **kwargs):
     print(f"launch_autoware                             := {launch_autoware.perform(context)}")
     print(f"launch_rviz                                 := {launch_rviz.perform(context)}")
     print(f"launch_visualization                        := {launch_visualization.perform(context)}")
+    print(f"mrm_behavior_name_source                    := {mrm_behavior_name_source.perform(context)}")
     print(f"output_directory                            := {output_directory.perform(context)}")
     print(f"override_parameters                         := {override_parameters.perform(context)}")
     print(f"parameter_file_path                         := {parameter_file_path.perform(context)}")
@@ -145,9 +149,11 @@ def launch_setup(context, *args, **kwargs):
     print(f"record                                      := {record.perform(context)}")
     print(f"record_option                               := {record_option.perform(context)}")
     print(f"record_storage_id                           := {record_storage_id.perform(context)}")
+    print(f"reset_mrm_after_initialization              := {reset_mrm_after_initialization.perform(context)}")
     print(f"rviz_config                                 := {rviz_config.perform(context)}")
     print(f"scenario                                    := {scenario.perform(context)}")
     print(f"sensor_model                                := {sensor_model.perform(context)}")
+    print(f"simulator_core_shutdown_threshold           := {simulator_core_shutdown_threshold.perform(context)}")
     print(f"sigterm_timeout                             := {sigterm_timeout.perform(context)}")
     print(f"simulate_localization                       := {simulate_localization.perform(context)}")
     print(f"speed_condition                             := {speed_condition.perform(context)}")
@@ -176,6 +182,7 @@ def launch_setup(context, *args, **kwargs):
             {"initialize_duration": initialize_duration},
             {"initialize_localization": initialize_localization},
             {"launch_autoware": launch_autoware},
+            {"mrm_behavior_name_source": mrm_behavior_name_source},
             {"pedestrian_ignore_see_around": pedestrian_ignore_see_around},
             {"port": port},
             {"publish_empty_context" : publish_empty_context},
@@ -183,8 +190,10 @@ def launch_setup(context, *args, **kwargs):
             {"record": record},
             {"record_option": record_option},
             {"record_storage_id": record_storage_id},
+            {"reset_mrm_after_initialization": reset_mrm_after_initialization},
             {"rviz_config": rviz_config},
             {"sensor_model": sensor_model},
+            {"simulator_core_shutdown_threshold": simulator_core_shutdown_threshold},
             {"simulate_localization": simulate_localization},
             {"speed_condition": speed_condition},
             {"status_monitor_threshold": status_monitor_threshold},
@@ -251,15 +260,18 @@ def launch_setup(context, *args, **kwargs):
         DeclareLaunchArgument("initialize_localization",                     default_value=initialize_localization                    ),
         DeclareLaunchArgument("launch_autoware",                             default_value=launch_autoware                            ),
         DeclareLaunchArgument("launch_rviz",                                 default_value=launch_rviz                                ),
+        DeclareLaunchArgument("mrm_behavior_name_source",                    default_value=mrm_behavior_name_source                   ),
         DeclareLaunchArgument("output_directory",                            default_value=output_directory                           ),
         DeclareLaunchArgument("parameter_file_path",                         default_value=parameter_file_path                        ),
         DeclareLaunchArgument("pedestrian_ignore_see_around",                default_value=pedestrian_ignore_see_around               ),
         DeclareLaunchArgument("publish_empty_context",                       default_value=publish_empty_context                      ),
         DeclareLaunchArgument("publish_visualization",                       default_value=publish_visualization                      ),
         DeclareLaunchArgument("record_option",                               default_value=record_option                              ),
+        DeclareLaunchArgument("reset_mrm_after_initialization",              default_value=reset_mrm_after_initialization             ),
         DeclareLaunchArgument("rviz_config",                                 default_value=rviz_config                                ),
         DeclareLaunchArgument("scenario",                                    default_value=scenario                                   ),
         DeclareLaunchArgument("sensor_model",                                default_value=sensor_model                               ),
+        DeclareLaunchArgument("simulator_core_shutdown_threshold",           default_value=simulator_core_shutdown_threshold          ),
         DeclareLaunchArgument("sigterm_timeout",                             default_value=sigterm_timeout                            ),
         DeclareLaunchArgument("simulate_localization",                       default_value=simulate_localization                      ),
         DeclareLaunchArgument("speed_condition",                             default_value=speed_condition                            ),

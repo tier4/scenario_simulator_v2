@@ -16,11 +16,15 @@
 #define CONCEALER__AUTOWARE_USER_HPP_
 
 #include <sys/wait.h>
+#include <memory>
+#include <string>
+#include <unordered_map>
 
 #include <autoware_adapi_v1_msgs/msg/mrm_state.hpp>
 #include <autoware_adapi_v1_msgs/srv/change_operation_mode.hpp>
 #include <autoware_adapi_v1_msgs/srv/clear_route.hpp>
 #include <autoware_adapi_v1_msgs/srv/initialize_localization.hpp>
+#include <autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>
 #include <autoware_adapi_v1_msgs/srv/set_route.hpp>
 #include <autoware_adapi_v1_msgs/srv/set_route_points.hpp>
 #include <autoware_control_msgs/msg/control.hpp>
@@ -40,6 +44,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <tier4_external_api_msgs/msg/emergency.hpp>
 #include <tier4_external_api_msgs/srv/engage.hpp>
+#include <tier4_external_api_msgs/srv/reset_mrm.hpp>
 #include <tier4_external_api_msgs/srv/set_velocity_limit.hpp>
 #include <tier4_rtc_msgs/msg/cooperate_status_array.hpp>
 #include <tier4_rtc_msgs/srv/auto_mode_with_module.hpp>
@@ -65,6 +70,27 @@ struct FieldOperatorApplication : public rclcpp::Node
 
   std::string minimum_risk_maneuver_behavior;
 
+  /*
+     How an MRM behavior number is named: "legacy" or "description" (see the callback of
+     getMrmState). Read once in the constructor and only read afterwards, so it is shared by the
+     thread that spins the executor and the task queue thread without synchronization.
+  */
+  const std::string mrm_behavior_name_source;
+
+  /*
+     Whether to reset MRM through /system/mrm/reset after the initialization. Read once in the
+     constructor and only read afterwards, in the same way as mrm_behavior_name_source.
+  */
+  const bool reset_mrm_after_initialization;
+
+  /*
+     Names of MRM behaviors listed by /api/fail_safe/list_mrm_description (keyed by behavior number).
+     Used only when mrm_behavior_name_source is "description", and null until they are loaded.
+     They are loaded in the task queue thread and read in the thread that spins the executor, so the
+     pointer is accessed with std::atomic_store / std::atomic_load in the same way as Subscriber.
+  */
+  std::shared_ptr<const std::unordered_map<std::uint16_t, std::string>> mrm_behavior_names;
+
   // clang-format off
   using AutowareState                   = autoware_system_msgs::msg::AutowareState;
   using Control                         = autoware_control_msgs::msg::Control;
@@ -86,6 +112,8 @@ struct FieldOperatorApplication : public rclcpp::Node
   using CooperateCommands               = tier4_rtc_msgs::srv::CooperateCommands;
   using Engage                          = tier4_external_api_msgs::srv::Engage;
   using InitializeLocalization          = autoware_adapi_v1_msgs::srv::InitializeLocalization;
+  using ListMrmDescription              = autoware_adapi_v1_msgs::srv::ListMrmDescription;
+  using ResetMrm                        = tier4_external_api_msgs::srv::ResetMrm;
   using SetRoute                        = autoware_adapi_v1_msgs::srv::SetRoute;
   using SetRoutePoints                  = autoware_adapi_v1_msgs::srv::SetRoutePoints;
   using AutoModeWithModule              = tier4_rtc_msgs::srv::AutoModeWithModule;
@@ -119,6 +147,8 @@ struct FieldOperatorApplication : public rclcpp::Node
   Service<SetVelocityLimit>       requestSetVelocityLimit;
   Service<ChangeOperationMode>    requestEnableAutowareControl;
   Service<ChangeOperationMode>    requestChangeToStop;
+  Service<ListMrmDescription>     requestListMrmDescription;
+  Service<ResetMrm>               requestResetMrm;
   // clang-format on
 
   rclcpp::executors::SingleThreadedExecutor executor;
@@ -166,6 +196,10 @@ struct FieldOperatorApplication : public rclcpp::Node
   auto engaged() const -> bool;
 
   auto initialize(const geometry_msgs::msg::Pose &) -> void;
+
+  auto loadMrmBehaviorNames() -> void;
+
+  auto resetMrmAfterInitialization() -> void;
 
   [[deprecated(
     "This function was deprecated since version 16.5.0 (released on 20250603). It will be deleted "
