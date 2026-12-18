@@ -347,6 +347,8 @@ struct TrajectorySelectorStage::Impl
   std::shared_ptr<autoware::route_handler::RouteHandler> route_handler;
   std::vector<std::string> generator_name_prefixes;
   std::int64_t fallback_period_ns{0};
+  // trigger_mode_: MAIN at start and on each generative message, BACKUP once the fallback timer fires.
+  SelectorVerdict::Trigger trigger_mode{SelectorVerdict::Trigger::MAIN};
   // TrajectoryValidatorDiagnostic's configuration: filter -> (action -> status name), and every
   // status it tracks.
   validator::FilterConfiguredActionsMap configured_actions;
@@ -415,12 +417,23 @@ SelectorVerdict TrajectorySelectorStage::on_generative(
 {
   set_node_time(*impl_->node, now_ns);
   impl_->concatenator->add_candidate(candidates);
+  impl_->trigger_mode = SelectorVerdict::Trigger::MAIN;
   return impl_->process_trajectories(inputs, SelectorVerdict::Trigger::MAIN);
 }
 
 SelectorVerdict TrajectorySelectorStage::on_fallback(const PlanningInputs & inputs, std::int64_t now_ns)
 {
   set_node_time(*impl_->node, now_ns);
+  impl_->trigger_mode = SelectorVerdict::Trigger::BACKUP;
+  return impl_->process_trajectories(inputs, SelectorVerdict::Trigger::BACKUP);
+}
+
+std::optional<SelectorVerdict> TrajectorySelectorStage::on_backup(
+  const CandidateTrajectories & candidates, const PlanningInputs & inputs, std::int64_t now_ns)
+{
+  set_node_time(*impl_->node, now_ns);
+  impl_->concatenator->add_candidate(candidates);
+  if (impl_->trigger_mode != SelectorVerdict::Trigger::BACKUP) return std::nullopt;
   return impl_->process_trajectories(inputs, SelectorVerdict::Trigger::BACKUP);
 }
 
@@ -549,6 +562,10 @@ SelectorVerdict TrajectorySelectorStage::Impl::process_trajectories(
   const auto adapted = adapter->get_trajectory(scored);
   if (!adapted) return verdict;
   verdict.trajectory = adapted->trajectory;
+#ifdef LR_ADAPTER_BEST_GENERATOR
+  verdict.best_generator = adapted->best_generator_name;
+  verdict.best_score = adapted->best_score;
+#endif
   verdict.turn_indicators = adapted->turn_indicators;
   verdict.turn_indicators->stamp = node->now();
   return verdict;

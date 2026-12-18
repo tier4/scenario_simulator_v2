@@ -141,6 +141,11 @@ struct SelectorVerdict
   std::map<std::string, std::int8_t> statuses;
   // The node name the statuses are published under ("<node>: <status>" in /diagnostics).
   std::string node_name;
+  // The generator of the selected trajectory and its score, as the adapter logs them ("best generator:
+  // ... score: ..."); empty where the adapter does not tell (LR_ADAPTER_BEST_GENERATOR unset) or nothing
+  // was selected.
+  std::string best_generator;
+  float best_score{0.0F};
 
   std::vector<std::string> errors() const;  // status names at ERROR
   // The statuses as the node's DiagnosticsInterfaces publish them, in one array.
@@ -161,6 +166,13 @@ public:
     const CandidateTrajectories & candidates, const PlanningInputs & inputs, std::int64_t now_ns);
   // on_fallback_timer: no generative message for fallback_period (the buffered candidates again).
   SelectorVerdict on_fallback(const PlanningInputs & inputs, std::int64_t now_ns);
+#ifndef LR_SELECTOR_SEPARATE_RANKER
+  // on_trajectories: a backup message (~/input/trajectories_backup, the safety planner's) arrives. It is
+  // buffered; only when the fallback timer has fired since the last generative message (trigger mode
+  // BACKUP) does the node select at once, and then it resets the timer. nullopt: buffered only.
+  std::optional<SelectorVerdict> on_backup(
+    const CandidateTrajectories & candidates, const PlanningInputs & inputs, std::int64_t now_ns);
+#endif
 
   std::int64_t fallback_period_ns() const;
 

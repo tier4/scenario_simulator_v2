@@ -43,6 +43,9 @@ find_package(ament_cmake_auto REQUIRED)
 #                        (simple_trajectory_ranker) and the adapter are nodes of their own, and the planner,
 #                        not the adapter, publishes /planning/turn_indicators_cmd (autoware_trajectory_ranker
 #                        installs no trajectory_ranker_wrapper.hpp)
+#   LR_ADAPTER_BEST_GENERATOR  the adapter's result names the selected generator and its score
+#   LR_SAFETY_PLANNER    the underlay has autoware_safety_planner and src/vendor/autoware_safety_planner matches
+#                        it (see the block below): the runner can run it as the backup generator
 function(lr_find_header out pkg rel)
   set(dirs ${${pkg}_INCLUDE_DIRS})
   if(${pkg}_DIR)
@@ -103,6 +106,8 @@ set(LR_ML_PLANNER_JERK 0)
 set(LR_ML_PLANNER_LINE_STRING_STEP 0)
 set(LR_ML_PLANNER_TURN_INDICATOR_HOLD 0)
 set(LR_SELECTOR_SEPARATE_RANKER 0)
+set(LR_ADAPTER_BEST_GENERATOR 0)
+set(LR_SAFETY_PLANNER 0)
 find_package(autoware_map_based_prediction QUIET)
 if(autoware_map_based_prediction_FOUND)
   lr_header_mentions(LR_MBP_WRAPPER_NODE autoware_map_based_prediction
@@ -177,6 +182,68 @@ if(autoware_trajectory_ranker_FOUND)
     set(LR_SELECTOR_SEPARATE_RANKER 1)
   endif()
 endif()
+if(autoware_trajectory_adapter_FOUND)
+  lr_header_mentions(LR_ADAPTER_BEST_GENERATOR autoware_trajectory_adapter
+    autoware/trajectory_adapter/trajectory_adapter.hpp "best_generator_name")
+endif()
+# The safety planner (--safety-planner on): its headers are not installed, so the runner compiles against
+# the copies in src/vendor/autoware_safety_planner and links the installed libraries. A copy that is not the
+# header the library was built from gives a SafetyPlanner of another layout, so the stage is built only
+# when the copies are known to match: against the underlay's own sources where the workspace keeps them
+# (a CI image keeps src/), else by the generated parameter header (the Params the library was built
+# with) against the one recorded with the copies. Its selector side is that of the J6 CI node
+# (on_trajectories), not of the separate-ranker universe.
+set(LR_SAFETY_PLANNER_COPIES
+  safety_planner.hpp context.hpp type_alias.hpp constraint.hpp
+  constraint_generator/constraint_generator_interface.hpp
+  trajectory_planner/trajectory_planner_interface.hpp utils/route_tracking.hpp)
+set(LR_SAFETY_PLANNER_VENDOR ${CMAKE_CURRENT_SOURCE_DIR}/src/vendor/autoware_safety_planner)
+set(lr_safety_planner_why "the underlay has no autoware_safety_planner")
+find_package(autoware_safety_planner QUIET)
+if(autoware_safety_planner_FOUND AND autoware_safety_planner_DIR AND LR_SELECTOR_SEPARATE_RANKER)
+  set(lr_safety_planner_why "the separate-ranker selector")
+elseif(autoware_safety_planner_FOUND AND autoware_safety_planner_DIR)
+  get_filename_component(sp_ws "${autoware_safety_planner_DIR}/../../../../.." ABSOLUTE)
+  file(GLOB sp_sources LIST_DIRECTORIES true
+    "${sp_ws}/src/*/autoware_safety_planner/src"
+    "${sp_ws}/src/*/*/autoware_safety_planner/src"
+    "${sp_ws}/src/*/*/*/autoware_safety_planner/src"
+    "${sp_ws}/src/*/*/*/*/autoware_safety_planner/src")
+  if(sp_sources)
+    list(GET sp_sources 0 sp_source)
+    set(LR_SAFETY_PLANNER 1)
+    foreach(copy IN LISTS LR_SAFETY_PLANNER_COPIES)
+      file(SHA256 "${LR_SAFETY_PLANNER_VENDOR}/${copy}" copy_hash)
+      if(EXISTS "${sp_source}/${copy}")
+        file(SHA256 "${sp_source}/${copy}" source_hash)
+      else()
+        set(source_hash "")
+      endif()
+      if(NOT copy_hash STREQUAL source_hash)
+        set(LR_SAFETY_PLANNER 0)
+        set(lr_safety_planner_why "the copy ${copy} differs from ${sp_source}/${copy}")
+      endif()
+    endforeach()
+    if(LR_SAFETY_PLANNER)
+      set(lr_safety_planner_why "the copies match ${sp_source}")
+    endif()
+  else()
+    lr_find_header(sp_params autoware_safety_planner autoware_safety_planner/safety_planner_parameters.hpp)
+    file(READ "${LR_SAFETY_PLANNER_VENDOR}/PARAMETERS_SHA256" sp_params_expected)
+    string(STRIP "${sp_params_expected}" sp_params_expected)
+    set(sp_params_hash "")
+    if(sp_params)
+      file(SHA256 "${sp_params}" sp_params_hash)
+    endif()
+    if(sp_params_hash STREQUAL sp_params_expected)
+      set(LR_SAFETY_PLANNER 1)
+      set(lr_safety_planner_why "no sources in ${sp_ws}/src; the parameter header matches the copies' record")
+    else()
+      set(lr_safety_planner_why "no sources in ${sp_ws}/src, and the parameter header ${sp_params} is not the copies'")
+    endif()
+  endif()
+endif()
+message(STATUS "lockstep_runner: safety planner=${LR_SAFETY_PLANNER} (${lr_safety_planner_why})")
 # The copied headers of src/vendor must be those of the sources the installed library was built from (see
 # src/vendor/README.md): a Graph the library constructs that is larger than the header says writes past the
 # object the runner allocated. The library says which one it is: a later diagnostic_graph_aggregator has
@@ -201,7 +268,8 @@ endif()
 message(STATUS "lockstep_runner: diagnostic_graph_aggregator headers from ${LR_GRAPH_VENDOR}")
 foreach(feature LR_MBP_WRAPPER_NODE LR_MBP_PRIORITY LR_MBP_PATH_CUT LR_MBP_OBJECT_DECEL LR_MBP_REMAP_LABELS
                 LR_MBP_VRU_MARKERS LR_MBP_LC_SUPPRESSION LR_MBP_VRU_MAX_DECEL LR_CV_NODE_PARAMS LR_CTRL_TRAJECTORY_RECEIVED_AT LR_CTRL_WRAPPER_NODE LR_CTRL_INTERFACE LR_CV_WRAPPER_NODE LR_CV_HAZARD LR_CV_BOUNDARY LR_ML_PLANNER_ACCEL LR_PLANNING_WRAPPER_NODE
-                LR_ML_PLANNER_JERK LR_ML_PLANNER_LINE_STRING_STEP LR_ML_PLANNER_TURN_INDICATOR_HOLD LR_SELECTOR_SEPARATE_RANKER)
+                LR_ML_PLANNER_JERK LR_ML_PLANNER_LINE_STRING_STEP LR_ML_PLANNER_TURN_INDICATOR_HOLD LR_SELECTOR_SEPARATE_RANKER
+                LR_ADAPTER_BEST_GENERATOR LR_SAFETY_PLANNER)
   if(${feature})
     add_compile_definitions(${feature}=1)
   endif()
@@ -231,7 +299,7 @@ message(STATUS "lockstep_runner: MBP wrapper node=${LR_MBP_WRAPPER_NODE} priorit
   "vru markers=${LR_MBP_VRU_MARKERS} lc suppression=${LR_MBP_LC_SUPPRESSION} vru max decel=${LR_MBP_VRU_MAX_DECEL}; control wrapper node=${LR_CTRL_WRAPPER_NODE} control interface=${LR_CTRL_INTERFACE} trajectory received at=${LR_CTRL_TRAJECTORY_RECEIVED_AT}; "
   "control_validator wrapper node=${LR_CV_WRAPPER_NODE} node params=${LR_CV_NODE_PARAMS} hazard=${LR_CV_HAZARD} boundary=${LR_CV_BOUNDARY}; planner acceleration=${LR_ML_PLANNER_ACCEL} jerk=${LR_ML_PLANNER_JERK} line string step=${LR_ML_PLANNER_LINE_STRING_STEP} "
   "turn indicator hold=${LR_ML_PLANNER_TURN_INDICATOR_HOLD} planning wrapper node=${LR_PLANNING_WRAPPER_NODE} "
-  "separate ranker=${LR_SELECTOR_SEPARATE_RANKER} "
+  "separate ranker=${LR_SELECTOR_SEPARATE_RANKER} adapter best generator=${LR_ADAPTER_BEST_GENERATOR} "
   "ENABLE_AGNOCAST=$ENV{ENABLE_AGNOCAST}")
 
 # The runner drives the in-process headless ego, which exists only in SSV2_HEADLESS_EGO builds
@@ -447,8 +515,38 @@ if(SSV2_HEADLESS_EGO)
   if(NOT TARGET lockstep_runner_replay)
     list(APPEND lockstep_runner_sources src/null_objects.cpp)
   endif()
+  if(LR_SAFETY_PLANNER)
+    list(APPEND lockstep_runner_sources src/safety_planner_stage.cpp)
+    # Only this translation unit sees the copied headers (they bring their own aliases into
+    # autoware::safety_planner).
+    set_source_files_properties(src/safety_planner_stage.cpp PROPERTIES
+      INCLUDE_DIRECTORIES "${LR_SAFETY_PLANNER_VENDOR}")
+  endif()
   ament_auto_add_executable(lockstep_runner ${lockstep_runner_sources})
   lockstep_runner_target(lockstep_runner)
+  if(LR_SAFETY_PLANNER)
+    # What the copied headers include, and the libraries: SafetyPlanner (_lib) and track_current_lanelet
+    # (_common, static). The plugins are loaded at run time through pluginlib, as the node loads them.
+    set(lockstep_safety_planner_deps
+      autoware_safety_planner autoware_internal_debug_msgs autoware_trajectory autoware_utils_geometry
+      sensor_msgs tl_expected unique_identifier_msgs visualization_msgs)
+    foreach(dep IN LISTS lockstep_safety_planner_deps)
+      find_package(${dep} REQUIRED)
+      target_include_directories(lockstep_runner SYSTEM PRIVATE ${${dep}_INCLUDE_DIRS})
+    endforeach()
+    get_filename_component(sp_prefix "${autoware_safety_planner_DIR}/../../.." ABSOLUTE)
+    # The package exports no include directory; its one installed header (the generated parameters) is
+    # under the prefix's include/.
+    target_include_directories(lockstep_runner SYSTEM PRIVATE "${sp_prefix}/include")
+    find_library(SAFETY_PLANNER_LIBRARY autoware_safety_planner_lib HINTS "${sp_prefix}/lib" NO_DEFAULT_PATH)
+    find_library(SAFETY_PLANNER_COMMON_LIBRARY NAMES libautoware_safety_planner_common.a
+      HINTS "${sp_prefix}/lib" NO_DEFAULT_PATH)
+    if(NOT SAFETY_PLANNER_LIBRARY OR NOT SAFETY_PLANNER_COMMON_LIBRARY)
+      message(FATAL_ERROR "autoware_safety_planner's libraries not found in ${sp_prefix}/lib")
+    endif()
+    target_link_libraries(lockstep_runner ${SAFETY_PLANNER_LIBRARY} ${SAFETY_PLANNER_COMMON_LIBRARY})
+    ament_target_dependencies(lockstep_runner ${lockstep_safety_planner_deps})
+  endif()
   if(TARGET lockstep_runner_replay)
     target_compile_definitions(lockstep_runner PRIVATE LOCKSTEP_RUNNER_WITH_REPLAYER)
     target_link_libraries(lockstep_runner lockstep_runner_replay)

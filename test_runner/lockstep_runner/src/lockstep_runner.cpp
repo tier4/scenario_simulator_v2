@@ -27,6 +27,9 @@
 //      are any, go through the trajectory modifier (plugins per candidate) and the trajectory selector
 //      (filters -> ranker -> adapter), whose trajectory is /planning/trajectory; the selector's
 //      fallback timer runs when no candidate came for its period
+//   3a. (--safety-planner on, before 3 in a tick) the safety planner every 100 ms; its Normal / Cautious
+//      candidates go to the selector's backup input (buffered, and selected at once in the backup
+//      trigger mode). Without it the selector has the ML planner's candidates only
 //   4. MPC / PID on the latest trajectory the selector made available (planner->control delay); its
 //      predicted trajectory goes to control_validator and to MPPI
 //   5. vehicle_cmd_gate on each command (the controller's; in an emergency also the emergency stop
@@ -47,6 +50,8 @@
 //     [--test-disable-mppi 1]  (test only: mppi_optimizer.enabled false in the modifier)
 //     [--test-hold-pause-until S]  (test only: once the gate has paused, keep it paused until scenario time S)
 //     [--test-planner-queue all]  (test only: hand the planner every message since its last cycle, not the newest)
+//     [--safety-planner on|off]  (default off; on: autoware_safety_planner as the backup generator, see 3a)
+//     [--safety-planner-offset-ns N]  (its 10 Hz timer's phase; default 0, before the ML planner in a tick)
 //     [--test-planner-signals <file>]  (test only: the planner gets psim's recorded traffic signals, in log order
 //       with the empty arrays, from tools' psim_signals.py output, instead of the bag's)
 //     (--test-signals replaces the recorded signals with every light of the map in that color)
@@ -63,6 +68,9 @@
 #include "ego_adapter.hpp"
 #include "param_io.hpp"
 #include "planning.hpp"
+#ifdef LR_SAFETY_PLANNER
+#include "safety_planner_stage.hpp"
+#endif
 #include <lockstep_runner/control.hpp>
 #ifdef LOCKSTEP_RUNNER_WITH_REPLAYER
 #include <lockstep_runner/map.hpp>
@@ -189,6 +197,8 @@ constexpr const char * TOPIC_CONTROL = "/control/command/control_cmd";
 constexpr const char * TOPIC_PREDICTED_OBJECTS = "/perception/object_recognition/objects";
 constexpr const char * TOPIC_PLANNER_CANDIDATES = "/planning/generator/diffusion_planner/candidate_trajectories";
 constexpr const char * TOPIC_MODIFIED_CANDIDATES = "/planning/generator/candidate_trajectories";
+// The safety planner's output (diffusion_planner.launch.xml's output_candidate_trajectories for it).
+constexpr const char * TOPIC_BACKUP_CANDIDATES = "/planning/generator/minimum_rule_based/candidate_trajectories";
 constexpr const char * TOPIC_DIAGNOSTICS = "/diagnostics";
 constexpr const char * TOPIC_MRM_STATE = "/api/fail_safe/mrm_state";
 constexpr const char * TOPIC_SYSTEM_MRM_STATE = "/system/fail_safe/mrm_state";
@@ -232,6 +242,10 @@ struct Options
   std::string mcap_profile = "full";      // full | eval
   std::string map_cache_dir;
   bool no_trace = false;
+  // The backup generator (diffusion_planner.launch.xml's enable_safety_planner). Off by default, so that
+  // the runs without it stay as they were.
+  bool safety_planner = false;
+  Nanoseconds safety_planner_offset_ns = 0;
 };
 
 Options parse(int argc, char ** argv)
@@ -274,6 +288,11 @@ Options parse(int argc, char ** argv)
     else if (arg == "--objects") o.objects_mode = value;
     else if (arg == "--mcap-profile") o.mcap_profile = value;
     else if (arg == "--map-cache-dir") o.map_cache_dir = value;
+    else if (arg == "--safety-planner") {
+      if (value != "on" && value != "off") throw std::runtime_error("--safety-planner takes on or off");
+      o.safety_planner = value == "on";
+    }
+    else if (arg == "--safety-planner-offset-ns") o.safety_planner_offset_ns = std::stoll(value);
     else throw std::runtime_error("unknown option " + arg);
   }
   for (const auto & [name, value] :
@@ -299,6 +318,11 @@ Options parse(int argc, char ** argv)
   if (o.mcap_profile != "full" && o.mcap_profile != "eval") {
     throw std::runtime_error("--mcap-profile takes full or eval");
   }
+#ifndef LR_SAFETY_PLANNER
+  if (o.safety_planner) {
+    throw std::runtime_error("--safety-planner on: this runner was built without the safety planner (see CMake's \"safety planner=\" line)");
+  }
+#endif
   if (!o.no_trace && o.trace.empty()) {
     o.trace = (fs::path(o.out) / "lockstep_trace.txt").string();
   }
@@ -541,7 +565,7 @@ public:
            sv == TOPIC_TRAFFIC_SIGNALS || sv == TOPIC_ROUTE || sv == TOPIC_PLANNER_TRAJECTORY ||
            sv == TOPIC_TRAJECTORY || sv == TOPIC_TURN_INDICATORS_COMMAND || sv == TOPIC_STEERING ||
            sv == TOPIC_TURN_INDICATORS || sv == TOPIC_MRM_STATE || sv == TOPIC_DIAGNOSTICS ||
-           sv == TOPIC_ENTITY_STATUS;
+           sv == TOPIC_ENTITY_STATUS || sv == TOPIC_BACKUP_CANDIDATES;
   }
 
   template <typename Message>
@@ -1074,6 +1098,30 @@ int run(const Options & options)
     for (const auto & name : modifier.plugin_names()) std::cout << ' ' << name;
     std::cout << std::endl;
   }
+  // --- The safety planner (the backup generator), when asked for ---
+#ifdef LR_SAFETY_PLANNER
+  std::unique_ptr<lockstep_runner::SafetyPlannerStage> safety_planner;
+  if (options.safety_planner) {
+    // Its ~/input/external_velocity_limit_mps is /planning/scenario_planning/max_velocity_default, which psim
+    // publishes as inf (planning.hpp): the constraint then bounds nothing.
+    safety_planner = std::make_unique<lockstep_runner::SafetyPlannerStage>(
+      lockstep_runner::safety_planner_param_files(options.config, options.vehicle_info), map_bin,
+      timeline.ros_time(start_ns), std::numeric_limits<double>::infinity());
+    std::cout << "safety planner: every " << safety_planner->period_ns() << " ns (offset "
+              << options.safety_planner_offset_ns << "), constraints";
+    for (const auto & name : safety_planner->constraint_generator_names()) std::cout << ' ' << name;
+    std::cout << ", planner " << safety_planner->trajectory_planner_name() << std::endl;
+  } else {
+    std::cout << "safety planner: off" << std::endl;
+  }
+  const Schedule safety_planner_schedule{
+    safety_planner ? safety_planner->period_ns() : 100'000'000, options.safety_planner_offset_ns};
+  const auto next_safety_planner = [&](Nanoseconds after) {
+    return safety_planner ? next_due(safety_planner_schedule, after) : std::numeric_limits<Nanoseconds>::max();
+  };
+#else
+  const auto next_safety_planner = [](Nanoseconds) { return std::numeric_limits<Nanoseconds>::max(); };
+#endif
   // e-Palette's launcher caps the speed through external_velocity_limit_selector (max_vel, once at start,
   // transient_local); the modifier's ExternalVelocityLimit plugin applies it.
   rclcpp::Publisher<autoware_internal_planning_msgs::msg::VelocityLimit>::SharedPtr external_velocity_limit;
@@ -1244,6 +1292,24 @@ int run(const Options & options)
   size_t modifier_runs = 0, mppi_cycles = 0, selector_cycles = 0, selector_outputs = 0, fallbacks = 0,
          selector_error_cycles = 0;
   std::map<std::string, size_t> modified_counts, error_counts;
+  // The generator of each selected trajectory (the adapter's best_generator_name; "-" where it does not tell).
+  std::map<std::string, size_t> selected_counts;
+  // One line per selector cycle (the trace's L line, with the selected generator and its score), for the
+  // analysis of which generator drove the ego. Not part of psim's outputs.
+  std::ofstream selector_log(out / "selector_cycles.csv");
+  selector_log << "scenario_t_ns,trigger,candidates,valid,best_generator,best_score,skipped,errors\n";
+#ifdef LR_SAFETY_PLANNER
+  size_t safety_planner_cycles = 0, safety_planner_published = 0, safety_planner_normal = 0,
+         safety_planner_cautious = 0, safety_planner_backup_selections = 0;
+  std::string safety_planner_last_skipped, safety_planner_died;
+  // The selector node's fallback timer starts with the node (update_fallback_timer in its constructor),
+  // not with the first generative message; with no backup generator, a fallback before it would find
+  // nothing to select, which is why the runner has started the timer at the first generative message.
+  // With the safety planner its candidates are there before the ML planner's.
+  if (safety_planner) {
+    fallback_due = start_ns + selector.fallback_period_ns();
+  }
+#endif
   // The control and system side.
   const Schedule system{SYSTEM_PERIOD_NS, 0};
   // The emergency stop operator's timer (30 Hz): during an emergency the gate also filters on its ticks.
@@ -1287,7 +1353,20 @@ int run(const Options & options)
         }
       }
       in_flight.emplace_back(tick + options.planner_to_control_delay_ns, *verdict.trajectory);
+      ++selected_counts[verdict.best_generator.empty() ? "-" : verdict.best_generator];
     }
+    selector_log << tick << ','
+                 << (verdict.trigger == lockstep_runner::SelectorVerdict::Trigger::MAIN ? "main" : "backup") << ','
+                 << verdict.candidates << ',' << verdict.valid << ','
+                 << (verdict.trajectory ? (verdict.best_generator.empty() ? "-" : verdict.best_generator) : "") << ','
+                 << (verdict.trajectory ? std::to_string(verdict.best_score) : "") << ','
+                 << (verdict.skipped.empty() ? "" : "skipped") << ','
+                 << [&] {
+                      std::string listed = errors;  // the names, ';' between them (',' separates the columns)
+                      std::replace(listed.begin(), listed.end(), ',', ';');
+                      return listed;
+                    }()
+                 << '\n';
     if (output.trace_enabled()) {
       std::ostringstream line;
       line << (verdict.trigger == lockstep_runner::SelectorVerdict::Trigger::MAIN ? "main" : "backup") << ' '
@@ -1309,7 +1388,8 @@ int run(const Options & options)
   std::string end = "running";
   Nanoseconds t = start_ns;
   for (;; t = std::min({next_due(frame, t), next_due(objects, t), next_due(planner, t), next_due(controller, t),
-                         next_due(system, t), next_due(emergency_operator, t), fallback_due.value_or(std::numeric_limits<Nanoseconds>::max())})) {
+                         next_due(system, t), next_due(emergency_operator, t), next_safety_planner(t),
+                         fallback_due.value_or(std::numeric_limits<Nanoseconds>::max())})) {
     const auto stamp = to_stamp(timeline.ros_time(t));
     const double scenario_s = static_cast<double>(t) * 1e-9;
 
@@ -1448,6 +1528,44 @@ int run(const Options & options)
       pending_signals.push_back(
         std::make_shared<const TrafficLightGroupArray>(planner_signals[next_planner_signal++].second));
     }
+#ifdef LR_SAFETY_PLANNER
+    // 3a. the safety planner (SafetyPlannerNode::on_timer), its candidates to the selector's backup input.
+    // Before the ML planner in a tick that is due for both, so that a selection in this tick sees them.
+    if (safety_planner && safety_planner_schedule.due(t)) {
+      ++safety_planner_cycles;
+      settle_prediction();  // it reads the predicted objects
+      const auto planned = timings.timed("safety planner", [&] {
+        return safety_planner->process(planning_inputs, timeline.ros_time(t));
+      });
+      if (planned.skipped != safety_planner_last_skipped) {
+        // Logged when the reason changes (the node throttles its warnings to 5 s).
+        std::cout << "  t=" << scenario_s << " s: safety planner "
+                  << (planned.skipped.empty() ? std::string("planning again") : planned.skipped)
+                  << (planned.published ? "" : " (nothing published)") << std::endl;
+        safety_planner_last_skipped = planned.skipped;
+      }
+      if (planned.skipped.rfind("died: ", 0) == 0) safety_planner_died = planned.skipped.substr(6);
+      if (output.trace_enabled()) {
+        std::ostringstream line;
+        line << (planned.published ? 1 : 0) << ' ' << (planned.normal ? 1 : 0) << ' ' << (planned.cautious ? 1 : 0)
+             << ' ' << std::hex << (planned.published ? fingerprint(planned.output) : 0);
+        output.trace_text("B", t, line.str());
+      }
+      if (planned.published) {
+        ++safety_planner_published;
+        safety_planner_normal += planned.normal ? 1 : 0;
+        safety_planner_cautious += planned.cautious ? 1 : 0;
+        output.write(planned.output, TOPIC_BACKUP_CANDIDATES, t);
+        // on_trajectories: selects at once only in the BACKUP trigger mode, and resets the fallback timer then.
+        if (const auto verdict = selector.on_backup(planned.output, planning_inputs, timeline.ros_time(t))) {
+          ++safety_planner_backup_selections;
+          handle_verdict(*verdict, t);
+          fallback_due = t + selector.fallback_period_ns();
+        }
+      }
+    }
+#endif
+
     // 3. planner (MLPlanner::on_timer, without its debug outputs)
     if (planner.due(t)) {
       const auto begin = std::chrono::steady_clock::now();
@@ -1778,6 +1896,21 @@ int run(const Options & options)
                  for (const auto & [name, count] : error_counts) text << ' ' << name << ' ' << count;
                  return text.str();
                }()
+            << "\nselected generator:"
+            << [&] {
+                 std::ostringstream text;
+                 for (const auto & [name, count] : selected_counts) text << ' ' << name << ' ' << count;
+                 return text.str();
+               }()
+#ifdef LR_SAFETY_PLANNER
+            << (safety_planner
+                  ? "\nsafety planner cycles " + std::to_string(safety_planner_cycles) + ", published " +
+                      std::to_string(safety_planner_published) + " (normal " + std::to_string(safety_planner_normal) +
+                      ", cautious " + std::to_string(safety_planner_cautious) + "), selections on its arrival " +
+                      std::to_string(safety_planner_backup_selections) +
+                      (safety_planner_died.empty() ? std::string() : ", died: " + safety_planner_died)
+                  : std::string("\nsafety planner off"))
+#endif
             << "\nMPPI nominal seed (source/mpc status, from the modifier's diagnostics):"
             << [&] {
                  std::ostringstream text;
