@@ -206,8 +206,10 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   requestSetRtcAutoMode("/api/external/set/rtc_auto_mode", *this),
   requestSetVelocityLimit("/api/autoware/set/velocity_limit", *this),
   requestEnableAutowareControl("/api/operation_mode/enable_autoware_control", *this),
-  requestChangeToStop("/api/operation_mode/change_to_stop", *this),
-  requestListMrmDescription("/api/fail_safe/list_mrm_description", *this)
+  requestChangeToStop("/api/operation_mode/change_to_stop", *this)
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+  , requestListMrmDescription("/api/fail_safe/list_mrm_description", *this)
+#endif
 // clang-format on
 {
   executor.add_node(get_node_base_interface());
@@ -497,6 +499,7 @@ auto FieldOperatorApplication::loadMrmBehaviorNames() -> void
       "Unexpected mrm_behavior_name_source: ", std::quoted(mrm_behavior_name_source),
       ". It must be \"legacy\" or \"description\".");
   }
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
   const auto response =
     requestListMrmDescription(std::make_shared<ListMrmDescription::Request>(), 10);
   auto names = std::unordered_map<std::uint16_t, std::string>();
@@ -509,6 +512,12 @@ auto FieldOperatorApplication::loadMrmBehaviorNames() -> void
   std::atomic_store(
     &mrm_behavior_names,
     std::make_shared<const std::unordered_map<std::uint16_t, std::string>>(std::move(names)));
+#else
+  throw common::Error(
+    "mrm_behavior_name_source:=description requires autoware_adapi_v1_msgs::srv::"
+    "ListMrmDescription, which the autoware_adapi_v1_msgs used to build concealer does not "
+    "provide.");
+#endif
 }
 
 auto FieldOperatorApplication::plan(
