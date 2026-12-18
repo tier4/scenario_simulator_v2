@@ -1297,7 +1297,7 @@ int run(const Options & options)
   // One line per selector cycle (the trace's L line, with the selected generator and its score), for the
   // analysis of which generator drove the ego. Not part of psim's outputs.
   std::ofstream selector_log(out / "selector_cycles.csv");
-  selector_log << "scenario_t_ns,trigger,candidates,valid,best_generator,best_score,skipped,errors\n";
+  selector_log << "scenario_t_ns,trigger,candidates,valid,best_generator,best_score,skipped,errors,rejected\n";
 #ifdef LR_SAFETY_PLANNER
   size_t safety_planner_cycles = 0, safety_planner_published = 0, safety_planner_normal = 0,
          safety_planner_cautious = 0, safety_planner_backup_selections = 0;
@@ -1364,6 +1364,11 @@ int run(const Options & options)
                  << [&] {
                       std::string listed = errors;  // the names, ';' between them (',' separates the columns)
                       std::replace(listed.begin(), listed.end(), ',', ';');
+                      return listed;
+                    }()
+                 << ',' << [&] {
+                      std::string listed;  // "<generator>:<status>|<status>", ';' between candidates
+                      for (const auto & entry : verdict.rejected) listed += (listed.empty() ? "" : ";") + entry;
                       return listed;
                     }()
                  << '\n';

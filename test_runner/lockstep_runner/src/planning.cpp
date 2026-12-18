@@ -360,6 +360,10 @@ struct TrajectorySelectorStage::Impl
   std::map<std::string, std::int8_t> diagnose(
     const std::vector<ValidationReport> & reports,
     const std::unordered_set<std::string> & active_filter_names) const;
+  std::vector<std::string> rejected_candidates(
+    const CandidateTrajectories & concatenated, const CandidateTrajectories & valid,
+    const std::vector<ValidationReport> & reports,
+    const std::unordered_set<std::string> & active_filter_names) const;
   SelectorVerdict process_trajectories(const PlanningInputs & inputs, SelectorVerdict::Trigger trigger);
 };
 
@@ -501,6 +505,49 @@ std::map<std::string, std::int8_t> TrajectorySelectorStage::Impl::diagnose(
   return levels;
 }
 
+std::vector<std::string> TrajectorySelectorStage::Impl::rejected_candidates(
+  const CandidateTrajectories & concatenated, const CandidateTrajectories & valid,
+  const std::vector<ValidationReport> & reports,
+  const std::unordered_set<std::string> & active_filter_names) const
+{
+  // Not part of the node: which candidates the validator removed and what its active filters said
+  // about them, named as the diagnostics name them, so a cycle the safety planner won can be traced
+  // to the filters that removed the ML planner's trajectory.
+  std::unordered_map<std::string, std::string> uuid_to_name;
+  for (const auto & info : concatenated.generator_info) {
+    uuid_to_name[autoware_utils_uuid::to_hex_string(info.generator_id)] = info.generator_name.data;
+  }
+  std::unordered_set<std::string> kept;
+  for (const auto & candidate : valid.candidate_trajectories) {
+    kept.insert(autoware_utils_uuid::to_hex_string(candidate.generator_id));
+  }
+  std::vector<std::string> rejected;
+  for (const auto & report : reports) {
+    const auto id = autoware_utils_uuid::to_hex_string(report.generator_id);
+    if (kept.count(id)) continue;
+    const auto name = uuid_to_name.find(id);
+    std::string entry = (name == uuid_to_name.end() ? id : name->second) + ":";
+    std::set<std::string> statuses;
+    for (const auto & metric : report.metrics) {
+      if (!active_filter_names.empty() && !active_filter_names.count(metric.validator_name)) continue;
+      const auto action = validator::convert_risk_level_to_action(metric.risk.level);
+      if (action == validator::Action::NONE) continue;
+      std::string status = metric.validator_name;
+      const auto it = configured_actions.find(metric.validator_name);
+      if (it != configured_actions.end()) {
+        for (const auto & [configured, configured_status] : it->second) {
+          if (configured == action && !configured_status.empty()) status = configured_status;
+        }
+      }
+      statuses.insert(status);
+    }
+    std::string listed;
+    for (const auto & status : statuses) listed += (listed.empty() ? "" : "|") + status;
+    rejected.push_back(entry + (listed.empty() ? "-" : listed));
+  }
+  return rejected;
+}
+
 SelectorVerdict TrajectorySelectorStage::Impl::process_trajectories(
   const PlanningInputs & inputs, SelectorVerdict::Trigger trigger)
 {
@@ -552,6 +599,7 @@ SelectorVerdict TrajectorySelectorStage::Impl::process_trajectories(
     }
   }
   verdict.statuses = diagnose(report.validation_reports, active_filter_names);
+  verdict.rejected = rejected_candidates(concatenated, report.valid_trajectories, report.validation_reports, active_filter_names);
 
   const auto input_trajectories = to_ranker_input_trajectories(report.valid_trajectories, report.validation_reports);
   ranker::RankerContext ranker_context;

@@ -146,6 +146,12 @@ struct SelectorVerdict
   // was selected.
   std::string best_generator;
   float best_score{0.0F};
+  // Each candidate the validator removed, as "<generator>:<status>|<status>": the statuses its active
+  // filters gave it (the status name its action maps to in configured_actions, else the filter's
+  // name). The node does not publish this; the diagnostics above go to ERROR only when every
+  // candidate is removed. Empty when !validated or where the selector does not rank
+  // (LR_SELECTOR_SEPARATE_RANKER).
+  std::vector<std::string> rejected;
 
   std::vector<std::string> errors() const;  // status names at ERROR
   // The statuses as the node's DiagnosticsInterfaces publish them, in one array.
