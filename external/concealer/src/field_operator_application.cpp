@@ -16,8 +16,10 @@
 #include <concealer/field_operator_application.hpp>
 #include <concealer/is_package_exists.hpp>
 #include <concealer/member_detector.hpp>
+#include <get_parameter/get_parameter.hpp>
 #include <cstdlib>
 #include <exception>
+#include <iomanip>
 #include <scenario_simulator_exception/exception.hpp>
 #include <system_error>
 
@@ -82,6 +84,7 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   process_id(pid),
   autoware_shutdown_timeout(common::getParameter<int>("autoware_shutdown_timeout", 20)),
   time_limit(std::chrono::steady_clock::now() + std::chrono::seconds(common::getParameter<int>("initialize_duration"))),
+  mrm_behavior_name_source(common::getParameter<std::string>("mrm_behavior_name_source", "legacy")),
   getAutowareState("/autoware/state", rclcpp::QoS(1), *this),
   getCommand("/control/command/control_cmd", rclcpp::QoS(1), *this),
   getCooperateStatusArray("/api/external/get/rtc_status", rclcpp::QoS(1), *this),
@@ -94,6 +97,15 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   getLocalizationState("/api/localization/initialization_state", rclcpp::QoS(1).transient_local(), *this),
 #endif
   getMrmState("/api/fail_safe/mrm_state", rclcpp::QoS(1).transient_local(), *this, [this](const auto & message) {
+    /*
+       With mrm_behavior_name_source:=description, ignore MRM states received before the names are
+       loaded from /api/fail_safe/list_mrm_description.
+    */
+    const auto mrm_behavior_names = std::atomic_load(&this->mrm_behavior_names);
+    if (mrm_behavior_name_source == "description" and not mrm_behavior_names) {
+      return;
+    }
+
     auto state_name_of = [](auto state) constexpr {
       switch (state) {
         case MrmState::MRM_FAILED:
@@ -112,7 +124,30 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
       }
     };
 
-    auto behavior_name_of = [](auto behavior) constexpr {
+    /*
+       mrm_behavior_name_source selects how a behavior number is named.
+       - "legacy" (default): use the constants of autoware_adapi_v1_msgs::msg::MrmState
+         (e.g. "EMERGENCY_STOP"). These constants are deprecated in favor of the description API.
+       - "description": use the names listed by /api/fail_safe/list_mrm_description, which are
+         configured by mrm_descriptions of the default AD API. MRM states received before the
+         names are loaded are ignored (see above). 1 is named "NONE" if it is not listed there, in
+         the same way as MrmState::NONE (no MRM is running). Any other behavior that is not listed
+         there is an error.
+    */
+    auto behavior_name_of = [this, &mrm_behavior_names](auto behavior) -> std::string {
+      if (mrm_behavior_name_source == "description") {
+        if (const auto name = mrm_behavior_names->find(behavior);
+            name != mrm_behavior_names->end()) {
+          return name->second;
+        } else if (behavior == 1) {
+          return "NONE";
+        } else {
+          throw common::Error(
+            "MRM behavior ", behavior,
+            " is not listed by /api/fail_safe/list_mrm_description (mrm_descriptions of "
+            "/adapi/node/fail_safe).");
+        }
+      }
       if constexpr (DetectStaticMember_COMFORTABLE_STOP<MrmState>::value) {
         if (behavior == MrmState::COMFORTABLE_STOP) {
           return "COMFORTABLE_STOP";
@@ -172,6 +207,9 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   requestSetVelocityLimit("/api/autoware/set/velocity_limit", *this),
   requestEnableAutowareControl("/api/operation_mode/enable_autoware_control", *this),
   requestChangeToStop("/api/operation_mode/change_to_stop", *this)
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+  , requestListMrmDescription("/api/fail_safe/list_mrm_description", *this)
+#endif
 // clang-format on
 {
   executor.add_node(get_node_base_interface());
@@ -388,6 +426,7 @@ auto FieldOperatorApplication::initialize(const geometry_msgs::msg::Pose & initi
 {
   if (not std::exchange(initialized, true)) {
     task_queue.delay([this, initial_pose]() {
+      loadMrmBehaviorNames();
       switch (const auto state = getLegacyAutowareState(); state.value) {
         default:
           throw common::AutowareError(
@@ -450,6 +489,36 @@ void FieldOperatorApplication::EgoStartService()
       }).detach();
 }
 
+
+auto FieldOperatorApplication::loadMrmBehaviorNames() -> void
+{
+  if (mrm_behavior_name_source == "legacy") {
+    return;
+  } else if (mrm_behavior_name_source != "description") {
+    throw common::Error(
+      "Unexpected mrm_behavior_name_source: ", std::quoted(mrm_behavior_name_source),
+      ". It must be \"legacy\" or \"description\".");
+  }
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+  const auto response =
+    requestListMrmDescription(std::make_shared<ListMrmDescription::Request>(), 10);
+  auto names = std::unordered_map<std::uint16_t, std::string>();
+  for (const auto & description : response->descriptions) {
+    names.emplace(description.behavior, description.name);
+    RCLCPP_INFO_STREAM(
+      get_logger(), "MRM behavior " << description.behavior << " is named "
+                                    << std::quoted(description.name) << ".");
+  }
+  std::atomic_store(
+    &mrm_behavior_names,
+    std::make_shared<const std::unordered_map<std::uint16_t, std::string>>(std::move(names)));
+#else
+  throw common::Error(
+    "mrm_behavior_name_source:=description requires autoware_adapi_v1_msgs::srv::"
+    "ListMrmDescription, which the autoware_adapi_v1_msgs used to build concealer does not "
+    "provide.");
+#endif
+}
 
 auto FieldOperatorApplication::plan(
   const std::vector<geometry_msgs::msg::PoseStamped> & route, const bool allow_goal_modification)
