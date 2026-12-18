@@ -145,7 +145,7 @@ class ScenarioTestRunner(LifecycleController):
     def spin(self):
         """Run scenario."""
         time.sleep(self.SLEEP_RATE)
-        while self.activate_node():
+        if self.activate_node():
             start = time.time()
             while rclpy.ok():
                 if self.get_lifecycle_state() == "inactive":

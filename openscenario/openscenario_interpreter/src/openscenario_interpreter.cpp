@@ -19,8 +19,9 @@
 #include <get_parameter/get_parameter.hpp>
 #include <openscenario_interpreter/openscenario_interpreter.hpp>
 #include <openscenario_interpreter/record.hpp>
+#include <openscenario_interpreter/syntax/catalog_definition.hpp>
 #include <openscenario_interpreter/syntax/object_controller.hpp>
-#include <openscenario_interpreter/syntax/parameter_value_distribution.hpp>
+#include <openscenario_interpreter/syntax/parameter_value_distribution_definition.hpp>
 #include <openscenario_interpreter/syntax/scenario_definition.hpp>
 #include <openscenario_interpreter/syntax/scenario_object.hpp>
 #include <openscenario_interpreter/syntax/speed_condition.hpp>
@@ -80,14 +81,9 @@ auto Interpreter::currentLocalFrameRate() const -> std::chrono::milliseconds
   return std::chrono::milliseconds(static_cast<unsigned int>(1 / local_frame_rate * 1000));
 }
 
-auto Interpreter::currentScenarioDefinition() const -> const std::shared_ptr<ScenarioDefinition> &
-{
-  return scenarios.front();
-}
-
 auto Interpreter::makeCurrentConfiguration() const -> traffic_simulator::Configuration
 {
-  const auto logic_file = currentScenarioDefinition()->road_network.logic_file;
+  const auto logic_file = script->category.as<ScenarioDefinition>().road_network.logic_file;
   const auto is_directly_lanelet2_map_file =
     not logic_file.isDirectory() and logic_file.filepath.extension() == ".osm";
   const auto map_files_path =
@@ -142,18 +138,16 @@ auto Interpreter::on_configure(const rclcpp_lifecycle::State &) -> Result
       traffic_simulator::lanelet_pose::CanonicalizedLaneletPose::setConsiderPoseByRoadSlope(
         common::getParameter<bool>("consider_pose_by_road_slope"));
 
-      if (script->category.is<ScenarioDefinition>()) {
-        scenarios = {std::dynamic_pointer_cast<ScenarioDefinition>(script->category)};
-      } else if (script->category.is<ParameterValueDistribution>()) {
+      if (script->category.is<ParameterValueDistributionDefinition>()) {
         throw Error(
           "ParameterValueDistribution cannot be processed by openscenario_interpreter alone. "
           "Give a preprocessed scenario using openscenario_preprocessor together");
-      } else {
+      } else if (script->category.is<CatalogDefinition>()) {
         throw SyntaxError(
           "Unsupported member of OpenScenarioCategory group is defined in the scenario file");
+      } else {
+        return Interpreter::Result::SUCCESS;  // => Inactive
       }
-
-      return Interpreter::Result::SUCCESS;  // => Inactive
     });
 }
 
@@ -170,8 +164,8 @@ auto Interpreter::on_activate(const rclcpp_lifecycle::State &) -> Result
         const auto evaluate_time = execution_timer.invoke("evaluate", [this]() {
           if (std::isnan(evaluateSimulationTime())) {
             if (std::all_of(
-                  currentScenarioDefinition()->entities.begin(),
-                  currentScenarioDefinition()->entities.end(), [this](const auto & each) {
+                  script->category.as<ScenarioDefinition>().entities.begin(),
+                  script->category.as<ScenarioDefinition>().entities.end(), [this](const auto & each) {
                     return std::apply(
                       [this](const auto & name, const Object & object) {
                         return not object.is<ScenarioObject>() or
@@ -183,10 +177,8 @@ auto Interpreter::on_activate(const rclcpp_lifecycle::State &) -> Result
                   })) {
               activateNonUserDefinedControllers();
             }
-          } else if (currentScenarioDefinition()) {
-            currentScenarioDefinition()->evaluate();
           } else {
-            throw Error("No script evaluable.");
+            script->category.as<ScenarioDefinition>().evaluate();
           }
         });
 
@@ -232,9 +224,6 @@ auto Interpreter::on_activate(const rclcpp_lifecycle::State &) -> Result
       });
   };
 
-  if (scenarios.empty()) {
-    return Result::FAILURE;
-  } else {
     return withExceptionHandler(
       [this](auto &&...) {
         publishCurrentContext();
@@ -301,10 +290,9 @@ auto Interpreter::on_activate(const rclcpp_lifecycle::State &) -> Result
 
         assert(publisher_of_context->is_activated());
 
-        if (currentScenarioDefinition()) {
-          currentScenarioDefinition()->storyboard.init.evaluateInstantaneousActions();
+          script->category.as<ScenarioDefinition>().storyboard.init.evaluateInstantaneousActions();
 
-          for (const auto & [name, object] : currentScenarioDefinition()->entities) {
+          for (const auto & [name, object] : script->category.as<ScenarioDefinition>().entities) {
             if (
               object.template is<ScenarioObject>() and
               object.template as<ScenarioObject>().is_added and
@@ -312,15 +300,11 @@ auto Interpreter::on_activate(const rclcpp_lifecycle::State &) -> Result
               NonStandardOperation::engage(name);
             }
           }
-        } else {
-          throw Error("No script evaluable.");
-        }
 
         timer = create_wall_timer(currentLocalFrameRate(), evaluate_storyboard);
 
         return Interpreter::Result::SUCCESS;  // => Active
       });
-  }
 }
 
 auto Interpreter::on_deactivate(const rclcpp_lifecycle::State &) -> Result
@@ -332,7 +316,6 @@ auto Interpreter::on_deactivate(const rclcpp_lifecycle::State &) -> Result
 
 auto Interpreter::on_cleanup(const rclcpp_lifecycle::State &) -> Result
 {
-  scenarios.clear();
   script.reset();
   return Interpreter::Result::SUCCESS;  // => Unconfigured
 }
@@ -347,7 +330,6 @@ auto Interpreter::on_error(const rclcpp_lifecycle::State &) -> Result
 auto Interpreter::on_shutdown(const rclcpp_lifecycle::State &) -> Result
 {
   timer.reset();
-  scenarios.clear();
   script.reset();
   VisualizationBuffer::deactivate();
   common::status_monitor.overrideThreshold(
@@ -404,8 +386,6 @@ auto Interpreter::reset() -> void
   */
   common::status_monitor.overrideThreshold(
     simulator_core_shutdown_threshold, SimulatorCore::deactivate);
-
-  scenarios.pop_front();
 
   // NOTE: Error on simulation is not error of the interpreter; so we print error messages into
   // INFO_STREAM.

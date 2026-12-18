@@ -87,8 +87,6 @@ class Interpreter : public rclcpp_lifecycle::LifecycleNode,
 
   const std::shared_ptr<ScenarioRuntime> scenario_runtime;
 
-  std::list<std::shared_ptr<ScenarioDefinition>> scenarios;
-
   std::shared_ptr<rclcpp::TimerBase> timer;
 
   common::JUnit5 results;
@@ -106,8 +104,6 @@ public:
   ~Interpreter() override;
 
   auto currentLocalFrameRate() const -> std::chrono::milliseconds;
-
-  auto currentScenarioDefinition() const -> const std::shared_ptr<ScenarioDefinition> &;
 
   auto makeCurrentConfiguration() const -> traffic_simulator::Configuration;
 
