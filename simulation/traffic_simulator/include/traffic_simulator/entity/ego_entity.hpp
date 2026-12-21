@@ -187,6 +187,9 @@ public:
   auto isWaitingForInitialEngagement() -> bool;
   auto sendCooperateCommand(const std::string & module_name, const std::string & command) -> void;
   auto getMinimumRiskManeuverBehaviorName() const -> std::string;
+  auto getMinimumRiskManeuverBehaviorNumber() const -> std::optional<std::uint16_t>;
+  auto getMinimumRiskManeuverBehaviorNumberOf(const std::string & name) const
+    -> std::optional<std::uint16_t>;
   auto getMinimumRiskManeuverStateName() const -> std::string;
   auto getEmergencyStateName() const -> std::string;
   auto getTurnIndicatorsCommandName() const -> std::string;

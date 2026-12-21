@@ -12,12 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <array>
 #include <boost/range/adaptor/sliced.hpp>
 #include <concealer/field_operator_application.hpp>
 #include <concealer/is_package_exists.hpp>
 #include <concealer/member_detector.hpp>
+#include <get_parameter/get_parameter.hpp>
 #include <cstdlib>
 #include <exception>
+#include <iomanip>
+#include <optional>
 #include <scenario_simulator_exception/exception.hpp>
 #include <system_error>
 
@@ -82,6 +86,12 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   process_id(pid),
   autoware_shutdown_timeout(common::getParameter<int>("autoware_shutdown_timeout", 20)),
   time_limit(std::chrono::steady_clock::now() + std::chrono::seconds(common::getParameter<int>("initialize_duration"))),
+  names_mrm_behaviors_by_description([]() {
+    const auto architecture_type =
+      common::getParameter<std::string>("architecture_type", "awf/universe/20240605");
+    return architecture_type.find("awf/universe") != std::string::npos and
+           "awf/universe/20260801" <= architecture_type;
+  }()),
   getAutowareState("/autoware/state", rclcpp::QoS(1), *this),
   getCommand("/control/command/control_cmd", rclcpp::QoS(1), *this),
   getCooperateStatusArray("/api/external/get/rtc_status", rclcpp::QoS(1), *this),
@@ -112,38 +122,13 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
       }
     };
 
-    auto behavior_name_of = [](auto behavior) constexpr {
-      if constexpr (DetectStaticMember_COMFORTABLE_STOP<MrmState>::value) {
-        if (behavior == MrmState::COMFORTABLE_STOP) {
-          return "COMFORTABLE_STOP";
-        }
-      }
-      if constexpr (DetectStaticMember_EMERGENCY_STOP<MrmState>::value) {
-        if (behavior == MrmState::EMERGENCY_STOP) {
-          return "EMERGENCY_STOP";
-        }
-      }
-      if constexpr (DetectStaticMember_NONE<MrmState>::value) {
-        if (behavior == MrmState::NONE) {
-          return "NONE";
-        }
-      }
-      if constexpr (DetectStaticMember_UNKNOWN<MrmState>::value) {
-        if (behavior == MrmState::UNKNOWN) {
-          return "UNKNOWN";
-        }
-      }
-      if constexpr (DetectStaticMember_PULL_OVER<MrmState>::value) {
-        if (behavior == MrmState::PULL_OVER) {
-          return "PULL_OVER";
-        }
-      }
-      throw common::Error(
-        "Unexpected autoware_adapi_v1_msgs::msg::MrmState::behavior, number: ", behavior);
-    };
-
     minimum_risk_maneuver_state = state_name_of(message.state);
-    minimum_risk_maneuver_behavior = behavior_name_of(message.behavior);
+    /*
+       The behavior is kept as a number. It is named only when it is shown (see
+       nameOfMrmBehavior), and a scenario compares it as a number (see numberOfMrmBehavior), so
+       a behavior that has no name does not stop the scenario.
+    */
+    minimum_risk_maneuver_behavior.store(message.behavior);
   }),
 #if __has_include(<autoware_adapi_v1_msgs/msg/operation_mode_state.hpp>)
   getOperationModeState("/api/operation_mode/state", rclcpp::QoS(1).transient_local(), *this),
@@ -172,6 +157,9 @@ FieldOperatorApplication::FieldOperatorApplication(const pid_t pid)
   requestSetVelocityLimit("/api/autoware/set/velocity_limit", *this),
   requestEnableAutowareControl("/api/operation_mode/enable_autoware_control", *this),
   requestChangeToStop("/api/operation_mode/change_to_stop", *this)
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+  , requestListMrmDescription("/api/fail_safe/list_mrm_description", *this)
+#endif
 // clang-format on
 {
   executor.add_node(get_node_base_interface());
@@ -388,6 +376,28 @@ auto FieldOperatorApplication::initialize(const geometry_msgs::msg::Pose & initi
 {
   if (not std::exchange(initialized, true)) {
     task_queue.delay([this, initial_pose]() {
+      if (names_mrm_behaviors_by_description) {
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+        const auto response =
+          requestListMrmDescription(std::make_shared<ListMrmDescription::Request>(), 10);
+        auto names = std::unordered_map<std::uint16_t, std::string>();
+        for (const auto & description : response->descriptions) {
+          names.emplace(description.behavior, description.name);
+          RCLCPP_INFO_STREAM(
+            get_logger(), "MRM behavior " << description.behavior << " is named "
+                                          << std::quoted(description.name) << ".");
+        }
+        std::atomic_store(
+          &mrm_behavior_names,
+          std::make_shared<const std::unordered_map<std::uint16_t, std::string>>(
+            std::move(names)));
+#else
+        throw common::Error(
+          "architecture_type awf/universe/20260801 or later requires autoware_adapi_v1_msgs::srv::"
+          "ListMrmDescription to name MRM behaviors, which the autoware_adapi_v1_msgs used to "
+          "build concealer does not provide.");
+#endif
+      }
       switch (const auto state = getLegacyAutowareState(); state.value) {
         default:
           throw common::AutowareError(
@@ -450,6 +460,71 @@ void FieldOperatorApplication::EgoStartService()
       }).detach();
 }
 
+
+namespace
+{
+/*
+   The names of MRM behaviors defined as the constants of autoware_adapi_v1_msgs::msg::MrmState.
+   The constants are deprecated in favor of the description API, but the numbers are part of the
+   AD API, so they are written here directly.
+*/
+constexpr std::array<std::pair<std::uint16_t, const char *>, 5> legacy_mrm_behaviors{{
+  {0, "UNKNOWN"},
+  {1, "NONE"},
+  {2, "EMERGENCY_STOP"},
+  {3, "COMFORTABLE_STOP"},
+  {4, "PULL_OVER"},
+}};
+}  // namespace
+
+auto FieldOperatorApplication::nameOfMrmBehavior(const std::uint16_t behavior) const -> std::string
+{
+  if (const auto names = std::atomic_load(&mrm_behavior_names)) {
+    if (const auto name = names->find(behavior); name != names->end()) {
+      return name->second;
+    }
+  }
+  for (const auto & [number, name] : legacy_mrm_behaviors) {
+    if (number == behavior) {
+      return name;
+    }
+  }
+  return std::to_string(behavior);
+}
+
+auto FieldOperatorApplication::numberOfMrmBehavior(const std::string & name) const
+  -> std::optional<std::uint16_t>
+{
+  if (names_mrm_behaviors_by_description) {
+    if (const auto names = std::atomic_load(&mrm_behavior_names); not names) {
+      return std::nullopt;  // The names are not loaded yet.
+    } else {
+      for (const auto & [number, listed_name] : *names) {
+        if (listed_name == name) {
+          return number;
+        }
+      }
+    }
+  }
+  for (const auto & [number, legacy_name] : legacy_mrm_behaviors) {
+    if (legacy_name == name) {
+      return number;
+    }
+  }
+  if (names_mrm_behaviors_by_description) {
+    throw common::SemanticError(
+      "No MRM behavior is named ", std::quoted(name),
+      ". It must be a name listed by /api/fail_safe/list_mrm_description (mrm_descriptions of "
+      "/adapi/node/fail_safe) or one of UNKNOWN, NONE, EMERGENCY_STOP, COMFORTABLE_STOP and "
+      "PULL_OVER.");
+  } else {
+    throw common::SemanticError(
+      "No MRM behavior is named ", std::quoted(name),
+      ". It must be one of UNKNOWN, NONE, EMERGENCY_STOP, COMFORTABLE_STOP and PULL_OVER. The "
+      "names listed by /api/fail_safe/list_mrm_description are available with architecture_type "
+      "awf/universe/20260801 or later.");
+  }
+}
 
 auto FieldOperatorApplication::plan(
   const std::vector<geometry_msgs::msg::PoseStamped> & route, const bool allow_goal_modification)

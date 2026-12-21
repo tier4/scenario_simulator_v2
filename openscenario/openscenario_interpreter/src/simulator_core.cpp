@@ -606,6 +606,18 @@ auto SimulatorCore::NonStandardOperation::getMinimumRiskManeuverBehaviorName(
   return core->getEgoEntity(ego_ref).getMinimumRiskManeuverBehaviorName();
 }
 
+auto SimulatorCore::NonStandardOperation::getMinimumRiskManeuverBehaviorNumber(
+  const std::string & ego_ref) -> std::optional<std::uint16_t>
+{
+  return core->getEgoEntity(ego_ref).getMinimumRiskManeuverBehaviorNumber();
+}
+
+auto SimulatorCore::NonStandardOperation::getMinimumRiskManeuverBehaviorNumberOf(
+  const std::string & ego_ref, const std::string & name) -> std::optional<std::uint16_t>
+{
+  return core->getEgoEntity(ego_ref).getMinimumRiskManeuverBehaviorNumberOf(name);
+}
+
 auto SimulatorCore::NonStandardOperation::getMinimumRiskManeuverStateName(
   const std::string & ego_ref) -> std::string
 {

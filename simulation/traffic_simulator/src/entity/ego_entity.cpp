@@ -132,7 +132,22 @@ auto EgoEntity::requestAutoModeForCooperation(const std::string & module_name, b
 
 auto EgoEntity::getMinimumRiskManeuverBehaviorName() const -> std::string
 {
-  return minimum_risk_maneuver_behavior;
+  if (const auto behavior = minimum_risk_maneuver_behavior.load()) {
+    return nameOfMrmBehavior(*behavior);
+  } else {
+    return "";
+  }
+}
+
+auto EgoEntity::getMinimumRiskManeuverBehaviorNumber() const -> std::optional<std::uint16_t>
+{
+  return minimum_risk_maneuver_behavior.load();
+}
+
+auto EgoEntity::getMinimumRiskManeuverBehaviorNumberOf(const std::string & name) const
+  -> std::optional<std::uint16_t>
+{
+  return numberOfMrmBehavior(name);
 }
 
 auto EgoEntity::getMinimumRiskManeuverStateName() const -> std::string

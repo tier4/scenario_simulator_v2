@@ -151,6 +151,25 @@ UserDefinedValueCondition::UserDefinedValueCondition(const pugi::xml_node & node
         [result]() { return make<String>(getTurnIndicatorsCommandName(result.str(1))); }),
     };
     evaluate_value = dispatch.at(result.str(2));  // XXX catch
+
+    if (result.str(2) == "currentMinimumRiskManeuverState.behavior") {
+      if (rule != Rule::equalTo and rule != Rule::notEqualTo) {
+        throw SyntaxError(
+          "currentMinimumRiskManeuverState.behavior of UserDefinedValueCondition supports only "
+          "the rules equalTo and notEqualTo, but ",
+          rule, " was given.");
+      }
+      compare = [ego_ref = result.str(1), name = value, rule = rule]() {
+        if (const auto actual = getMinimumRiskManeuverBehaviorNumber(ego_ref); not actual) {
+          return false;  // No MRM state is received yet.
+        } else if (const auto expected = getMinimumRiskManeuverBehaviorNumberOf(ego_ref, name);
+                   not expected) {
+          return false;  // The names of the MRM description API are not loaded yet.
+        } else {
+          return rule == Rule::equalTo ? *actual == *expected : *actual != *expected;
+        }
+      };
+    }
   } else if (std::regex_match(name, result, FunctionCallExpression::pattern())) {
     const std::unordered_map<std::string, std::function<Object(const std::vector<std::string> &)>>
       functions{
@@ -222,7 +241,9 @@ auto UserDefinedValueCondition::description() const -> String
 
 auto UserDefinedValueCondition::evaluate() -> Object
 {
-  if (result = evaluate_value(); result == unspecified) {
+  if (result = evaluate_value(); compare) {
+    return asBoolean(compare());
+  } else if (result == unspecified) {
     return false_v;
   } else {
     return asBoolean(ParameterCondition::compare(result, rule, value));
