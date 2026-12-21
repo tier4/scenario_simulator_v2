@@ -351,7 +351,8 @@ auto Interpreter::on_shutdown(const rclcpp_lifecycle::State &) -> Result
   script.reset();
   VisualizationBuffer::deactivate();
   common::status_monitor.overrideThreshold(
-    simulator_core_shutdown_threshold, SimulatorCore::deactivate);
+    std::chrono::seconds(common::getParameter<int>("autoware_shutdown_timeout", 20) + 10),
+    SimulatorCore::deactivate);
   return Interpreter::Result::SUCCESS;  // => Finalized
 }
 
@@ -400,10 +401,13 @@ auto Interpreter::reset() -> void
   traffic_simulator::API::despawn()
   traffic_simulator:entity::EntityManager::despawnEntity()
   concealer::FieldOperatorApplication::~FieldOperatorApplication()
-  The destructor waits for autoware process group to die.
+  The destructor waits for autoware process group to die, for at most
+  autoware_shutdown_timeout seconds. The threshold is that time plus a margin
+  for the rest of SimulatorCore::deactivate.
   */
   common::status_monitor.overrideThreshold(
-    simulator_core_shutdown_threshold, SimulatorCore::deactivate);
+    std::chrono::seconds(common::getParameter<int>("autoware_shutdown_timeout", 20) + 10),
+    SimulatorCore::deactivate);
 
   scenarios.pop_front();
 
@@ -421,7 +425,9 @@ auto Interpreter::reset() -> void
     openscenario_interpreter::record::stop() is also slower,
     as it sleeps for 3s and then waits until rosbag saving is finished.
     */
-    common::status_monitor.overrideThreshold(simulator_core_shutdown_threshold, record::stop);
+    common::status_monitor.overrideThreshold(
+      std::chrono::seconds(common::getParameter<int>("autoware_shutdown_timeout", 20) + 10),
+      record::stop);
   }
 }
 }  // namespace openscenario_interpreter
