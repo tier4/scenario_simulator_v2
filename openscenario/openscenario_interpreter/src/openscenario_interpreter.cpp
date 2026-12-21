@@ -18,7 +18,6 @@
 #include <boost/json.hpp>
 #include <get_parameter/get_parameter.hpp>
 #include <openscenario_interpreter/openscenario_interpreter.hpp>
-#include <openscenario_interpreter/record.hpp>
 #include <openscenario_interpreter/syntax/catalog_definition.hpp>
 #include <openscenario_interpreter/syntax/object_controller.hpp>
 #include <openscenario_interpreter/syntax/parameter_value_distribution_definition.hpp>
@@ -27,7 +26,6 @@
 #include <openscenario_interpreter/syntax/speed_condition.hpp>
 #include <openscenario_interpreter/utility/overload.hpp>
 #include <openscenario_interpreter/visualization_buffer.hpp>
-#include <sstream>
 #include <status_monitor/status_monitor.hpp>
 #include <traffic_simulator/api/configuration.hpp>
 #include <traffic_simulator/data_type/lanelet_pose.hpp>
@@ -54,9 +52,6 @@ Interpreter::Interpreter(const rclcpp::NodeOptions & options)
   output_directory("/tmp"),
   publish_empty_context(false),
   publish_visualization(false),
-  record(false),
-  record_option(""),
-  record_storage_id(""),
   scenario_runtime(std::make_shared<ScenarioRuntime>())
 {
   DECLARE_PARAMETER(local_frame_rate);
@@ -65,9 +60,6 @@ Interpreter::Interpreter(const rclcpp::NodeOptions & options)
   DECLARE_PARAMETER(output_directory);
   DECLARE_PARAMETER(publish_empty_context);
   DECLARE_PARAMETER(publish_visualization);
-  DECLARE_PARAMETER(record);
-  DECLARE_PARAMETER(record_option);
-  DECLARE_PARAMETER(record_storage_id);
 
   SpeedCondition::compatibility =
     boost::lexical_cast<Compatibility>(common::getParameter<std::string>(
@@ -123,10 +115,7 @@ auto Interpreter::on_configure(const rclcpp_lifecycle::State &) -> Result
       GET_PARAMETER(osc_path);
       GET_PARAMETER(output_directory);
       GET_PARAMETER(publish_empty_context);
-      GET_PARAMETER(record);
       GET_PARAMETER(publish_visualization);
-      GET_PARAMETER(record_option);
-      GET_PARAMETER(record_storage_id);
 
       script = std::make_shared<OpenScenario>(osc_path, scenario_runtime);
 
@@ -231,25 +220,6 @@ auto Interpreter::on_activate(const rclcpp_lifecycle::State &) -> Result
         return Interpreter::Result::FAILURE;  // => Inactive
       },
       [&]() {
-        if (record) {
-          std::vector<std::string> options{
-            "-a", "-o", std::filesystem::path(osc_path).replace_extension("").string()};
-
-          if (not record_storage_id.empty()) {
-            options.insert(options.end(), {"-s", record_storage_id});
-          }
-
-          if (not record_option.empty()) {
-            // split the record_option string with space.
-            std::istringstream iss(record_option);
-            std::copy(
-              std::istream_iterator<std::string>(iss), std::istream_iterator<std::string>(),
-              std::back_inserter(options));
-          }
-
-          record::start(options);
-        }
-
         SimulatorCore::activate(
           shared_from_this(), makeCurrentConfiguration(), local_real_time_factor, local_frame_rate);
 
@@ -395,13 +365,5 @@ auto Interpreter::reset() -> void
       [&](const common::junit::Failure & result) { RCLCPP_INFO_STREAM(get_logger(), result); },
       [&](const common::junit::Error & result) { RCLCPP_INFO_STREAM(get_logger(), result); }),
     result);
-
-  if (record) {
-    /*
-    openscenario_interpreter::record::stop() is also slower,
-    as it sleeps for 3s and then waits until rosbag saving is finished.
-    */
-    common::status_monitor.overrideThreshold(simulator_core_shutdown_threshold, record::stop);
-  }
 }
 }  // namespace openscenario_interpreter

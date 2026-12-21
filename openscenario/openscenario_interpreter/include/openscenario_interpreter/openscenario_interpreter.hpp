@@ -77,12 +77,6 @@ class Interpreter : public rclcpp_lifecycle::LifecycleNode,
 
   bool publish_visualization;
 
-  bool record;
-
-  String record_option;
-
-  String record_storage_id;
-
   std::shared_ptr<OpenScenario> script;
 
   const std::shared_ptr<ScenarioRuntime> scenario_runtime;
