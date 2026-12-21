@@ -165,6 +165,18 @@ TEST(toObjectClassificationLabel, unknownBeforeArchitectureType20260801)
     Label::UNKNOWN);
 }
 
+TEST(toObjectClassificationLabel, animalSinceArchitectureType20260801)
+{
+  const auto status = makeStatus(
+    traffic_simulator_msgs::EntityType::PEDESTRIAN, traffic_simulator_msgs::EntitySubtype::ANIMAL);
+  EXPECT_EQ(
+    simple_sensor_simulator::toObjectClassificationLabel(status, "awf/universe/20260801"),
+    Label::ANIMAL);
+  EXPECT_EQ(
+    simple_sensor_simulator::toObjectClassificationLabel(status, "awf/universe/20250130"),
+    Label::UNKNOWN);
+}
+
 TEST(toObjectClassificationLabel, unknownSubtypeStaysUnknown)
 {
   const auto status = makeStatus(

@@ -157,11 +157,15 @@ auto toObjectClassificationLabel(
       return autoware_perception_msgs::msg::ObjectClassification::PEDESTRIAN;
     case traffic_simulator_msgs::EntitySubtype::HAZARD:
       /*
-         awf/autoware.universe and awf/autoware_core learned HAZARD in June and July 2026, before
-         `awf/universe/20260801`. An older Autoware gets UNKNOWN, as before.
+         awf/autoware.universe and awf/autoware_core learned HAZARD and ANIMAL together in June and
+         July 2026, before `awf/universe/20260801`. An older Autoware gets UNKNOWN, as before.
       */
       return architecture_type >= "awf/universe/20260801"
                ? autoware_perception_msgs::msg::ObjectClassification::HAZARD
+               : autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
+    case traffic_simulator_msgs::EntitySubtype::ANIMAL:
+      return architecture_type >= "awf/universe/20260801"
+               ? autoware_perception_msgs::msg::ObjectClassification::ANIMAL
                : autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
     default:
       return autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;

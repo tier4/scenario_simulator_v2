@@ -137,18 +137,19 @@ interpreter derives the subtype from the category of the entity:
 | -------------- | ------------------------------------------ | --------- |
 | `MiscObject`   | `barrier`, `obstacle`                      | `HAZARD`  |
 | `MiscObject`   | any other `miscObjectCategory`             | `UNKNOWN` |
-| `Pedestrian`   | `animal`, `wheelchair`                     | `UNKNOWN` |
+| `Pedestrian`   | `animal`                                   | `ANIMAL`  |
+| `Pedestrian`   | `wheelchair`                               | `UNKNOWN` |
 | `Vehicle`      | `semitrailer`, `train`, `tram`, `van`      | `UNKNOWN` |
 
 `HAZARD` is a static obstacle on the road, such as a fallen object or a traffic
-cone. The subtype `HAZARD` depends on `architecture_type` like the point cloud
-layout does:
+cone. The subtypes `HAZARD` and `ANIMAL` depend on `architecture_type` like the
+point cloud layout does:
 
-| `architecture_type`        | Label of subtype `HAZARD` |
-| -------------------------- | ------------------------- |
-| `< awf/universe/20260801`  | `UNKNOWN`                 |
-| `>= awf/universe/20260801` | `HAZARD`                  |
+| `architecture_type`        | Label of subtype `HAZARD` | Label of subtype `ANIMAL` |
+| -------------------------- | ------------------------- | ------------------------- |
+| `< awf/universe/20260801`  | `UNKNOWN`                 | `UNKNOWN`                 |
+| `>= awf/universe/20260801` | `HAZARD`                  | `ANIMAL`                  |
 
-Autoware learned the label in June and July 2026, before
+Autoware learned both labels together in June and July 2026, before
 `awf/universe/20260801`. An older Autoware gets `UNKNOWN`, the label it was
 tested against.

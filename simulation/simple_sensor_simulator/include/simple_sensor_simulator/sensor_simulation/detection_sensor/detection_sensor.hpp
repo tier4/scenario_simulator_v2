@@ -37,8 +37,9 @@ namespace simple_sensor_simulator
 /**
  * The `autoware_perception_msgs::msg::ObjectClassification` label of an entity.
  *
- * HAZARD depends on `architecture_type`: an Autoware older than `awf/universe/20260801` gets
- * UNKNOWN instead, which is how a MiscObject was reported before the label existed.
+ * HAZARD and ANIMAL depend on `architecture_type`: an Autoware older than
+ * `awf/universe/20260801` gets UNKNOWN instead, which is how they were reported before the labels
+ * existed.
  */
 auto toObjectClassificationLabel(
   const traffic_simulator_msgs::EntityStatus &, const std::string & architecture_type)

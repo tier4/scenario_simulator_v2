@@ -62,7 +62,10 @@ struct PedestrianCategory
         case pedestrian:
           result.value = traffic_simulator_msgs::msg::EntitySubtype::PEDESTRIAN;
           break;
-        default:  // animal, wheelchair
+        case animal:
+          result.value = traffic_simulator_msgs::msg::EntitySubtype::ANIMAL;
+          break;
+        default:  // wheelchair
           result.value = traffic_simulator_msgs::msg::EntitySubtype::UNKNOWN;
           break;
       }
