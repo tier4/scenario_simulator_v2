@@ -61,9 +61,10 @@ output instead, so a point never appears in both.
 A raycast can only hit the bounding box of an entity, so the one entity whose
 points reach this topic is a **misc object**, reported as `STRUCTURE` because it
 is the only way a scenario can place static world geometry. It is **also**
-reported as an `UNKNOWN` detected object, which is intended for a static
-obstacle on the ego's path. A scenario with no misc object yields an empty
-cloud, which is the correct output rather than a limitation. Vegetation, ground
+reported as a detected object, which is intended for a static obstacle on the
+ego's path; see [Detected Object Label](#detected-object-label) for its label.
+A scenario with no misc object yields an empty cloud, which is the correct
+output rather than a limitation. Vegetation, ground
 and buildings cannot be segmented at all, because this simulator holds no
 environment beyond the lanelet map; use the planning simulator for those.
 
@@ -126,3 +127,28 @@ This also enables you to reduce computational resources when you want to test Au
 ### Configuration
 
 See [the DetectionSensorConfiguration documentation](https://github.com/tier4/scenario_simulator_v2/blob/master/simulation/simulation_interface/proto/simulation_api_schema.proto)
+
+### Detected Object Label
+
+The label of a detected object follows the subtype of the entity. The
+interpreter derives the subtype from the category of the entity:
+
+| Entity         | Category                                   | Subtype   |
+| -------------- | ------------------------------------------ | --------- |
+| `MiscObject`   | `barrier`, `obstacle`                      | `HAZARD`  |
+| `MiscObject`   | any other `miscObjectCategory`             | `UNKNOWN` |
+| `Pedestrian`   | `animal`, `wheelchair`                     | `UNKNOWN` |
+| `Vehicle`      | `semitrailer`, `train`, `tram`, `van`      | `UNKNOWN` |
+
+`HAZARD` is a static obstacle on the road, such as a fallen object or a traffic
+cone. The subtype `HAZARD` depends on `architecture_type` like the point cloud
+layout does:
+
+| `architecture_type`        | Label of subtype `HAZARD` |
+| -------------------------- | ------------------------- |
+| `< awf/universe/20260801`  | `UNKNOWN`                 |
+| `>= awf/universe/20260801` | `HAZARD`                  |
+
+Autoware learned the label in June and July 2026, before
+`awf/universe/20260801`. An older Autoware gets `UNKNOWN`, the label it was
+tested against.

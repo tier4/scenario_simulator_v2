@@ -91,7 +91,15 @@ struct MiscObjectCategory
   {
     traffic_simulator_msgs::msg::EntitySubtype result;
     {
+      /*
+         A barrier or an obstacle, such as a fallen object or a traffic cone, is a static obstacle
+         on the road, which Autoware labels HAZARD. Every other category stays UNKNOWN.
+      */
       switch (value) {  // NOTE: Sorted by lexicographic order.
+        case barrier:
+        case obstacle:
+          result.value = traffic_simulator_msgs::msg::EntitySubtype::HAZARD;
+          break;
         default:
           result.value = traffic_simulator_msgs::msg::EntitySubtype::UNKNOWN;
           break;

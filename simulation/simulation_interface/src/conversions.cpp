@@ -336,6 +336,9 @@ void toProto(
     case traffic_simulator_msgs::msg::EntitySubtype::PEDESTRIAN:
       proto.set_value(traffic_simulator_msgs::EntitySubtype_Enum::EntitySubtype_Enum_PEDESTRIAN);
       break;
+    case traffic_simulator_msgs::msg::EntitySubtype::HAZARD:
+      proto.set_value(traffic_simulator_msgs::EntitySubtype_Enum::EntitySubtype_Enum_HAZARD);
+      break;
     default:
       // LCOV_EXCL_START
       std::string message =
@@ -374,6 +377,9 @@ void toMsg(
       break;
     case traffic_simulator_msgs::EntitySubtype_Enum::EntitySubtype_Enum_PEDESTRIAN:
       subtype.value = traffic_simulator_msgs::msg::EntitySubtype::PEDESTRIAN;
+      break;
+    case traffic_simulator_msgs::EntitySubtype_Enum::EntitySubtype_Enum_HAZARD:
+      subtype.value = traffic_simulator_msgs::msg::EntitySubtype::HAZARD;
       break;
     default:
       // LCOV_EXCL_START

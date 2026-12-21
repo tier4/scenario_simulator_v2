@@ -21,6 +21,7 @@
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
 #include <cmath>
+#include <cstdint>
 #include <geometry/bounding_box.hpp>
 #include <geometry/quaternion/get_angle_difference.hpp>
 #include <geometry/quaternion/get_normal_vector.hpp>
@@ -135,6 +136,38 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
   }
 }
 
+auto toObjectClassificationLabel(
+  const traffic_simulator_msgs::EntityStatus & status, const std::string & architecture_type)
+  -> std::uint8_t
+{
+  switch (status.subtype().value()) {
+    case traffic_simulator_msgs::EntitySubtype::CAR:
+      return autoware_perception_msgs::msg::ObjectClassification::CAR;
+    case traffic_simulator_msgs::EntitySubtype::TRUCK:
+      return autoware_perception_msgs::msg::ObjectClassification::TRUCK;
+    case traffic_simulator_msgs::EntitySubtype::BUS:
+      return autoware_perception_msgs::msg::ObjectClassification::BUS;
+    case traffic_simulator_msgs::EntitySubtype::TRAILER:
+      return autoware_perception_msgs::msg::ObjectClassification::TRAILER;
+    case traffic_simulator_msgs::EntitySubtype::MOTORCYCLE:
+      return autoware_perception_msgs::msg::ObjectClassification::MOTORCYCLE;
+    case traffic_simulator_msgs::EntitySubtype::BICYCLE:
+      return autoware_perception_msgs::msg::ObjectClassification::BICYCLE;
+    case traffic_simulator_msgs::EntitySubtype::PEDESTRIAN:
+      return autoware_perception_msgs::msg::ObjectClassification::PEDESTRIAN;
+    case traffic_simulator_msgs::EntitySubtype::HAZARD:
+      /*
+         awf/autoware.universe and awf/autoware_core learned HAZARD in June and July 2026, before
+         `awf/universe/20260801`. An older Autoware gets UNKNOWN, as before.
+      */
+      return architecture_type >= "awf/universe/20260801"
+               ? autoware_perception_msgs::msg::ObjectClassification::HAZARD
+               : autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
+    default:
+      return autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
+  }
+}
+
 template <typename To, typename... From>
 auto make(From &&...) -> To;
 
@@ -149,31 +182,13 @@ auto make(const traffic_simulator_msgs::EntityStatus & status) -> unique_identif
 }
 
 template <>
-auto make(const traffic_simulator_msgs::EntityStatus & status)
+auto make(
+  const traffic_simulator_msgs::EntityStatus & status, const std::string & architecture_type)
   -> autoware_perception_msgs::msg::ObjectClassification
 {
   auto object_classification = autoware_perception_msgs::msg::ObjectClassification();
 
-  object_classification.label = [&]() {
-    switch (status.subtype().value()) {
-      case traffic_simulator_msgs::EntitySubtype::CAR:
-        return autoware_perception_msgs::msg::ObjectClassification::CAR;
-      case traffic_simulator_msgs::EntitySubtype::TRUCK:
-        return autoware_perception_msgs::msg::ObjectClassification::TRUCK;
-      case traffic_simulator_msgs::EntitySubtype::BUS:
-        return autoware_perception_msgs::msg::ObjectClassification::BUS;
-      case traffic_simulator_msgs::EntitySubtype::TRAILER:
-        return autoware_perception_msgs::msg::ObjectClassification::TRAILER;
-      case traffic_simulator_msgs::EntitySubtype::MOTORCYCLE:
-        return autoware_perception_msgs::msg::ObjectClassification::MOTORCYCLE;
-      case traffic_simulator_msgs::EntitySubtype::BICYCLE:
-        return autoware_perception_msgs::msg::ObjectClassification::BICYCLE;
-      case traffic_simulator_msgs::EntitySubtype::PEDESTRIAN:
-        return autoware_perception_msgs::msg::ObjectClassification::PEDESTRIAN;
-      default:
-        return autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
-    }
-  }();
+  object_classification.label = toObjectClassificationLabel(status, architecture_type);
 
   object_classification.probability = 1;
 
@@ -265,12 +280,13 @@ auto make(const traffic_simulator_msgs::EntityStatus & status)
 }
 
 template <>
-auto make(const traffic_simulator_msgs::EntityStatus & status)
+auto make(
+  const traffic_simulator_msgs::EntityStatus & status, const std::string & architecture_type)
   -> autoware_perception_msgs::msg::DetectedObject
 {
   auto detected_object = autoware_perception_msgs::msg::DetectedObject();
   detected_object.classification.push_back(
-    make<autoware_perception_msgs::msg::ObjectClassification>(status));
+    make<autoware_perception_msgs::msg::ObjectClassification>(status, architecture_type));
   detected_object.kinematics =
     make<autoware_perception_msgs::msg::DetectedObjectKinematics>(status);
   detected_object.shape = make<autoware_perception_msgs::msg::Shape>(status);
@@ -278,12 +294,14 @@ auto make(const traffic_simulator_msgs::EntityStatus & status)
 }
 
 template <>
-auto make(const traffic_simulator_msgs::EntityStatus & status)
+auto make(
+  const traffic_simulator_msgs::EntityStatus & status, const std::string & architecture_type)
   -> autoware_perception_msgs::msg::TrackedObject
 {
   // ref: https://github.com/autowarefoundation/autoware.universe/blob/main/common/perception_utils/src/conversion.cpp
   auto tracked_object = autoware_perception_msgs::msg::TrackedObject();
-  const auto detected_object = make<autoware_perception_msgs::msg::DetectedObject>(status);
+  const auto detected_object =
+    make<autoware_perception_msgs::msg::DetectedObject>(status, architecture_type);
   // clang-format off
   tracked_object.object_id                           = make<unique_identifier_msgs::msg::UUID>(status);
   tracked_object.existence_probability               = detected_object.existence_probability;
@@ -729,7 +747,8 @@ auto DetectionSensor<autoware_perception_msgs::msg::DetectedObjects>::update(
       detected_objects.header.frame_id = "map";
       for (const auto & detected_entity : detected_entities) {
         detected_objects.objects.push_back(
-          make<autoware_perception_msgs::msg::DetectedObject>(detected_entity));
+          make<autoware_perception_msgs::msg::DetectedObject>(
+            detected_entity, configuration_.architecture_type()));
       }
       return detected_objects;
     };
@@ -740,7 +759,8 @@ auto DetectionSensor<autoware_perception_msgs::msg::DetectedObjects>::update(
       ground_truth_objects.header.frame_id = "map";
       for (const auto & detected_entity : detected_entities) {
         ground_truth_objects.objects.push_back(
-          make<autoware_perception_msgs::msg::TrackedObject>(detected_entity));
+          make<autoware_perception_msgs::msg::TrackedObject>(
+            detected_entity, configuration_.architecture_type()));
       }
       return ground_truth_objects;
     };
