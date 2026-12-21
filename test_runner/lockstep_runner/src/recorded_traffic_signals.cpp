@@ -20,6 +20,9 @@
 //     their offset from the original stamp (publishWithTimestampFix).
 // The stamp rule is in one function (restamp) so it can be changed alone.
 // Reads only what is needed: topic filter, seek to the epoch, lazy forward reading.
+// A message this build's type cannot read (a bag recorded with an older TrafficLightGroupArray, without
+// predictions) is skipped with a warning, as T4Scene's bag reader (t4scene_generation) skips it: the
+// window runs without those signals instead of failing.
 
 #include <lockstep_runner/seams.hpp>
 #include <traffic_simulator/replay/traffic_light_stamp.hpp>
@@ -28,6 +31,8 @@
 #include <rclcpp/serialized_message.hpp>
 #include <rosbag2_cpp/reader.hpp>
 #include <rosbag2_storage/serialized_bag_message.hpp>
+
+#include <iostream>
 #include <rosbag2_storage/storage_filter.hpp>
 #include <rosbag2_storage/storage_options.hpp>
 
@@ -123,7 +128,8 @@ public:
 private:
   void read_next()
   {
-    while (!exhausted_ && reader_.has_next()) {
+    if (exhausted_) return;
+    while (reader_.has_next()) {
       const auto m = reader_.read_next();
       if (m->topic_name != signals_topic) continue;
       const Nanoseconds t = log_time(*m) - epoch_;
@@ -132,11 +138,23 @@ private:
       last_ = t;
       const rclcpp::SerializedMessage serialized(*m->serialized_data);
       Message message;
-      serialization_.deserialize_message(&serialized, &message);
+      try {
+        serialization_.deserialize_message(&serialized, &message);
+      } catch (const std::runtime_error & error) {
+        if (skipped_++ == 0) {
+          std::cerr << "lockstep_runner: skipped unreadable messages on " << signals_topic << " ("
+                    << error.what() << "); the window runs without them" << std::endl;
+        }
+        continue;
+      }
       pending_.emplace(t, std::move(message));
       return;
     }
     exhausted_ = true;
+    if (skipped_ > 0) {
+      std::cerr << "lockstep_runner: skipped " << skipped_ << " unreadable messages on " << signals_topic
+                << std::endl;
+    }
   }
 
   rosbag2_cpp::Reader reader_;
@@ -144,6 +162,7 @@ private:
   Nanoseconds epoch_{0};
   Nanoseconds last_{0};
   bool exhausted_{false};
+  std::size_t skipped_{0};
   std::optional<std::pair<Nanoseconds, Message>> pending_;  // the next message, read ahead
 };
 }  // namespace
