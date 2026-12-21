@@ -44,16 +44,14 @@ int main(int argc, char * argv[])
 
   const auto map_path = arguments.value("--map", "");
   const auto output_directory = arguments.value("--out", "");
-  const auto use_custom_centerline = arguments.value("--use-custom-centerline", "false") == "true";
 
   if (map_path.empty() or output_directory.empty()) {
-    std::cerr << "usage: lm_map_export --map <lanelet2_map.osm> --out <dir>\n"
-                 "                     [--use-custom-centerline true|false]\n";
+    std::cerr << "usage: lm_map_export --map <lanelet2_map.osm> --out <dir>\n";
     return 1;
   }
 
-  /// @note Same reason as lm_dump: the centerline variant must be pinned before the map loads.
-  cli::initRos(argc, argv, use_custom_centerline);
+  /// @note Adjacency does not depend on how centerlines are generated, so the variant is fixed.
+  cli::initRos(argc, argv, false);
 
   const auto lanelet_ids = activateMap(map_path);
   const auto routing_graph_type = traffic_simulator::RoutingConfiguration().routing_graph_type;
@@ -78,7 +76,6 @@ int main(int argc, char * argv[])
     {"schema_version", 1},
     {"map_path", std::filesystem::absolute(map_path).string()},
     {"map_file_sha256", binary_format::sha256OfFile(map_path)},
-    {"use_custom_centerline", use_custom_centerline},
     {"lanelets", lanelets},
   };
 
