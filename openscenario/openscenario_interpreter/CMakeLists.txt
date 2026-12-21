@@ -67,7 +67,6 @@ ament_auto_add_library(${PROJECT_NAME} SHARED
   src/object.cpp
   src/openscenario_interpreter.cpp
   src/parameter_distribution.cpp
-  src/record.cpp
   src/scenario_runtime.cpp
   src/scope.cpp
   src/traffic_signal_operations.cpp
@@ -80,7 +79,6 @@ target_precompile_headers(${PROJECT_NAME}
     "<boost/json.hpp>"
     "<openscenario_interpreter/expression.hpp>"
     "<openscenario_interpreter/pointer.hpp>"
-    "<openscenario_interpreter/record.hpp>"
     "<pugixml.hpp>"
     "<rclcpp/rclcpp.hpp>"
     "<openscenario_interpreter/object.hpp>"

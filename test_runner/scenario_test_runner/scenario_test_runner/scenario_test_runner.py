@@ -18,6 +18,8 @@
 
 import os
 import rclpy
+import signal
+import subprocess
 import time
 import json
 
@@ -71,7 +73,10 @@ class ScenarioTestRunner(LifecycleController):
         global_real_time_factor: float,
         global_timeout: int,  # [sec]
         output_directory: Path,
-        override_parameters: str
+        override_parameters: str,
+        record: bool,
+        record_option: str,
+        record_storage_id: str,
     ):
         """
         Initialize the class ScenarioTestRunner.
@@ -97,6 +102,10 @@ class ScenarioTestRunner(LifecycleController):
         self.global_frame_rate = global_frame_rate
         self.global_real_time_factor = global_real_time_factor
         self.global_timeout = global_timeout
+
+        self.record = record
+        self.record_option = record_option
+        self.record_storage_id = record_storage_id
 
         self.output_directory = substitute_ros_package(output_directory)
 
@@ -145,7 +154,20 @@ class ScenarioTestRunner(LifecycleController):
     def spin(self):
         """Run scenario."""
         time.sleep(self.SLEEP_RATE)
-        while self.activate_node():
+
+        if self.record:
+            # `ros2 bag record` is stopped with SIGINT below. `setpriv
+            # --pdeathsig` asks the kernel to send the same signal if this
+            # process dies before that, or the bag is left unfinalized.
+            recorder = subprocess.Popen(
+                ["setpriv", "--pdeathsig", "INT"]
+                + ["ros2", "bag", "record", "-a", "-o", str(Path(self.current_scenario).with_suffix(""))]
+                + (["-s", self.record_storage_id] if self.record_storage_id else [])
+                + self.record_option.split(),
+                stdout=subprocess.DEVNULL,
+            )
+
+        if self.activate_node():
             start = time.time()
             while rclpy.ok():
                 if self.get_lifecycle_state() == "inactive":
@@ -157,6 +179,15 @@ class ScenarioTestRunner(LifecycleController):
                     break
                 else:
                     time.sleep(self.SLEEP_RATE)
+
+        if self.record:
+            # If the interval between starting and stopping `ros2 bag record`
+            # is too short, it is still booting, and SIGINT does not end the
+            # record but just kills the Python interpreter, so the bag is not
+            # saved.
+            time.sleep(3)
+            recorder.send_signal(signal.SIGINT)
+            recorder.wait()
 
     def run_scenario(self, scenario: Scenario):
 
@@ -298,6 +329,12 @@ def main(args=None):
 
     parser.add_argument("-s", "--scenario", default="/dev/null", type=Path)
 
+    parser.add_argument("--record", action="store_true")
+
+    parser.add_argument("--record-option", default="")
+
+    parser.add_argument("--record-storage-id", default="")
+
     parser.add_argument("--ros-args", nargs="*")  # XXX DIRTY HACK
     parser.add_argument("-r", nargs="*")  # XXX DIRTY HACK
 
@@ -309,6 +346,9 @@ def main(args=None):
         global_timeout=args.global_timeout,
         output_directory=args.output_directory / "scenario_test_runner",
         override_parameters=args.override_parameters,
+        record=args.record,
+        record_option=args.record_option,
+        record_storage_id=args.record_storage_id,
     )
 
     if args.scenario != Path("/dev/null"):
