@@ -63,7 +63,7 @@ def test_write_then_read_recovers_every_value(tmp_path, count):
     path = writer.write(tmp_path / "sample.bin", "samples", arrays, meta)
     dump = reader.read(path)
 
-    assert dump.kind == "samples"
+    assert dump.header["kind"] == "samples"
     assert len(dump) == count
     assert dump.meta["grid_config_sha256"] == "deadbeef"
     assert dump.has(*arrays)
@@ -80,7 +80,7 @@ def test_single_byte_columns_survive_the_header(tmp_path):
         {"a": np.array([-1, 0, 3], dtype=np.int8), "b": np.array([1, 2, 3], dtype=np.uint8)},
         {},
     )
-    for column in reader.read_header(path)["columns"]:
+    for column in reader.read(path).header["columns"]:
         assert column["dtype"] in ("i1", "u1"), column
 
     dump = reader.read(path)
@@ -91,7 +91,7 @@ def test_rejects_a_foreign_file(tmp_path):
     alien = tmp_path / "alien.bin"
     alien.write_bytes(b"not an LMMATCH file at all, not even close")
     with pytest.raises(ValueError, match="not an LMMATCH file"):
-        reader.read_header(alien)
+        reader.read(alien)
 
 
 def test_read_dump_stitches_and_reorders_shards(tmp_path):

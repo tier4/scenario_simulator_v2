@@ -36,21 +36,6 @@ namespace
 {
 namespace lanelet_map = traffic_simulator::lanelet_wrapper::lanelet_map;
 namespace lanelet_wrapper_pose = traffic_simulator::lanelet_wrapper::pose;
-
-auto centroidOf(const std::vector<geometry_msgs::msg::Point> & points) -> nlohmann::json
-{
-  if (points.empty()) {
-    return {0.0, 0.0, 0.0};
-  }
-  double x = 0.0, y = 0.0, z = 0.0;
-  for (const auto & point : points) {
-    x += point.x;
-    y += point.y;
-    z += point.z;
-  }
-  const auto count = static_cast<double>(points.size());
-  return {x / count, y / count, z / count};
-}
 }  // namespace
 
 int main(int argc, char * argv[])
@@ -82,7 +67,6 @@ int main(int argc, char * argv[])
     */
     lanelets.push_back({
       {"id", lanelet_id},
-      {"centroid", centroidOf(lanelet_map::centerPoints(lanelet_id))},
       {"next_ids", lanelet_map::nextLaneletIds(lanelet_id)},
       {"previous_ids", lanelet_map::previousLaneletIds(lanelet_id)},
       {"left_ids", lanelet_wrapper_pose::leftLaneletIds(lanelet_id, routing_graph_type, false)},

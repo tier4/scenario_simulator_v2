@@ -49,10 +49,6 @@ class Dump:
         return self.header.get("meta", {})
 
     @property
-    def kind(self) -> str:
-        return self.header.get("kind", "")
-
-    @property
     def columns(self) -> list[str]:
         return [column["name"] for column in self.header["columns"]]
 
@@ -78,11 +74,6 @@ def _read_header(path: Path) -> tuple[dict, int]:
     return json.loads(raw.rstrip(b"\x00").decode("utf-8")), PREAMBLE_SIZE + header_len
 
 
-def read_header(path: Path | str) -> dict:
-    """Read just the JSON header. Cheap enough to call on every shard before a full load."""
-    return _read_header(Path(path))[0]
-
-
 def _dtype_of(header: dict) -> np.dtype:
     if header.get("byte_order", "little") != "little":
         raise ValueError("only little-endian files are supported")
@@ -97,8 +88,8 @@ def _dtype_of(header: dict) -> np.dtype:
     )
 
 
-def read(path: Path | str, mmap: bool = True) -> Dump:
-    """Read one file. ``mmap`` keeps a 200 MB dump off the heap; pass False to force a copy."""
+def read(path: Path | str) -> Dump:
+    """Read one file. The records are memory-mapped, which keeps a large dump off the heap."""
     path = Path(path)
     header, offset = _read_header(path)
     dtype = _dtype_of(header)
@@ -106,12 +97,8 @@ def read(path: Path | str, mmap: bool = True) -> Dump:
 
     if count == 0:
         records = np.zeros(0, dtype=dtype)
-    elif mmap:
-        records = np.memmap(path, dtype=dtype, mode="r", offset=offset, shape=(count,))
     else:
-        with path.open("rb") as stream:
-            stream.seek(offset)
-            records = np.frombuffer(stream.read(count * dtype.itemsize), dtype=dtype)
+        records = np.memmap(path, dtype=dtype, mode="r", offset=offset, shape=(count,))
 
     return Dump(path=path, header=header, records=records)
 
@@ -166,11 +153,9 @@ def read_dump(target: Path | str) -> Dump:
 
 
 def load_map_json(path: Path | str) -> dict:
-    """Load the ``map.json`` sidecar produced by ``lm_map_export``, keyed by lanelet id."""
+    """Load the ``map.json`` sidecar produced by ``lm_map_export``."""
     path = Path(path)
     if path.is_dir():
         path = path / "map.json"
     with path.open("r", encoding="utf-8") as stream:
-        document = json.load(stream)
-    document["by_id"] = {int(lanelet["id"]): lanelet for lanelet in document["lanelets"]}
-    return document
+        return json.load(stream)

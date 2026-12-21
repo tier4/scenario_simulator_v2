@@ -111,7 +111,7 @@ per-pair status counts from `compare.py`.
 change a pull request makes on purpose: the failure is the prompt to read the report and confirm
 that the change is the intended one.
 
-The job uploads nothing: at the default pitch `diff.bin` is about 100 MB per map and layer. To
+The job uploads nothing: at the default pitch `diff.bin` is about 60 MB per map and layer. To
 examine single samples, reproduce the run locally.
 
 ### Running it locally
@@ -204,27 +204,12 @@ matching logic, so it keeps measuring the library rather than a copy of it.
 | group | columns | source |
 |---|---|---|
 | input | `sample_id`, `grid_index`, `yaw_index`, `tier`, `x`, `y`, `z`, `yaw`, `nearest_lanelet_id`, `dist_to_lanelet` | the grid |
-| probe | `bbox_cand_count`, `bbox_cand{0,1}_id`, `bbox_cand{0,1}_offset` | `findMatchingLanes` |
-| lower | `lw_matched`, `lw_lanelet_id`, `lw_s`, `lw_offset`, `lw_{roll,pitch,lanelet_yaw}`, `lw_rt_*` | `lanelet_wrapper::pose::toLaneletPose` |
-| upper | `cz_*` | `traffic_simulator::pose::toCanonicalizedLaneletPose` |
+| lower | `lw_matched`, `lw_lanelet_id`, `lw_s`, `lw_offset` | `lanelet_wrapper::pose::toLaneletPose` |
+| upper | `cz_matched`, `cz_lanelet_id`, `cz_s`, `cz_offset` | `traffic_simulator::pose::toCanonicalizedLaneletPose` |
+| errors | `flags` | bit 0 if `toLaneletPose` threw, bit 1 if `toCanonicalizedLaneletPose` did |
 
 Recording the inputs in every row is what lets `compare.py` verify that two dumps really did
 sample the same points, instead of trusting the hash alone.
-
-`rt_*` is the round trip back through `toMapPose`. It gives a continuous quantity that stays
-comparable even when the matched lanelet id changes, and `|rt - input|` is an absolute quality
-signal that needs no baseline at all. It is not zero in general: `toLaneletPose` measures `offset`
-along the entity's lateral axis while `toMapPose` applies it along the lane's, so the two disagree
-whenever the entity is not aligned with the lane.
-
-### Fallback stage
-
-`toLaneletPose` falls back through four stages
-(`simulation/traffic_simulator/src/lanelet_wrapper/pose.cpp:148-182`). Rather than instrumenting
-traffic_simulator - which would mean carrying a patch onto every revision under test, and would
-stop the tool measuring the unmodified code - the raw stage-0 candidate set is recorded and the
-stage is attributed afterwards in `topology.stage_of`. **traffic_simulator is not modified at
-all.** The attribution rule can also be changed later without re-dumping.
 
 ## Classification
 
@@ -270,8 +255,8 @@ the centerline. Driving against the lane still matches.
   segments into `/dev/shm` and can hang a later run on the stale ports - hence separate domains
   instead.
 - **Two runs differ only in the header timestamp**; the record payload is byte-identical.
-- **Storage** is about 200 MB per revision for the largest map here (240 B/record). `gzip` takes
-  it to roughly a seventh for archival; keep it raw for analysis so it can be memory-mapped.
+- **Storage** is about 110 MB per revision for the largest map here (128 B/record). `gzip` takes
+  it to roughly a tenth for archival; keep it raw for analysis so it can be memory-mapped.
 - **No map in this repository contains a grade-separated crossing**, so one `z` per `(x, y)` is
   currently sufficient. The schema leaves room to add a `z_index` if that changes.
 

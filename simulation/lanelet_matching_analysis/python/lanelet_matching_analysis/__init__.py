@@ -12,4 +12,4 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Exhaustive lane matching sampling, comparison and visualisation (see README.md)."""
+"""Exhaustive lane matching sampling and comparison (see README.md)."""

@@ -134,7 +134,6 @@ auto toJson(const EntityConfig & entity, const MatchingConfig & matching) -> nlo
     {"matching",
      {{"layer_lower", matching.layer_lower},
       {"layer_upper", matching.layer_upper},
-      {"probe_bbox_candidates", matching.probe_bbox_candidates},
       {"use_custom_centerline", matching.use_custom_centerline}}},
   };
 }
@@ -219,8 +218,6 @@ auto loadConfig(const std::filesystem::path & path) -> Config
         }
       }
     }
-    config.matching.probe_bbox_candidates =
-      valueOr<bool>(matching_node, "probe_bbox_candidates", true);
     config.matching.use_custom_centerline =
       valueOr<bool>(matching_node, "use_custom_centerline", false);
   }

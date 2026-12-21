@@ -66,7 +66,6 @@ int main(int argc, char * argv[])
   if (grid_only) {
     config.matching.layer_lower = false;
     config.matching.layer_upper = false;
-    config.matching.probe_bbox_candidates = false;
   }
 
   std::size_t shard_index = 0;

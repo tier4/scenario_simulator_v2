@@ -79,12 +79,10 @@ public:
   auto add(const std::string & name, DType dtype) -> RecordLayout &;
 
   /// @brief Pad the record size up to the widest member's alignment. Call once, after the last
-  ///        `add()`; `recordSize()` and `columns()` are only meaningful afterwards.
+  ///        `add()`; `recordSize()` is only meaningful afterwards.
   auto finalize() -> void;
 
   [[nodiscard]] auto recordSize() const -> std::size_t { return record_size_; }
-
-  [[nodiscard]] auto columns() const -> const std::vector<Column> & { return columns_; }
 
   /// @brief The named column. Throws if the name is unknown.
   [[nodiscard]] auto column(const std::string & name) const -> const Column &;

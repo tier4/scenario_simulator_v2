@@ -75,10 +75,6 @@ matching:
   # upper = traffic_simulator::pose::toCanonicalizedLaneletPose  (the production path)
   layers: [lower, upper]
 
-  # Record the raw stage-0 candidate set from findMatchingLanes, so the fallback stage can be
-  # attributed afterwards without instrumenting traffic_simulator.
-  probe_bbox_candidates: true
-
   # Pinned deliberately. traffic_simulator's own default is still true (legacy); flipping it
   # regenerates every centerline and moves every s and offset on the map.
   use_custom_centerline: false

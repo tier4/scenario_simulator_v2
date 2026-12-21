@@ -50,14 +50,10 @@ auto setResult(
 
 /// @brief Bits of the `flags` column.
 enum Flags : std::uint8_t {
-  /// @brief The probe (`findMatchingLanes`) threw.
-  kProbeThrew = 1u << 0,
   /// @brief The lower-layer `toLaneletPose` threw.
-  kLowerThrew = 1u << 1,
-  /// @brief The lower-layer round trip (`toMapPose`) threw; it does so instead of returning null.
-  kRoundTripThrew = 1u << 2,
+  kLowerThrew = 1u << 0,
   /// @brief The upper-layer `toCanonicalizedLaneletPose` threw.
-  kUpperThrew = 1u << 3,
+  kUpperThrew = 1u << 1,
 };
 }  // namespace schema
 }  // namespace lanelet_matching_analysis

@@ -40,13 +40,11 @@ find_package(traffic_simulator REQUIRED)
 find_package(traffic_simulator_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
-find_package(rosidl_typesupport_cpp REQUIRED)
 find_package(lanelet2_core REQUIRED)
 find_package(lanelet2_matching REQUIRED)
 find_package(Boost REQUIRED)
 find_package(OpenSSL REQUIRED)
 find_package(yaml-cpp REQUIRED)
-find_package(nlohmann_json QUIET)
 
 add_library(lma_core STATIC
   src/binary_format.cpp

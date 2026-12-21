@@ -70,7 +70,6 @@ struct MatchingConfig
 {
   bool layer_lower = true;
   bool layer_upper = true;
-  bool probe_bbox_candidates = true;
   /**
    * @brief Pins the `use_custom_centerline` ROS parameter that `LaneletLoader` reads.
    *

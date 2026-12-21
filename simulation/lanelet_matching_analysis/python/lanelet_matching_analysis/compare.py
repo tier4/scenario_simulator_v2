@@ -145,15 +145,12 @@ def classify(
     # Hop counts are resolved once per distinct (old, new) pair: there are only a handful of
     # distinct transitions even when millions of samples change.
     hops = np.zeros(len(old), dtype=np.int8)
-    centroid_distance = np.zeros(len(old), dtype=np.float32)
     changed = both & (id_old != id_new)
     if changed.any():
         pairs = np.unique(np.stack([id_old[changed], id_new[changed]], axis=1), axis=0)
         hop_of = {(int(a), int(b)): topology.hops(a, b) for a, b in pairs}
-        distance_of = {(int(a), int(b)): topology.centroid_distance(a, b) for a, b in pairs}
         keys = list(zip(id_old[changed].tolist(), id_new[changed].tolist()))
         hops[changed] = np.array([hop_of[k] for k in keys], dtype=np.int8)
-        centroid_distance[changed] = np.array([distance_of[k] for k in keys], dtype=np.float32)
         is_adjacent = (hops[changed] >= 0) & (hops[changed] <= adjacent_hops)
         changed_indices = np.flatnonzero(changed)
         status[changed_indices[is_adjacent]] = ADJACENT
@@ -167,57 +164,7 @@ def classify(
         "d_offset": d_offset,
         "d_norm": d_norm,
         "graph_hops": hops,
-        "centroid_dist": centroid_distance,
     }
-
-
-def _stages(records: np.ndarray, topology: topology_module.Topology, prefix: str) -> np.ndarray:
-    if "bbox_cand_count" not in records.dtype.names:
-        return np.zeros(len(records), dtype=np.uint8)
-    matched = records[f"{prefix}_lanelet_id"].astype(np.int64)
-    candidate = records["bbox_cand0_id"].astype(np.int64)
-    count = records["bbox_cand_count"].astype(np.int64)
-    keys = np.stack([matched, candidate, count], axis=1)
-    unique, inverse = np.unique(keys, axis=0, return_inverse=True)
-    table = np.array(
-        [topology.stage_of(int(m), int(c), int(n)) for m, c, n in unique], dtype=np.uint8
-    )
-    return table[inverse]
-
-
-def _lane_yaw(records: np.ndarray, prefix: str) -> np.ndarray:
-    """
-    Bearing of the matched lanelet's centerline, in the map frame.
-
-    `LaneletPose.rpy.z` is the entity's rotation *relative to* the centerline, so the centerline's
-    own bearing is the sample's yaw minus that. Recording it is what lets a reader see why a
-    heading matched at all: `toLaneletPose` rejects anything more than 45 degrees off the
-    centerline (`lanelet_wrapper/pose.cpp:97-103`), and without the lane direction that gate is
-    invisible.
-    """
-    lane_yaw = (records["yaw"] - records[f"{prefix}_lanelet_yaw"]).astype(np.float32)
-    lane_yaw = np.arctan2(np.sin(lane_yaw), np.cos(lane_yaw)).astype(np.float32)
-    lane_yaw[records[f"{prefix}_matched"] == 0] = np.nan
-    return lane_yaw
-
-
-def _round_trip_vector(records: np.ndarray, prefix: str) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Return the round trip as a displacement, not just its length.
-
-    `toMapPose(toLaneletPose(p)) - p` says where the matching believes the entity is versus where
-    it actually was put. Keeping the components means a reader can see the *direction* the answer
-    is wrong in. It runs mostly along the lane: `toLaneletPose` measures `offset` along the
-    entity's lateral axis, while `toMapPose` applies it along the lane's.
-    """
-    dx = (records[f"{prefix}_rt_x"] - records["x"]).astype(np.float32)
-    dy = (records[f"{prefix}_rt_y"] - records["y"]).astype(np.float32)
-    invalid = records[f"{prefix}_matched"] == 0
-    if f"{prefix}_rt_ok" in records.dtype.names:
-        invalid = invalid | (records[f"{prefix}_rt_ok"] == 0)
-    dx[invalid] = np.nan
-    dy[invalid] = np.nan
-    return dx, dy
 
 
 def _quantiles(values: np.ndarray) -> dict:
@@ -305,16 +252,6 @@ def main(argv: list[str] | None = None) -> int:
         old, new, topology, prefix, arguments.position_tolerance, arguments.adjacent_hops
     )
 
-    rt_dx_old, rt_dy_old = _round_trip_vector(old, prefix)
-    rt_dx_new, rt_dy_new = _round_trip_vector(new, prefix)
-    rt_old = np.hypot(rt_dx_old, rt_dy_old).astype(np.float32)
-    rt_new = np.hypot(rt_dx_new, rt_dy_new).astype(np.float32)
-    d_rt = np.hypot(
-        new[f"{prefix}_rt_x"] - old[f"{prefix}_rt_x"],
-        new[f"{prefix}_rt_y"] - old[f"{prefix}_rt_y"],
-    ).astype(np.float32)
-    d_rt[(old[f"{prefix}_matched"] == 0) | (new[f"{prefix}_matched"] == 0)] = np.nan
-
     arrays = {
         "sample_id": old["sample_id"].astype(np.uint64),
         "x": old["x"].astype(np.float64),
@@ -326,22 +263,10 @@ def main(argv: list[str] | None = None) -> int:
         "d_s": fields["d_s"],
         "d_offset": fields["d_offset"],
         "d_norm": fields["d_norm"],
-        "centroid_dist": fields["centroid_dist"],
-        "d_rt": d_rt,
-        "rt_err_old": rt_old,
-        "rt_err_new": rt_new,
-        "rt_dx_old": rt_dx_old,
-        "rt_dy_old": rt_dy_old,
-        "rt_dx_new": rt_dx_new,
-        "rt_dy_new": rt_dy_new,
-        "lane_yaw_old": _lane_yaw(old, prefix),
-        "lane_yaw_new": _lane_yaw(new, prefix),
         "graph_hops": fields["graph_hops"],
         "tier": old["tier"].astype(np.uint8),
         "yaw_index": old["yaw_index"].astype(np.uint8),
         "status": fields["status"],
-        "stage_old": _stages(old, topology, prefix),
-        "stage_new": _stages(new, topology, prefix),
     }
 
     status = fields["status"]
@@ -369,14 +294,8 @@ def main(argv: list[str] | None = None) -> int:
         },
         "quantiles": {
             "d_norm": _quantiles(fields["d_norm"]),
-            "d_rt": _quantiles(d_rt),
-            "rt_err_old": _quantiles(rt_old),
-            "rt_err_new": _quantiles(rt_new),
         },
         "regressions": {
-            # Baseline-free: the round trip got worse regardless of whether the lanelet changed.
-            "rt_err_worsened_count": int(np.sum(np.nan_to_num(rt_new, nan=0.0)
-                                                > np.nan_to_num(rt_old, nan=0.0) + 1e-6)),
             # `*_matched` is a uint8 column and np.sum of it is uint64, so the difference must be
             # taken in a signed type or a drop in matches wraps around to ~1.8e19.
             "matched_delta": int(np.sum(new[f"{prefix}_matched"], dtype=np.int64))

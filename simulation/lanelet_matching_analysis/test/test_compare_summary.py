@@ -56,17 +56,13 @@ def _dump(path: Path, matched: np.ndarray) -> Path:
             f"{prefix}_lanelet_id": ids,
             f"{prefix}_s": zeros,
             f"{prefix}_offset": zeros,
-            f"{prefix}_rt_x": np.arange(count, dtype=np.float64),
-            f"{prefix}_rt_y": zeros,
-            f"{prefix}_lanelet_yaw": np.zeros(count, dtype=np.float32),
             f"{prefix}_matched": matched.astype(np.uint8),
-            f"{prefix}_rt_ok": matched.astype(np.uint8),
         })
     return writer.write(path, "samples", arrays, META)
 
 
 def _map_json(path: Path) -> Path:
-    lanelet = {"id": 1, "centroid": [0.0, 0.0, 0.0], "next_ids": [], "previous_ids": []}
+    lanelet = {"id": 1, "next_ids": [], "previous_ids": []}
     path.write_text(json.dumps({"lanelets": [lanelet]}), encoding="utf-8")
     return path
 
