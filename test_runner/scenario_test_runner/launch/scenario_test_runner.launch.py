@@ -29,6 +29,8 @@ from launch.substitutions import LaunchConfiguration
 
 from launch_ros.actions import Node, LifecycleNode
 
+from launch_ros.parameter_descriptions import ParameterValue
+
 from pathlib import Path
 
 from scenario_test_runner.shutdown_once import ShutdownOnce
@@ -180,9 +182,6 @@ def launch_setup(context, *args, **kwargs):
             {"port": port},
             {"publish_empty_context" : publish_empty_context},
             {"publish_visualization": publish_visualization},
-            {"record": record},
-            {"record_option": record_option},
-            {"record_storage_id": record_storage_id},
             {"rviz_config": rviz_config},
             {"sensor_model": sensor_model},
             {"simulate_localization": simulate_localization},
@@ -284,6 +283,14 @@ def launch_setup(context, *args, **kwargs):
                 "--global-timeout",          global_timeout,
                 "--output-directory",        output_directory,
                 "--override-parameters",     override_parameters,
+                # The values of record, record_option and record_storage_id
+                # used to be given to the interpreter as ROS 2 parameters, so
+                # they were read as YAML: `record:=false` was the boolean
+                # False, and the quotes of `record_option:="'-x /foo|/bar'"`
+                # were removed. ParameterValue reads them in the same way.
+                *(["--record"] if ParameterValue(record).evaluate(context) else []),
+                f"--record-option={ParameterValue(record_option).evaluate(context)}",
+                f"--record-storage-id={ParameterValue(record_storage_id).evaluate(context)}",
                 "--scenario",                scenario,
                 # fmt: on
             ],
