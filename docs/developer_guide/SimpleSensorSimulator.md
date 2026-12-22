@@ -146,4 +146,6 @@ see [OpenSCENARIO Support](OpenSCENARIOSupport.md).
 `HAZARD` is a static obstacle on the road, such as a fallen object or a traffic
 cone. Autoware learned `HAZARD` and `ANIMAL` together in June and July 2026,
 before `awf/universe/20260801`, so an older Autoware gets `UNKNOWN`, the label
-it was tested against.
+it was tested against. For the same reason, `traffic_simulator::API::spawn`
+rejects an entity of subtype `HAZARD` or `ANIMAL` when `architecture_type` is
+older than `awf/universe/20260801`.
