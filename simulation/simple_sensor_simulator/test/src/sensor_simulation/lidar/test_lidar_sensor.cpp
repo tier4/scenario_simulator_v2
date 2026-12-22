@@ -145,6 +145,11 @@ TEST(SegmentedPointCloud, classificationOf)
     classificationOf(utils::makeEntity("entity", EntityType::MISC_OBJECT, pose, dimensions)),
     PointCloudClassification::STRUCTURE)
     << "a misc object is the only way a scenario can place static world geometry";
+  EXPECT_EQ(
+    classificationOf(utils::makeEntity(
+      "entity", EntityType::MISC_OBJECT, EntitySubtype::HAZARD, pose, dimensions)),
+    PointCloudClassification::STRUCTURE)
+    << "a HAZARD misc object is still static world geometry in the point cloud";
 }
 
 /**

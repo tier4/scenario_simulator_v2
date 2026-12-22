@@ -673,7 +673,7 @@ Currently, the only way to know the result of the simulation is by viewing the s
 
 #### MiscObjectCategory
 
-- Enumeration literals `barrier`, `building`, `crosswalk`, `gantry`, `none`, `parkingSpace`, `patch`, `pole`, `roadMark`, `soundBarrier`, `streetLamp`, `trafficIsland`, `tree`, and `vegetation` are **not** supported.
+- Enumeration literals `building`, `crosswalk`, `gantry`, `none`, `parkingSpace`, `patch`, `pole`, `roadMark`, `soundBarrier`, `streetLamp`, `trafficIsland`, `tree`, and `vegetation` are **not** supported.
 - Enumeration literal `wind` deprecated in version 1.1 is **not** supported.
 
 #### ModifyRule

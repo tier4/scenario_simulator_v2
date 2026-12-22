@@ -54,7 +54,8 @@ std::ostream & operator<<(
     {EntitySubtype::UNKNOWN, "UNKNOWN"}, {EntitySubtype::CAR, "CAR"},
     {EntitySubtype::TRUCK, "TRUCK"},     {EntitySubtype::BUS, "BUS"},
     {EntitySubtype::TRAILER, "TRAILER"}, {EntitySubtype::MOTORCYCLE, "MOTORCYCLE"},
-    {EntitySubtype::BICYCLE, "BICYCLE"}, {EntitySubtype::PEDESTRIAN, "PEDESTRIAN"}};
+    {EntitySubtype::BICYCLE, "BICYCLE"}, {EntitySubtype::PEDESTRIAN, "PEDESTRIAN"},
+    {EntitySubtype::HAZARD, "HAZARD"}};
 
   if (const auto & it = entity_names.find(entity_subtype.value); it != entity_names.end()) {
     os << it->second;

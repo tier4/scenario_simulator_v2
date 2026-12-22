@@ -170,6 +170,8 @@ auto make(const traffic_simulator_msgs::EntityStatus & status)
         return autoware_perception_msgs::msg::ObjectClassification::BICYCLE;
       case traffic_simulator_msgs::EntitySubtype::PEDESTRIAN:
         return autoware_perception_msgs::msg::ObjectClassification::PEDESTRIAN;
+      case traffic_simulator_msgs::EntitySubtype::HAZARD:
+        return autoware_perception_msgs::msg::ObjectClassification::HAZARD;
       default:
         return autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
     }

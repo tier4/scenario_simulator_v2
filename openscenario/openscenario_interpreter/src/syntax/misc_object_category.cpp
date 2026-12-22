@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <get_parameter/get_parameter.hpp>
 #include <openscenario_interpreter/error.hpp>
 #include <openscenario_interpreter/syntax/misc_object_category.hpp>
 #include <string>
@@ -23,6 +24,30 @@ inline namespace syntax
 static_assert(std::is_standard_layout<MiscObjectCategory>::value, "");
 
 static_assert(std::is_trivial<MiscObjectCategory>::value, "");
+
+MiscObjectCategory::operator traffic_simulator_msgs::msg::EntitySubtype() const
+{
+  traffic_simulator_msgs::msg::EntitySubtype result;
+
+  switch (value) {
+    case barrier:
+    case obstacle:
+      /*
+         awf/autoware.universe and awf/autoware_core learned HAZARD in June and July 2026, before
+         `awf/universe/20260801`.
+      */
+      result.value = common::getParameter<std::string>(
+                       "architecture_type", "awf/universe/20240605") >= "awf/universe/20260801"
+                       ? traffic_simulator_msgs::msg::EntitySubtype::HAZARD
+                       : traffic_simulator_msgs::msg::EntitySubtype::UNKNOWN;
+      break;
+    default:
+      result.value = traffic_simulator_msgs::msg::EntitySubtype::UNKNOWN;
+      break;
+  }
+
+  return result;
+}
 
 auto operator>>(std::istream & is, MiscObjectCategory & datum) -> std::istream &
 {
@@ -37,6 +62,7 @@ auto operator>>(std::istream & is, MiscObjectCategory & datum) -> std::istream &
   }                                               \
   static_assert(true, "")
 
+  BOILERPLATE(barrier);
   BOILERPLATE(obstacle);
 
 #undef BOILERPLATE
@@ -47,7 +73,6 @@ auto operator>>(std::istream & is, MiscObjectCategory & datum) -> std::istream &
   }                                                                            \
   static_assert(true, "")
 
-  BOILERPLATE(barrier);
   BOILERPLATE(building);
   BOILERPLATE(crosswalk);
   BOILERPLATE(gantry);

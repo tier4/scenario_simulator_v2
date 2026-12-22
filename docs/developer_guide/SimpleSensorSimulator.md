@@ -61,11 +61,12 @@ output instead, so a point never appears in both.
 A raycast can only hit the bounding box of an entity, so the one entity whose
 points reach this topic is a **misc object**, reported as `STRUCTURE` because it
 is the only way a scenario can place static world geometry. It is **also**
-reported as an `UNKNOWN` detected object, which is intended for a static
-obstacle on the ego's path. A scenario with no misc object yields an empty
-cloud, which is the correct output rather than a limitation. Vegetation, ground
-and buildings cannot be segmented at all, because this simulator holds no
-environment beyond the lanelet map; use the planning simulator for those.
+reported as a detected object, which is intended for a static obstacle on the
+ego's path; see [Detected Object Label](#detected-object-label) for its label.
+A scenario with no misc object yields an empty cloud, which is the correct
+output rather than a limitation. Vegetation, ground and buildings cannot be
+segmented at all, because this simulator holds no environment beyond the
+lanelet map; use the planning simulator for those.
 
 `class_id` is the ground truth derived from the type and the subtype of the
 entity, and `probability` is `1.0` with `entropy` `0.0`, that is maximum
@@ -126,3 +127,22 @@ This also enables you to reduce computational resources when you want to test Au
 ### Configuration
 
 See [the DetectionSensorConfiguration documentation](https://github.com/tier4/scenario_simulator_v2/blob/master/simulation/simulation_interface/proto/simulation_api_schema.proto)
+
+### Detected Object Label
+
+The label of a detected object is the subtype of the entity, such as `CAR`,
+`PEDESTRIAN` or `HAZARD`. The interpreter derives the subtype from the category
+of the entity and from `architecture_type`:
+
+| Entity       | Category                              | `< awf/universe/20260801` | `>= awf/universe/20260801` |
+| ------------ | ------------------------------------- | ------------------------- | -------------------------- |
+| `MiscObject` | `barrier`, `obstacle`                 | `UNKNOWN`                 | `HAZARD`                   |
+| `Vehicle`    | `semitrailer`, `train`, `tram`, `van` | `UNKNOWN`                 | `UNKNOWN`                  |
+
+The other categories of `MiscObject` are not supported yet; see
+[OpenSCENARIO Support](OpenSCENARIOSupport.md).
+
+`HAZARD` is a static obstacle on the road, such as a fallen object or a traffic
+cone. Autoware learned it in June and July 2026, before
+`awf/universe/20260801`, so an older Autoware gets `UNKNOWN`, the label it was
+tested against.
