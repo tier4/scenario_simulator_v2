@@ -150,6 +150,10 @@ TEST(SegmentedPointCloud, classificationOf)
       "entity", EntityType::MISC_OBJECT, EntitySubtype::HAZARD, pose, dimensions)),
     PointCloudClassification::STRUCTURE)
     << "a HAZARD misc object is still static world geometry in the point cloud";
+  EXPECT_EQ(
+    classificationOf(
+      utils::makeEntity("entity", EntityType::PEDESTRIAN, EntitySubtype::ANIMAL, pose, dimensions)),
+    PointCloudClassification::ANIMAL);
 }
 
 /**

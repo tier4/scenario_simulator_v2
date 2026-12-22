@@ -38,6 +38,8 @@ auto classificationOf(const traffic_simulator_msgs::EntityStatus & entity_status
       return PointCloudClassification::BICYCLE;
     case traffic_simulator_msgs::EntitySubtype::PEDESTRIAN:
       return PointCloudClassification::PEDESTRIAN;
+    case traffic_simulator_msgs::EntitySubtype::ANIMAL:
+      return PointCloudClassification::ANIMAL;
     case traffic_simulator_msgs::EntitySubtype::HAZARD:
       // A barrier or an obstacle is HAZARD as a detected object, but stays STRUCTURE here.
       break;

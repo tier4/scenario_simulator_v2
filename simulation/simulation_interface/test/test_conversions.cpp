@@ -517,6 +517,12 @@ TEST(Conversion, EntitySubtype)
   msg.value = msg.UNKNOWN;
   EXPECT_NO_THROW(simulation_interface::toMsg(proto, msg));
   EXPECT_EQ(msg.value, traffic_simulator_msgs::msg::EntitySubtype::HAZARD);
+  msg.value = msg.ANIMAL;
+  EXPECT_NO_THROW(simulation_interface::toProto(msg, proto));
+  EXPECT_EQ(proto.value(), traffic_simulator_msgs::EntitySubtype_Enum::EntitySubtype_Enum_ANIMAL);
+  msg.value = msg.UNKNOWN;
+  EXPECT_NO_THROW(simulation_interface::toMsg(proto, msg));
+  EXPECT_EQ(msg.value, traffic_simulator_msgs::msg::EntitySubtype::ANIMAL);
 }
 
 TEST(Conversion, LaneletPose)

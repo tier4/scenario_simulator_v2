@@ -724,7 +724,7 @@ Currently, the only way to know the result of the simulation is by viewing the s
 
 #### PedestrianCategory
 
-- Enumeration literals `wheelchair` and `animal` are **not** supported.
+- Enumeration literal `wheelchair` is **not** supported.
 
 #### Phase
 

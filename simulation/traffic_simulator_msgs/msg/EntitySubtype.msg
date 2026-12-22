@@ -7,4 +7,5 @@ uint8 MOTORCYCLE = 5
 uint8 BICYCLE = 6
 uint8 PEDESTRIAN = 7
 uint8 HAZARD = 8
+uint8 ANIMAL = 9
 uint8 value 0

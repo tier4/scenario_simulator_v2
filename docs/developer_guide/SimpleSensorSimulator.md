@@ -131,18 +131,19 @@ See [the DetectionSensorConfiguration documentation](https://github.com/tier4/sc
 ### Detected Object Label
 
 The label of a detected object is the subtype of the entity, such as `CAR`,
-`PEDESTRIAN` or `HAZARD`. The interpreter derives the subtype from the category
-of the entity and from `architecture_type`:
+`PEDESTRIAN`, `HAZARD` or `ANIMAL`. The interpreter derives the subtype from the
+category of the entity and from `architecture_type`:
 
 | Entity       | Category                              | `< awf/universe/20260801` | `>= awf/universe/20260801` |
 | ------------ | ------------------------------------- | ------------------------- | -------------------------- |
 | `MiscObject` | `barrier`, `obstacle`                 | `UNKNOWN`                 | `HAZARD`                   |
+| `Pedestrian` | `animal`                              | `UNKNOWN`                 | `ANIMAL`                   |
 | `Vehicle`    | `semitrailer`, `train`, `tram`, `van` | `UNKNOWN`                 | `UNKNOWN`                  |
 
-The other categories of `MiscObject` are not supported yet; see
-[OpenSCENARIO Support](OpenSCENARIOSupport.md).
+The other categories of `MiscObject` and `Pedestrian` are not supported yet;
+see [OpenSCENARIO Support](OpenSCENARIOSupport.md).
 
 `HAZARD` is a static obstacle on the road, such as a fallen object or a traffic
-cone. Autoware learned it in June and July 2026, before
-`awf/universe/20260801`, so an older Autoware gets `UNKNOWN`, the label it was
-tested against.
+cone. Autoware learned `HAZARD` and `ANIMAL` together in June and July 2026,
+before `awf/universe/20260801`, so an older Autoware gets `UNKNOWN`, the label
+it was tested against.
