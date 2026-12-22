@@ -112,19 +112,19 @@ public:
     using MiscObjectParameters = traffic_simulator_msgs::msg::MiscObjectParameters;
 
     /*
-       awf/autoware.universe and awf/autoware_core learned HAZARD and ANIMAL together in June and
+       awf/autoware.universe and awf/autoware_core learned ANIMAL and HAZARD together in June and
        July 2026, before `awf/universe/20260801`. The OpenSCENARIO interpreter gives an older
        Autoware UNKNOWN instead, so only a caller that sets the subtype itself can fail here.
     */
     if (const auto architecture_type =
           getROS2Parameter<std::string>("architecture_type", "awf/universe/20240605");
-        (parameters.subtype.value == traffic_simulator_msgs::msg::EntitySubtype::HAZARD or
-         parameters.subtype.value == traffic_simulator_msgs::msg::EntitySubtype::ANIMAL) and
+        (parameters.subtype.value == traffic_simulator_msgs::msg::EntitySubtype::ANIMAL or
+         parameters.subtype.value == traffic_simulator_msgs::msg::EntitySubtype::HAZARD) and
         architecture_type < "awf/universe/20260801") {
       THROW_SEMANTIC_ERROR(
         "Entity ", std::quoted(name), " has subtype ",
-        parameters.subtype.value == traffic_simulator_msgs::msg::EntitySubtype::HAZARD ? "HAZARD"
-                                                                                       : "ANIMAL",
+        parameters.subtype.value == traffic_simulator_msgs::msg::EntitySubtype::ANIMAL ? "ANIMAL"
+                                                                                       : "HAZARD",
         ", which an Autoware of architecture_type ", std::quoted(architecture_type),
         " does not know. Use awf/universe/20260801 or later, or another subtype.");
     }
