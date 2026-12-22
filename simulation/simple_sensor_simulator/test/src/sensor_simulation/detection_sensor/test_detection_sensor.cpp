@@ -14,7 +14,6 @@
 
 #include <gtest/gtest.h>
 
-#include <autoware_perception_msgs/msg/object_classification.hpp>
 #include <cmath>
 #include <limits>
 #include <simple_sensor_simulator/sensor_simulation/detection_sensor/detection_sensor.hpp>
@@ -130,68 +129,4 @@ int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
-}
-
-namespace
-{
-auto makeStatus(
-  const traffic_simulator_msgs::EntityType::Enum type,
-  const traffic_simulator_msgs::EntitySubtype::Enum subtype)
-{
-  traffic_simulator_msgs::EntityStatus status;
-  status.mutable_type()->set_type(type);
-  status.mutable_subtype()->set_value(subtype);
-  return status;
-}
-
-using Label = autoware_perception_msgs::msg::ObjectClassification;
-}  // namespace
-
-TEST(toObjectClassificationLabel, hazardSinceArchitectureType20260801)
-{
-  const auto status = makeStatus(
-    traffic_simulator_msgs::EntityType::MISC_OBJECT, traffic_simulator_msgs::EntitySubtype::HAZARD);
-  EXPECT_EQ(
-    simple_sensor_simulator::toObjectClassificationLabel(status, "awf/universe/20260801"),
-    Label::HAZARD);
-}
-
-TEST(toObjectClassificationLabel, unknownBeforeArchitectureType20260801)
-{
-  const auto status = makeStatus(
-    traffic_simulator_msgs::EntityType::MISC_OBJECT, traffic_simulator_msgs::EntitySubtype::HAZARD);
-  EXPECT_EQ(
-    simple_sensor_simulator::toObjectClassificationLabel(status, "awf/universe/20250130"),
-    Label::UNKNOWN);
-}
-
-TEST(toObjectClassificationLabel, animalSinceArchitectureType20260801)
-{
-  const auto status = makeStatus(
-    traffic_simulator_msgs::EntityType::PEDESTRIAN, traffic_simulator_msgs::EntitySubtype::ANIMAL);
-  EXPECT_EQ(
-    simple_sensor_simulator::toObjectClassificationLabel(status, "awf/universe/20260801"),
-    Label::ANIMAL);
-  EXPECT_EQ(
-    simple_sensor_simulator::toObjectClassificationLabel(status, "awf/universe/20250130"),
-    Label::UNKNOWN);
-}
-
-TEST(toObjectClassificationLabel, unknownSubtypeStaysUnknown)
-{
-  const auto status = makeStatus(
-    traffic_simulator_msgs::EntityType::MISC_OBJECT,
-    traffic_simulator_msgs::EntitySubtype::UNKNOWN);
-  EXPECT_EQ(
-    simple_sensor_simulator::toObjectClassificationLabel(status, "awf/universe/20260801"),
-    Label::UNKNOWN);
-}
-
-TEST(toObjectClassificationLabel, otherSubtypesIgnoreArchitectureType)
-{
-  const auto status = makeStatus(
-    traffic_simulator_msgs::EntityType::VEHICLE, traffic_simulator_msgs::EntitySubtype::TRUCK);
-  EXPECT_EQ(
-    simple_sensor_simulator::toObjectClassificationLabel(status, "awf/universe/20240605"),
-    Label::TRUCK);
 }

@@ -18,7 +18,6 @@
 #include <simulation_interface/simulation_api_schema.pb.h>
 
 #include <autoware_perception_msgs/msg/tracked_objects.hpp>
-#include <cstdint>
 #include <geometry_msgs/msg/pose.hpp>
 #include <get_parameter/get_parameter.hpp>
 #include <memory>
@@ -34,17 +33,6 @@
 
 namespace simple_sensor_simulator
 {
-/**
- * The `autoware_perception_msgs::msg::ObjectClassification` label of an entity.
- *
- * HAZARD and ANIMAL depend on `architecture_type`: an Autoware older than
- * `awf/universe/20260801` gets UNKNOWN instead, which is how they were reported before the labels
- * existed.
- */
-auto toObjectClassificationLabel(
-  const traffic_simulator_msgs::EntityStatus &, const std::string & architecture_type)
-  -> std::uint8_t;
-
 class DetectionSensorBase
 {
 protected:

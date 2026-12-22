@@ -21,7 +21,6 @@
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
 #include <cmath>
-#include <cstdint>
 #include <geometry/bounding_box.hpp>
 #include <geometry/quaternion/get_angle_difference.hpp>
 #include <geometry/quaternion/get_normal_vector.hpp>
@@ -136,42 +135,6 @@ auto DetectionSensorBase::isOnOrAboveEgoPlane(
   }
 }
 
-auto toObjectClassificationLabel(
-  const traffic_simulator_msgs::EntityStatus & status, const std::string & architecture_type)
-  -> std::uint8_t
-{
-  switch (status.subtype().value()) {
-    case traffic_simulator_msgs::EntitySubtype::CAR:
-      return autoware_perception_msgs::msg::ObjectClassification::CAR;
-    case traffic_simulator_msgs::EntitySubtype::TRUCK:
-      return autoware_perception_msgs::msg::ObjectClassification::TRUCK;
-    case traffic_simulator_msgs::EntitySubtype::BUS:
-      return autoware_perception_msgs::msg::ObjectClassification::BUS;
-    case traffic_simulator_msgs::EntitySubtype::TRAILER:
-      return autoware_perception_msgs::msg::ObjectClassification::TRAILER;
-    case traffic_simulator_msgs::EntitySubtype::MOTORCYCLE:
-      return autoware_perception_msgs::msg::ObjectClassification::MOTORCYCLE;
-    case traffic_simulator_msgs::EntitySubtype::BICYCLE:
-      return autoware_perception_msgs::msg::ObjectClassification::BICYCLE;
-    case traffic_simulator_msgs::EntitySubtype::PEDESTRIAN:
-      return autoware_perception_msgs::msg::ObjectClassification::PEDESTRIAN;
-    case traffic_simulator_msgs::EntitySubtype::HAZARD:
-      /*
-         awf/autoware.universe and awf/autoware_core learned HAZARD and ANIMAL together in June and
-         July 2026, before `awf/universe/20260801`. An older Autoware gets UNKNOWN, as before.
-      */
-      return architecture_type >= "awf/universe/20260801"
-               ? autoware_perception_msgs::msg::ObjectClassification::HAZARD
-               : autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
-    case traffic_simulator_msgs::EntitySubtype::ANIMAL:
-      return architecture_type >= "awf/universe/20260801"
-               ? autoware_perception_msgs::msg::ObjectClassification::ANIMAL
-               : autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
-    default:
-      return autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
-  }
-}
-
 template <typename To, typename... From>
 auto make(From &&...) -> To;
 
@@ -192,7 +155,39 @@ auto make(
 {
   auto object_classification = autoware_perception_msgs::msg::ObjectClassification();
 
-  object_classification.label = toObjectClassificationLabel(status, architecture_type);
+  object_classification.label = [&]() {
+    switch (status.subtype().value()) {
+      case traffic_simulator_msgs::EntitySubtype::CAR:
+        return autoware_perception_msgs::msg::ObjectClassification::CAR;
+      case traffic_simulator_msgs::EntitySubtype::TRUCK:
+        return autoware_perception_msgs::msg::ObjectClassification::TRUCK;
+      case traffic_simulator_msgs::EntitySubtype::BUS:
+        return autoware_perception_msgs::msg::ObjectClassification::BUS;
+      case traffic_simulator_msgs::EntitySubtype::TRAILER:
+        return autoware_perception_msgs::msg::ObjectClassification::TRAILER;
+      case traffic_simulator_msgs::EntitySubtype::MOTORCYCLE:
+        return autoware_perception_msgs::msg::ObjectClassification::MOTORCYCLE;
+      case traffic_simulator_msgs::EntitySubtype::BICYCLE:
+        return autoware_perception_msgs::msg::ObjectClassification::BICYCLE;
+      case traffic_simulator_msgs::EntitySubtype::PEDESTRIAN:
+        return autoware_perception_msgs::msg::ObjectClassification::PEDESTRIAN;
+      case traffic_simulator_msgs::EntitySubtype::HAZARD:
+        /*
+           awf/autoware.universe and awf/autoware_core learned HAZARD and ANIMAL together in June
+           and July 2026, before `awf/universe/20260801`. An older Autoware gets UNKNOWN, as
+           before.
+        */
+        return architecture_type >= "awf/universe/20260801"
+                 ? autoware_perception_msgs::msg::ObjectClassification::HAZARD
+                 : autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
+      case traffic_simulator_msgs::EntitySubtype::ANIMAL:
+        return architecture_type >= "awf/universe/20260801"
+                 ? autoware_perception_msgs::msg::ObjectClassification::ANIMAL
+                 : autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
+      default:
+        return autoware_perception_msgs::msg::ObjectClassification::UNKNOWN;
+    }
+  }();
 
   object_classification.probability = 1;
 
