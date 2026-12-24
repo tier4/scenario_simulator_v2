@@ -50,6 +50,7 @@ message EntityType {
 
 /**
  * Protobuf definition of traffic_simulator_msgs/msg/EntitySubtype type in ROS 2.
+ * The values match the labels of autoware_perception_msgs/msg/ObjectClassification.
  **/
 message EntitySubtype {
   enum Enum {
@@ -61,6 +62,8 @@ message EntitySubtype {
     MOTORCYCLE = 5; // The entity is motorcycle
     BICYCLE = 6;    // THe entity is bicycle
     PEDESTRIAN = 7; // The entity is pedestrian
+    ANIMAL = 8;     // The entity is an animal
+    HAZARD = 9;     // The entity is a static obstacle on the road, like a fallen object
   }
   Enum value = 1;
 }

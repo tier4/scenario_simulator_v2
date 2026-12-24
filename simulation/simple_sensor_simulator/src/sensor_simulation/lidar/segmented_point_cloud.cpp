@@ -38,12 +38,17 @@ auto classificationOf(const traffic_simulator_msgs::EntityStatus & entity_status
       return PointCloudClassification::BICYCLE;
     case traffic_simulator_msgs::EntitySubtype::PEDESTRIAN:
       return PointCloudClassification::PEDESTRIAN;
+    case traffic_simulator_msgs::EntitySubtype::ANIMAL:
+      return PointCloudClassification::ANIMAL;
+    case traffic_simulator_msgs::EntitySubtype::HAZARD:
+      // A barrier or an obstacle is HAZARD as a detected object, but stays STRUCTURE here.
+      break;
     default:
       break;
   }
 
   /*
-     The subtype is unset or unknown, so fall back to the type.
+     The subtype is unset, unknown or HAZARD, so fall back to the type.
 
      MISC_OBJECT is STRUCTURE, not HAZARD: HAZARD is object compatible, so those points would never
      reach this channel. Real perception labels a barrier STRUCTURE for the same reason.

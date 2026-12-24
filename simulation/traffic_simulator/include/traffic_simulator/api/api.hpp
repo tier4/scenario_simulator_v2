@@ -111,6 +111,24 @@ public:
     using PedestrianParameters = traffic_simulator_msgs::msg::PedestrianParameters;
     using MiscObjectParameters = traffic_simulator_msgs::msg::MiscObjectParameters;
 
+    /*
+       awf/autoware.universe and awf/autoware_core learned ANIMAL and HAZARD together in June and
+       July 2026, before `awf/universe/20260801`. The OpenSCENARIO interpreter gives an older
+       Autoware UNKNOWN instead, so only a caller that sets the subtype itself can fail here.
+    */
+    if (const auto architecture_type =
+          getROS2Parameter<std::string>("architecture_type", "awf/universe/20240605");
+        (parameters.subtype.value == traffic_simulator_msgs::msg::EntitySubtype::ANIMAL or
+         parameters.subtype.value == traffic_simulator_msgs::msg::EntitySubtype::HAZARD) and
+        architecture_type < "awf/universe/20260801") {
+      THROW_SEMANTIC_ERROR(
+        "Entity ", std::quoted(name), " has subtype ",
+        parameters.subtype.value == traffic_simulator_msgs::msg::EntitySubtype::ANIMAL ? "ANIMAL"
+                                                                                       : "HAZARD",
+        ", which an Autoware of architecture_type ", std::quoted(architecture_type),
+        " does not know. Use awf/universe/20260801 or later, or another subtype.");
+    }
+
     auto register_to_entity_manager = [&]() -> entity::EntityBase & {
       if constexpr (std::is_same_v<ParamsType, VehicleParameters>) {
         if (behavior == VehicleBehavior::autoware()) {

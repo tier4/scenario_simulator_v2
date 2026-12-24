@@ -87,19 +87,11 @@ struct MiscObjectCategory
 
   constexpr operator value_type() const noexcept { return value; }
 
-  explicit operator traffic_simulator_msgs::msg::EntitySubtype() const
-  {
-    traffic_simulator_msgs::msg::EntitySubtype result;
-    {
-      switch (value) {  // NOTE: Sorted by lexicographic order.
-        default:
-          result.value = traffic_simulator_msgs::msg::EntitySubtype::UNKNOWN;
-          break;
-      }
-    }
-
-    return result;
-  }
+  /**
+   * A barrier or an obstacle is HAZARD, and every other category is UNKNOWN. An Autoware older
+   * than `awf/universe/20260801` does not know HAZARD, so it gets UNKNOWN instead.
+   */
+  explicit operator traffic_simulator_msgs::msg::EntitySubtype() const;
 };
 
 auto operator>>(std::istream &, MiscObjectCategory &) -> std::istream &;
