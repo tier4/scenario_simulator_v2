@@ -247,8 +247,10 @@ auto make(const traffic_simulator_msgs::EntityStatus & status)
       case traffic_simulator_msgs::EntitySubtype::MOTORCYCLE:
       case traffic_simulator_msgs::EntitySubtype::BICYCLE:
       case traffic_simulator_msgs::EntitySubtype::PEDESTRIAN:
+      case traffic_simulator_msgs::EntitySubtype::ANIMAL:
         return autoware_perception_msgs::msg::DetectedObjectKinematics::SIGN_UNKNOWN;
       case traffic_simulator_msgs::EntitySubtype::UNKNOWN:
+      case traffic_simulator_msgs::EntitySubtype::HAZARD:
         return autoware_perception_msgs::msg::DetectedObjectKinematics::UNAVAILABLE;
       default:
         return autoware_perception_msgs::msg::DetectedObjectKinematics::UNAVAILABLE;
