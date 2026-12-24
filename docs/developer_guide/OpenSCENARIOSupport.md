@@ -153,6 +153,13 @@ Returns Autoware's [state](https://github.com/tier4/autoware_auto_msgs/blob/tier
 
 Returns Autoware's [MRM behavior](https://github.com/autowarefoundation/autoware_adapi_msgs/blob/main/autoware_adapi_v1_msgs/system/msg/MrmState.msg). `<ENTITY-REF>` must be the name of Vehicle with ObjectController's property `isEgo` set to true.
 
+The value must be the name of an MRM behavior, and the rule must be `equalTo` or `notEqualTo`. The following names are available.
+
+- `UNKNOWN`, `NONE`, `EMERGENCY_STOP`, `COMFORTABLE_STOP` and `PULL_OVER`.
+- The names listed by Autoware's `/api/fail_safe/list_mrm_description`, if `architecture_type` is `awf/universe/20260801` or later. They take precedence over the names above.
+
+With either rule, the condition is false until Autoware's MRM state is received and, if `architecture_type` is `awf/universe/20260801` or later, until the list is obtained. After that, a name that is not available results in an error.
+
 ##### `<ENTITY-REF>.currentMinimumRiskManeuverState.state`
 
 Returns Autoware's [MRM state](https://github.com/autowarefoundation/autoware_adapi_msgs/blob/main/autoware_adapi_v1_msgs/system/msg/MrmState.msg). `<ENTITY-REF>` must be the name of Vehicle with ObjectController's property `isEgo` set to true.
