@@ -15,6 +15,7 @@
 #ifndef CONCEALER__SERVICE_HPP_
 #define CONCEALER__SERVICE_HPP_
 
+#include <atomic>
 #include <autoware_adapi_v1_msgs/msg/response_status.hpp>
 #include <chrono>
 #include <concealer/member_detector.hpp>
@@ -37,6 +38,8 @@ class Service
 
   rclcpp::WallRate interval;
 
+  const std::atomic<bool> & finalized;
+
 public:
   template <typename Node>
   explicit Service(
@@ -44,7 +47,8 @@ public:
     const std::chrono::nanoseconds & interval = std::chrono::seconds(3))
   : name(name),
     client(node.template create_client<T>(name, rmw_qos_profile_services_default)),
-    interval(interval)
+    interval(interval),
+    finalized(node.finalized)
   {
   }
 
@@ -55,6 +59,16 @@ public:
     const auto availability_deadline = std::chrono::steady_clock::now() + availability_timeout;
 
     while (rclcpp::ok() and not client->service_is_ready()) {
+      /*
+         The destructor of the node joins the thread that runs this function,
+         so do not keep it waiting for a service that may never appear. Throw
+         instead of returning, so that the rest of the task is abandoned too.
+      */
+      if (finalized.load()) {
+        throw common::scenario_simulator_exception::AutowareError(
+          "Gave up waiting for the service ", std::quoted(name),
+          " because the simulator is shutting down");
+      }
       if (std::chrono::steady_clock::now() > availability_deadline) {
         throw common::scenario_simulator_exception::AutowareError(
           "Service ", std::quoted(name), " is not ready after ", availability_timeout.count(),

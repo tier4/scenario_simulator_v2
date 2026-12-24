@@ -147,4 +147,62 @@ TEST_F(LocalizationInitialization, timeout_is_required_and_validated)
     destroyApplication();
   }
 }
+
+TEST_F(LocalizationInitialization, destruction_does_not_wait_for_an_unavailable_service)
+{
+  auto & parameters = common::getParameterNode();
+  if (not parameters.has_parameter("initialize_localization")) {
+    parameters.declare_parameter("initialize_localization", 1);
+  }
+  ASSERT_TRUE(parameters.set_parameter(rclcpp::Parameter("initialize_localization", 1)).successful);
+
+  change_to_stop.reset();
+  application = std::make_unique<FieldOperatorApplication>(0);
+
+  // Let the thread of the task queue start waiting for the service.
+  std::this_thread::sleep_for(std::chrono::seconds(1));
+  ASSERT_FALSE(application->task_queue.empty());
+
+  const auto begin = std::chrono::steady_clock::now();
+  application.reset();
+  EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds(10));
+}
+
+TEST_F(LocalizationInitialization, destruction_abandons_initialization_waiting_for_mrm_descriptions)
+{
+  auto & parameters = common::getParameterNode();
+  if (not parameters.has_parameter("initialize_localization")) {
+    parameters.declare_parameter("initialize_localization", 1);
+  }
+  ASSERT_TRUE(parameters.set_parameter(rclcpp::Parameter("initialize_localization", 1)).successful);
+  if (not parameters.has_parameter("architecture_type")) {
+    parameters.declare_parameter("architecture_type", "awf/universe/20240605");
+  }
+  const auto architecture_type = parameters.get_parameter("architecture_type");
+  ASSERT_TRUE(
+    parameters.set_parameter(rclcpp::Parameter("architecture_type", "awf/universe/20260801"))
+      .successful);
+  createApplication();
+  ASSERT_TRUE(parameters.set_parameter(architecture_type).successful);
+  ASSERT_TRUE(application->names_mrm_behaviors_by_description);
+
+  // Wait for the change-to-stop request of the constructor, which is served.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (not application->task_queue.empty() and std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  ASSERT_TRUE(application->task_queue.empty());
+
+  // No one serves /api/fail_safe/list_mrm_description, so the initialization keeps waiting for it.
+  application->initialize(geometry_msgs::msg::Pose());
+  std::this_thread::sleep_for(std::chrono::seconds(1));
+  ASSERT_FALSE(application->task_queue.empty());
+
+  application->executor.cancel();
+  application_thread.join();
+  const auto begin = std::chrono::steady_clock::now();
+  application.reset();
+  EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds(10));
+  EXPECT_EQ(localization_requests.load(), 0U);
+}
 }  // namespace
