@@ -30,7 +30,7 @@ Rollout simulator は両者を組み合わせます:
 
 ## アーキテクチャ
 
-```
+```text
 ┌─────────────────────┐  ZeroMQ   ┌──────────────────────────┐
 │ rollout_test_runner │──────────▶│ simple_sensor_simulator  │
 │  (traffic_simulator │  Update   │  EgoEntitySimulation     │

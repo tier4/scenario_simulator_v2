@@ -8,7 +8,7 @@
 
 ## システム構成
 
-```
+```text
 +-------------------------------+        +------------------------------+
 | scenario_simulator_v2         |        | Godot (godot_based_autoware_ |
 |                               |        |         planning_simulator)  |
@@ -60,7 +60,7 @@ EXTERNAL モードでは、Godot が ego 車両として機能するまでに複
 
 ### 起動シーケンス全体像
 
-```
+```text
 [Autoware map_loader]
         │
         ▼
@@ -151,7 +151,7 @@ Godot は [`ros_bridge.gd`] で `/vehicle/engage` トピックを購読し、こ
 
 そのため `scenario_test_runner.launch.py` の Godot 分岐内に `topic_tools::relay` ノードを追加し、`/autoware/engage` → `/vehicle/engage` を転送している：
 
-```
+```text
 /autoware/engage (Autoware) → [autoware_to_vehicle_engage_relay] → /vehicle/engage (Godot)
 ```
 
@@ -226,7 +226,7 @@ stop_point_fixer:
 
 結果として：
 
-```
+```text
 diffusion planner: 80pts, v[0]=0.037 m/s
         ↓ stop_point_fixer が発火
 /planning/trajectory: 3pts, v=0.000 m/s
@@ -275,7 +275,7 @@ ego 静止中 (`current_speed ≈ 0`) は `initial_motion_speed = 1.0 m/s` と�
 
 なお `trajectory_velocity_optimizer` は `trajectory_modifier`（stop_point_fixer を含む）の**後段**に位置するため、クランプ後の軌道は stop_point_fixer をバイパスして直接 trajectory_selector へ渡される。
 
-```
+```text
 diffusion_planner → [trajectory_modifier / stop_point_fixer] → [trajectory_optimizer / set_engage_speed] → trajectory_selector → /planning/trajectory
 ```
 
@@ -361,7 +361,7 @@ ros2 launch scenario_test_runner scenario_test_runner.launch.py \
 
 ### 期待される `rosout` 出力順序
 
-```
+```text
 [ego_entity_simulation] Waiting for first /localization/kinematic_state from Godot (signals map/mesh built and ros_bridge ready). initial_pose: x=... y=... z=...
 [ego_entity_simulation] First /localization/kinematic_state received; Godot is ready. Published /initialpose3d; engage will be driven by openscenario_interpreter.
 (以降は openscenario_interpreter / concealer 側のログ)

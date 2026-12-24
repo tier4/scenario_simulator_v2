@@ -18,7 +18,7 @@ Perception Reproducer Sensor は、実車ログの perception 出力をそのま
 
 ## アーキテクチャ
 
-```
+```text
        rosbag (.mcap / bag ディレクトリ)
             │  構築時に全メッセージを一括ロード（時刻キー付き配列）
             ▼
@@ -83,7 +83,7 @@ scenario_time が NaN または負（シナリオ開始前）の間は何もし�
 
 bag 内の各メッセージは以下の scenario 時刻に割り当てられます:
 
-```
+```text
 scenario_time = (bag 受信時刻 − bag metadata の starting_time) − replay_start_time
 ```
 
@@ -93,7 +93,7 @@ launch 引数 `replay_start_time` の 1 値だけで perception 再生と ego �
 
 ## 再生モード
 
-```
+```text
 update()
  ├─ replay_use_position_based = false ──▶ 時刻同期: publishUpTo(scenario_time)
  └─ replay_use_position_based = true

@@ -18,7 +18,7 @@ CARLA 0.10.0 Odaiba build (特別版) を入手し任意のディレクトリに
 
 ### CARLA Python wheel のインストール
 
-```
+```bash
 pip install --user <carla>/PythonAPI/carla/dist/carla-0.10.0-cp310-cp310-linux_x86_64.whl
 ```
 
@@ -26,7 +26,7 @@ pip install --user <carla>/PythonAPI/carla/dist/carla-0.10.0-cp310-cp310-linux_x
 
 WebAutoCLI で取得
 
-```
+```bash
 webauto map area-map pull --project-id x2_dev --area-map-id 2231
 ```
 
@@ -55,7 +55,7 @@ webauto map area-map pull --project-id x2_dev --area-map-id 2231
 
 ### Terminal A: CARLA 本体
 
-```
+```bash
 cd <carla>
 ./Linux/CarlaUnreal.sh /Game/Carla/Maps/Odaiba \
   -vulkan -prefernvidia -log -game -noraytracing -quality-level=Low --ros2
@@ -65,7 +65,7 @@ cd <carla>
 
 ### Terminal B: Autoware + carla_bridge
 
-```
+```bash
 source install/setup.bash
 
 ros2 launch autoware_launch planning_simulator.launch.xml \
@@ -92,4 +92,3 @@ ros2 launch autoware_launch planning_simulator.launch.xml \
    - AutowareStatePanel で **AutowareControl を ON** (ControlMode = AUTONOMOUS)
    - AutowareStatePanel で **Auto モード** に切り替え (Operation Mode = AUTONOMOUS)
    - ego が trajectory に沿って走り出す
-
