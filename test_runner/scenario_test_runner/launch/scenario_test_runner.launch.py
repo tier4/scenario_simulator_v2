@@ -40,7 +40,8 @@ def architecture_types():
     # awf/universe/20230906: autoware_perception_msgs/TrafficSignalArray for traffic lights
     # awf/universe/20240605: autoware_perception_msgs/TrafficLightGroupArray for traffic lights
     # awf/universe/20250130: [Pilot.Auto >= 0.41.1] autoware_internal_planning_msgs/msg/PathWithLaneId for concealer
-    # awf/universe/20260801: autoware::point_types::PointXYZCPE for /perception/obstacle_segmentation/pointcloud
+    # awf/universe/20260801: autoware::point_types::PointXYZCPE for /perception/obstacle_segmentation/pointcloud,
+    #                        and /api/fail_safe/list_mrm_description for the names of MRM behaviors
     return [
         "awf/universe/20230906",
         "awf/universe/20240605",

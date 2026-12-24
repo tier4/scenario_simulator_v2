@@ -17,14 +17,25 @@
 
 #include <sys/wait.h>
 #include <thread>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <string>
+#include <memory>
+#include <optional>
+#include <unordered_map>
 
 #include <autoware_adapi_v1_msgs/msg/mrm_state.hpp>
 #include <autoware_adapi_v1_msgs/srv/change_operation_mode.hpp>
 #include <autoware_adapi_v1_msgs/srv/clear_route.hpp>
 #include <autoware_adapi_v1_msgs/srv/initialize_localization.hpp>
+/*
+   autoware_adapi_v1_msgs provides ListMrmDescription since 2025-06. Without it, concealer cannot
+   name MRM behaviors for architecture_type awf/universe/20260801 or later.
+*/
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+#include <autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>
+#endif
 #include <autoware_adapi_v1_msgs/srv/set_route.hpp>
 #include <autoware_adapi_v1_msgs/srv/set_route_points.hpp>
 #include <autoware_control_msgs/msg/control.hpp>
@@ -67,7 +78,30 @@ struct FieldOperatorApplication : public rclcpp::Node
 
   std::string minimum_risk_maneuver_state;
 
-  std::string minimum_risk_maneuver_behavior;
+  /*
+     The latest MRM behavior number from /api/fail_safe/mrm_state, or std::nullopt until it is
+     received. Written by the thread that spins the executor and read by the thread of the
+     interpreter.
+  */
+  std::atomic<std::optional<std::uint16_t>> minimum_risk_maneuver_behavior{
+    std::optional<std::uint16_t>()};
+
+  /*
+     Whether MRM behaviors are also named by /api/fail_safe/list_mrm_description (see
+     nameOfMrmBehavior and numberOfMrmBehavior). True for architecture_type awf/universe/20260801
+     or later. Set once in the constructor and only read afterwards, so it is shared by the threads
+     without synchronization.
+  */
+  const bool names_mrm_behaviors_by_description;
+
+  /*
+     Names of MRM behaviors listed by /api/fail_safe/list_mrm_description (keyed by behavior number).
+     Loaded once at the beginning of the initialization when names_mrm_behaviors_by_description is
+     true, and null until then. They take precedence over the constants of MrmState. They are loaded
+     in the task queue thread and read in the other threads, so the pointer is accessed with
+     std::atomic_store / std::atomic_load in the same way as Subscriber.
+  */
+  std::shared_ptr<const std::unordered_map<std::uint16_t, std::string>> mrm_behavior_names;
 
   // clang-format off
   using AutowareState                   = autoware_system_msgs::msg::AutowareState;
@@ -90,6 +124,9 @@ struct FieldOperatorApplication : public rclcpp::Node
   using CooperateCommands               = tier4_rtc_msgs::srv::CooperateCommands;
   using Engage                          = tier4_external_api_msgs::srv::Engage;
   using InitializeLocalization          = autoware_adapi_v1_msgs::srv::InitializeLocalization;
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+  using ListMrmDescription              = autoware_adapi_v1_msgs::srv::ListMrmDescription;
+#endif
   using SetRoute                        = autoware_adapi_v1_msgs::srv::SetRoute;
   using SetRoutePoints                  = autoware_adapi_v1_msgs::srv::SetRoutePoints;
   using AutoModeWithModule              = tier4_rtc_msgs::srv::AutoModeWithModule;
@@ -123,6 +160,9 @@ struct FieldOperatorApplication : public rclcpp::Node
   Service<SetVelocityLimit>       requestSetVelocityLimit;
   Service<ChangeOperationMode>    requestEnableAutowareControl;
   Service<ChangeOperationMode>    requestChangeToStop;
+#if __has_include(<autoware_adapi_v1_msgs/srv/list_mrm_description.hpp>)
+  Service<ListMrmDescription>     requestListMrmDescription;
+#endif
   // clang-format on
 
   rclcpp::executors::SingleThreadedExecutor executor;
@@ -174,6 +214,19 @@ struct FieldOperatorApplication : public rclcpp::Node
   auto initialize(const geometry_msgs::msg::Pose &) -> void;
 
   auto EgoStartService() -> void;
+
+  /*
+     The name of an MRM behavior number, for display: the name listed by
+     /api/fail_safe/list_mrm_description, the name of the constant of MrmState, or the number.
+  */
+  auto nameOfMrmBehavior(std::uint16_t) const -> std::string;
+
+  /*
+     The MRM behavior number of a name written in a scenario: the number listed by
+     /api/fail_safe/list_mrm_description, or the number of the constant of MrmState. std::nullopt
+     while the names are not loaded yet. Throws if no MRM behavior is named so.
+  */
+  auto numberOfMrmBehavior(const std::string &) const -> std::optional<std::uint16_t>;
 
   [[deprecated(
     "This function was deprecated since version 16.5.0 (released on 20250603). It will be deleted "

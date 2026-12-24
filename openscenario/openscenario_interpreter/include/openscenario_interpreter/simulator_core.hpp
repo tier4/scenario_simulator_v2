@@ -16,8 +16,10 @@
 #define OPENSCENARIO_INTERPRETER__SIMULATOR_CORE_HPP_
 
 #include <Eigen/Core>
+#include <cstdint>
 #include <memory>
 #include <openscenario_interpreter/syntax/routing_algorithm.hpp>
+#include <optional>
 #include <string>
 #include <traffic_simulator/data_type/lanelet_pose.hpp>
 #include <traffic_simulator_msgs/msg/bounding_box.hpp>
@@ -195,6 +197,12 @@ public:
       -> void;
 
     static auto getMinimumRiskManeuverBehaviorName(const std::string & ego_ref) -> std::string;
+
+    static auto getMinimumRiskManeuverBehaviorNumber(const std::string & ego_ref)
+      -> std::optional<std::uint16_t>;
+
+    static auto getMinimumRiskManeuverBehaviorNumberOf(
+      const std::string & ego_ref, const std::string & name) -> std::optional<std::uint16_t>;
 
     static auto getMinimumRiskManeuverStateName(const std::string & ego_ref) -> std::string;
 

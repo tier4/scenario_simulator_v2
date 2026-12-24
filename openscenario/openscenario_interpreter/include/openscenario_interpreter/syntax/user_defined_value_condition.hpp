@@ -45,6 +45,13 @@ class UserDefinedValueCondition : private SimulatorCore::NonStandardOperation
 
   std::function<Object()> evaluate_value;
 
+  /*
+     Set only for currentMinimumRiskManeuverState.behavior, which is compared as a number, so that
+     both the names of the constants of MrmState and the names listed by the MRM description API
+     can be written in a scenario. Then `result` is used only for the description.
+  */
+  std::function<bool()> compare;
+
 public:
   const String name;
 
