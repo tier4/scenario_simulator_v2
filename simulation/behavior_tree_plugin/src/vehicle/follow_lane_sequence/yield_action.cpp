@@ -105,16 +105,16 @@ bool YieldAction::checkPreconditions()
 
 BT::NodeStatus YieldAction::doAction()
 {
+  const auto waypoints = calculateWaypoints();
+  if (waypoints.waypoints.empty()) {
+    return BT::NodeStatus::FAILURE;
+  }
   if (!traffic_simulator::route::isNeedToRightOfWay(
         route_lanelets_, getOtherEntitiesCanonicalizedLaneletPoses())) {
     if (!target_speed_) {
       target_speed_ = traffic_simulator::route::speedLimit(route_lanelets_);
     }
     setCanonicalizedEntityStatus(calculateUpdatedEntityStatus(target_speed_.value()));
-    const auto waypoints = calculateWaypoints();
-    if (waypoints.waypoints.empty()) {
-      return BT::NodeStatus::FAILURE;
-    }
     const auto obstacle = calculateObstacle(waypoints);
     setOutput("waypoints", waypoints);
     setOutput("obstacle", obstacle);
@@ -126,10 +126,6 @@ BT::NodeStatus YieldAction::doAction()
     target_speed_ = traffic_simulator::route::speedLimit(route_lanelets_);
   }
   setCanonicalizedEntityStatus(calculateUpdatedEntityStatus(target_speed_.value()));
-  const auto waypoints = calculateWaypoints();
-  if (waypoints.waypoints.empty()) {
-    return BT::NodeStatus::FAILURE;
-  }
   const auto obstacle = calculateObstacle(waypoints);
   setOutput("waypoints", waypoints);
   setOutput("obstacle", obstacle);

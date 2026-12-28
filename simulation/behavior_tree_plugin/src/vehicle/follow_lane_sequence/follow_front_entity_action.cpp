@@ -83,9 +83,6 @@ bool FollowFrontEntityAction::checkPreconditions()
     request_ != traffic_simulator::behavior::Request::NONE &&
     request_ != traffic_simulator::behavior::Request::FOLLOW_LANE) {
     return false;
-  } else if (traffic_simulator::route::isNeedToRightOfWay(
-               route_lanelets_, getOtherEntitiesCanonicalizedLaneletPoses())) {
-    return false;
   } else if (!behavior_parameter_.see_around) {
     return false;
   } else {
@@ -144,6 +141,15 @@ BT::NodeStatus FollowFrontEntityAction::doAction()
   }
   if (distance_to_stopline) {
     if (distance_to_front_entity_.value() > distance_to_stopline.value()) {
+      return BT::NodeStatus::FAILURE;
+    }
+  }
+  if (
+    const auto distance_to_yield = traffic_simulator::route::isNeedToRightOfWay(
+                                     route_lanelets_, getOtherEntitiesCanonicalizedLaneletPoses())
+                                     ? getYieldStopDistance(route_lanelets_)
+                                     : std::nullopt) {
+    if (distance_to_front_entity_.value() > distance_to_yield.value()) {
       return BT::NodeStatus::FAILURE;
     }
   }

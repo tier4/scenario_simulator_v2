@@ -94,9 +94,6 @@ bool StopAtStopLineAction::checkPreconditions()
     return false;
   } else if (!behavior_parameter_.see_around) {
     return false;
-  } else if (traffic_simulator::route::isNeedToRightOfWay(
-               route_lanelets_, getOtherEntitiesCanonicalizedLaneletPoses())) {
-    return false;
   } else {
     return true;
   }
@@ -127,6 +124,15 @@ BT::NodeStatus StopAtStopLineAction::doAction()
       traffic_simulator::distance::distanceToNearestConflictingPose(
         route_lanelets_, *trajectory, *canonicalized_entity_status_, other_entity_status_)) {
     if (distance_to_stop_target.value() <= distance_to_stopline_.value()) {
+      return BT::NodeStatus::FAILURE;
+    }
+  }
+  if (
+    const auto distance_to_yield = traffic_simulator::route::isNeedToRightOfWay(
+                                     route_lanelets_, getOtherEntitiesCanonicalizedLaneletPoses())
+                                     ? getYieldStopDistance(route_lanelets_)
+                                     : std::nullopt) {
+    if (distance_to_yield.value() <= distance_to_stopline_.value()) {
       return BT::NodeStatus::FAILURE;
     }
   }
