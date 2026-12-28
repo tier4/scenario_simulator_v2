@@ -18,6 +18,7 @@
 #include <geometry_msgs/msg/accel.hpp>
 #include <geometry_msgs/msg/twist.hpp>
 #include <geometry_msgs/msg/vector3.hpp>
+#include <scenario_simulator_exception/exception.hpp>
 #include <traffic_simulator/behavior/longitudinal_speed_planning.hpp>
 
 #include "../expect_eq_macros.hpp"
@@ -349,4 +350,204 @@ TEST_F(LongitudinalSpeedPlannerTest, getRunningDistance_zero)
     current_twist.linear.x, constraints, current_twist, makeAccelWithLinearX(0.0), 1.0);
 
   EXPECT_EQ(distance, 0.0);
+}
+
+/**
+ * @note Test calculations correctness of deceleration duration with zero and non-zero
+ * initial deceleration when the target speed requires both quadratic and linear phases.
+ */
+TEST_F(LongitudinalSpeedPlannerTest, getAccelerationDuration_deceleration)
+{
+  const auto constraints =
+    traffic_simulator_msgs::build<traffic_simulator_msgs::msg::DynamicConstraints>()
+      .max_acceleration(0.0)
+      .max_acceleration_rate(0.0)
+      .max_deceleration(3.0)
+      .max_deceleration_rate(1.0)
+      .max_speed(20.0);
+
+  // 3.0 s quadratic ramp (0 -> -3.0 m/s^2, drops 4.5 m/s) + 5.5 / 3.0 s linear phase.
+  EXPECT_NEAR(
+    planner.getAccelerationDuration(
+      0.0, constraints, makeTwistWithLinearX(10.0), makeAccelWithLinearX(0.0)),
+    3.0 + 5.5 / 3.0, 1e-5);
+
+  // 2.0 s quadratic ramp (-1.0 -> -3.0 m/s^2, drops 4.0 m/s) + 6.0 / 3.0 s linear phase.
+  EXPECT_NEAR(
+    planner.getAccelerationDuration(
+      0.0, constraints, makeTwistWithLinearX(10.0), makeAccelWithLinearX(-1.0)),
+    4.0, 1e-5);
+}
+
+/**
+ * @note Test calculations correctness when target speed is reached during the quadratic
+ * jerk phase for both deceleration and acceleration (must use target_speed, not max_speed).
+ */
+TEST_F(LongitudinalSpeedPlannerTest, getAccelerationDuration_quadraticOnly)
+{
+  const auto constraints =
+    traffic_simulator_msgs::build<traffic_simulator_msgs::msg::DynamicConstraints>()
+      .max_acceleration(5.0)
+      .max_acceleration_rate(1.0)
+      .max_deceleration(3.0)
+      .max_deceleration_rate(1.0)
+      .max_speed(20.0);
+
+  // Deceleration 10 -> 9 with a0=0, j=-1: t = sqrt(2).
+  EXPECT_NEAR(
+    planner.getAccelerationDuration(
+      9.0, constraints, makeTwistWithLinearX(10.0), makeAccelWithLinearX(0.0)),
+    std::sqrt(2.0), 1e-5);
+
+  // Deceleration 10 -> 8 with a0=-1, j=-1: -0.5*t^2 - t + 2 = 0 => t = -1 + sqrt(5).
+  EXPECT_NEAR(
+    planner.getAccelerationDuration(
+      8.0, constraints, makeTwistWithLinearX(10.0), makeAccelWithLinearX(-1.0)),
+    -1.0 + std::sqrt(5.0), 1e-5);
+
+  // Acceleration 0 -> 2 with a0=0, j=+1: t = sqrt(4) = 2.0.
+  EXPECT_NEAR(
+    planner.getAccelerationDuration(
+      2.0, constraints, makeTwistWithLinearX(0.0), makeAccelWithLinearX(0.0)),
+    2.0, 1e-5);
+}
+
+/**
+ * @note Test deceleration duration when target speed is within or just beyond the 0.01
+ * tolerance of current speed.
+ */
+TEST_F(LongitudinalSpeedPlannerTest, getAccelerationDuration_decelerationTargetSpeed_difference)
+{
+  const auto current_twist = makeTwistWithLinearX(1.0);
+  const auto current_accel = makeAccelWithLinearX(-1.0);
+
+  const auto constraints =
+    traffic_simulator_msgs::build<traffic_simulator_msgs::msg::DynamicConstraints>()
+      .max_acceleration(1.0)
+      .max_acceleration_rate(1.0)
+      .max_deceleration(1.0)
+      .max_deceleration_rate(1.0)
+      .max_speed(10.0);
+
+  constexpr double epsilon = 1e-5;
+  for (const double delta : {epsilon, 0.0100, 0.0099}) {
+    const double result_duration = planner.getAccelerationDuration(
+      current_twist.linear.x - delta, constraints, current_twist, current_accel);
+    EXPECT_GE(result_duration, 0.0);
+    EXPECT_LE(result_duration, delta + epsilon);
+  }
+}
+
+/**
+ * @note Test planConstraintsFromJerkAndTimeConstraint for deceleration in both the
+ * quadratic-only branch and the trapezoidal branch, including forward rollouts through
+ * getDynamicStates to verify deceleration stays non-positive and reaches the target speed.
+ */
+TEST_F(LongitudinalSpeedPlannerTest, planConstraintsFromJerkAndTimeConstraint_deceleration)
+{
+  auto constraints =
+    traffic_simulator_msgs::build<traffic_simulator_msgs::msg::DynamicConstraints>()
+      .max_acceleration(3.0)
+      .max_acceleration_rate(2.0)
+      .max_deceleration(3.0)
+      .max_deceleration_rate(1.0)
+      .max_speed(20.0);
+
+  // Trapezoidal branch (quad_duration=3.0 < T=5.0), a0=0.0: 10 -> 0 in 5.0 s.
+  {
+    auto twist = makeTwistWithLinearX(10.0);
+    auto accel = makeAccelWithLinearX(0.0);
+    const auto planned =
+      planner.planConstraintsFromJerkAndTimeConstraint(0.0, twist, accel, 5.0, constraints);
+    EXPECT_NEAR(planned.max_deceleration, 5.0 - std::sqrt(5.0), 1e-6);
+    EXPECT_DOUBLE_EQ(planned.max_deceleration_rate, 1.0);
+    EXPECT_DOUBLE_EQ(planned.max_acceleration_rate, 2.0);
+    EXPECT_CONSTRAINTS_BOUNDED(planned, 0.0, 20.0);
+
+    for (int step = 0; step < 5000; ++step) {
+      std::tie(twist, accel, std::ignore) =
+        planner.getDynamicStates(0.0, planned, twist, accel);
+      EXPECT_LE(accel.linear.x, 1e-9);
+    }
+    EXPECT_NEAR(twist.linear.x, 0.0, 0.02);
+  }
+
+  // Trapezoidal branch with non-zero initial deceleration a0=-1.0: 10 -> 0 in 5.0 s.
+  {
+    const auto planned = planner.planConstraintsFromJerkAndTimeConstraint(
+      0.0, makeTwistWithLinearX(10.0), makeAccelWithLinearX(-1.0), 5.0, constraints);
+    EXPECT_NEAR(planned.max_deceleration, 6.0 - std::sqrt(15.0), 1e-6);
+    EXPECT_CONSTRAINTS_BOUNDED(planned, 0.0, 20.0);
+  }
+
+  // Trapezoidal branch with jd=2.0: 20 -> 10 in 6.0 s.
+  {
+    auto high_jerk_constraints = constraints;
+    high_jerk_constraints.max_deceleration_rate = 2.0;
+    const auto planned = planner.planConstraintsFromJerkAndTimeConstraint(
+      10.0, makeTwistWithLinearX(20.0), makeAccelWithLinearX(0.0), 6.0, high_jerk_constraints);
+    EXPECT_NEAR(planned.max_deceleration, 12.0 - std::sqrt(104.0), 1e-6);
+    EXPECT_CONSTRAINTS_BOUNDED(planned, 0.0, 20.0);
+  }
+
+  // Quadratic-only branch (quad_duration=sqrt(10) >= T=2.0): 10 -> 5 in 2.0 s.
+  {
+    auto high_decel_constraints = constraints;
+    high_decel_constraints.max_deceleration = 10.0;
+    auto twist = makeTwistWithLinearX(10.0);
+    auto accel = makeAccelWithLinearX(0.0);
+    const auto planned = planner.planConstraintsFromJerkAndTimeConstraint(
+      5.0, twist, accel, 2.0, high_decel_constraints);
+    EXPECT_NEAR(planned.max_deceleration_rate, 2.5, 1e-6);
+    EXPECT_DOUBLE_EQ(planned.max_acceleration_rate, high_decel_constraints.max_acceleration_rate);
+    EXPECT_CONSTRAINTS_BOUNDED(planned, 0.0, 20.0);
+
+    for (int step = 0; step < 2000; ++step) {
+      std::tie(twist, accel, std::ignore) =
+        planner.getDynamicStates(5.0, planned, twist, accel);
+      EXPECT_LE(accel.linear.x, 1e-9);
+    }
+    EXPECT_NEAR(twist.linear.x, 5.0, 0.02);
+  }
+
+  // Negative discriminant: 10 -> 0 in 4.0 s is unreachable with max_deceleration_rate=1.0.
+  EXPECT_THROW(
+    planner.planConstraintsFromJerkAndTimeConstraint(
+      0.0, makeTwistWithLinearX(10.0), makeAccelWithLinearX(0.0), 4.0, constraints),
+    common::SemanticError);
+}
+
+/**
+ * @note Test planConstraintsFromJerkAndTimeConstraint for acceleration does not overwrite
+ * deceleration rate constraints in the quadratic-only branch.
+ */
+TEST_F(LongitudinalSpeedPlannerTest, planConstraintsFromJerkAndTimeConstraint_acceleration)
+{
+  const auto constraints =
+    traffic_simulator_msgs::build<traffic_simulator_msgs::msg::DynamicConstraints>()
+      .max_acceleration(5.0)
+      .max_acceleration_rate(1.0)
+      .max_deceleration(3.0)
+      .max_deceleration_rate(3.0)
+      .max_speed(20.0);
+
+  // Quadratic-only branch (quad_duration=2.0 >= T=2.0): 0 -> 2 in 2.0 s.
+  {
+    const auto planned = planner.planConstraintsFromJerkAndTimeConstraint(
+      2.0, makeTwistWithLinearX(0.0), makeAccelWithLinearX(0.0), 2.0, constraints);
+    EXPECT_NEAR(planned.max_acceleration_rate, 1.0, 1e-6);
+    EXPECT_DOUBLE_EQ(planned.max_deceleration_rate, 3.0);
+    EXPECT_CONSTRAINTS_BOUNDED(planned, 0.0, 20.0);
+  }
+
+  // Trapezoidal branch (quad_duration=3.0 < T=5.0): 0 -> 10 in 5.0 s with max_acceleration=3.0.
+  {
+    auto trap_constraints = constraints;
+    trap_constraints.max_acceleration = 3.0;
+    const auto planned = planner.planConstraintsFromJerkAndTimeConstraint(
+      10.0, makeTwistWithLinearX(0.0), makeAccelWithLinearX(0.0), 5.0, trap_constraints);
+    EXPECT_NEAR(planned.max_acceleration, 5.0 - std::sqrt(5.0), 1e-6);
+    EXPECT_DOUBLE_EQ(planned.max_deceleration_rate, 3.0);
+    EXPECT_CONSTRAINTS_BOUNDED(planned, 0.0, 20.0);
+  }
 }
