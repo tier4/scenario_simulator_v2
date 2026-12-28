@@ -14,6 +14,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <geometry/quaternion/quaternion_to_euler.hpp>
 #include <traffic_simulator/data_type/lanelet_pose.hpp>
 
 #include "../helper_functions.hpp"
@@ -252,6 +254,32 @@ TEST(CanonicalizedLaneletPose, setConsiderPoseByRoadSlope)
   EXPECT_EQ(CanonicalizedLaneletPose::getConsiderPoseByRoadSlope(), false);
   CanonicalizedLaneletPose::setConsiderPoseByRoadSlope(true);
   EXPECT_EQ(CanonicalizedLaneletPose::getConsiderPoseByRoadSlope(), true);
+}
+
+/**
+ * @note Test that the pitch follows the road slope in the heading direction of the entity,
+ * regardless of the direction of the lanelet the pose is on.
+ */
+TEST(CanonicalizedLaneletPose, considerPoseByRoadSlope_heading)
+{
+  activateLaneletWrapper("slope");
+  const auto previous_value = CanonicalizedLaneletPose::getConsiderPoseByRoadSlope();
+  CanonicalizedLaneletPose::setConsiderPoseByRoadSlope(true);
+
+  /// @note Lanelet 7 is a straight uphill.
+  const auto pitch = [](const double yaw) {
+    const auto pose = static_cast<geometry_msgs::msg::Pose>(CanonicalizedLaneletPose(
+      traffic_simulator::helper::constructLaneletPose(7, 25.0, 0.0, 0.0, 0.0, yaw)));
+    return math::geometry::convertQuaternionToEulerAngle(pose.orientation).y;
+  };
+  const auto uphill_pitch = pitch(0.0);
+
+  EXPECT_LT(uphill_pitch, -0.05);
+  EXPECT_NEAR(pitch(M_PI), -uphill_pitch, 1e-6);
+  EXPECT_NEAR(pitch(M_PI_2), 0.0, 1e-6);
+  EXPECT_NEAR(pitch(-M_PI_2), 0.0, 1e-6);
+
+  CanonicalizedLaneletPose::setConsiderPoseByRoadSlope(previous_value);
 }
 
 /**
