@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <cmath>
 #include <geometry/quaternion/euler_to_quaternion.hpp>
 #include <geometry/quaternion/get_rotation.hpp>
 #include <geometry/quaternion/quaternion_to_euler.hpp>
@@ -113,10 +114,13 @@ auto CanonicalizedLaneletPose::adjustOrientationAndOzPosition() -> void
     const auto lanelet_quaternion = spline->getPose(lanelet_pose_.s, true).orientation;
     const auto lanelet_rpy = convertQuaternionToEulerAngle(lanelet_quaternion);
     const auto entity_rpy = convertQuaternionToEulerAngle(map_pose_.orientation);
+    /// @note The slope of the lanelet is given in the direction of the lanelet. Project it onto the
+    /// heading of the entity, which may differ from the direction of the lanelet (e.g. opposite).
+    const auto pitch = std::atan(std::tan(lanelet_rpy.y) * std::cos(entity_rpy.z - lanelet_rpy.z));
     map_pose_.orientation =
       convertEulerAngleToQuaternion(geometry_msgs::build<geometry_msgs::msg::Vector3>()
                                       .x(entity_rpy.x)
-                                      .y(lanelet_rpy.y)
+                                      .y(pitch)
                                       .z(entity_rpy.z));
     lanelet_pose_.rpy =
       convertQuaternionToEulerAngle(getRotation(lanelet_quaternion, map_pose_.orientation));
