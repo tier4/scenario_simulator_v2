@@ -95,9 +95,6 @@ bool StopAtCrossingEntityAction::checkPreconditions()
     return false;
   } else if (!behavior_parameter_.see_around) {
     return false;
-  } else if (traffic_simulator::route::isNeedToRightOfWay(
-               route_lanelets_, getOtherEntitiesCanonicalizedLaneletPoses())) {
-    return false;
   } else {
     return true;
   }
@@ -131,6 +128,15 @@ BT::NodeStatus StopAtCrossingEntityAction::doAction()
     const auto distance_to_stopline =
       traffic_simulator::distance::distanceToStopLine(route_lanelets_, *trajectory)) {
     if (distance_to_stopline.value() <= distance_to_stop_target_.value()) {
+      return BT::NodeStatus::FAILURE;
+    }
+  }
+  if (
+    const auto distance_to_yield = traffic_simulator::route::isNeedToRightOfWay(
+                                     route_lanelets_, getOtherEntitiesCanonicalizedLaneletPoses())
+                                     ? getYieldStopDistance(route_lanelets_)
+                                     : std::nullopt) {
+    if (distance_to_yield.value() <= distance_to_stop_target_.value()) {
       return BT::NodeStatus::FAILURE;
     }
   }

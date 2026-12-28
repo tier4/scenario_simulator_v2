@@ -97,9 +97,6 @@ bool StopAtTrafficLightAction::checkPreconditions()
     return false;
   } else if (!behavior_parameter_.see_around) {
     return false;
-  } else if (traffic_simulator::route::isNeedToRightOfWay(
-               route_lanelets_, getOtherEntitiesCanonicalizedLaneletPoses())) {
-    return false;
   } else {
     return true;
   }
@@ -120,6 +117,15 @@ BT::NodeStatus StopAtTrafficLightAction::doAction()
   if (distance_to_stop_target_) {
     if (distance_to_stop_target_.value() > getHorizon()) {
       return BT::NodeStatus::FAILURE;
+    }
+    if (
+      const auto distance_to_yield = traffic_simulator::route::isNeedToRightOfWay(
+                                       route_lanelets_, getOtherEntitiesCanonicalizedLaneletPoses())
+                                       ? getYieldStopDistance(route_lanelets_)
+                                       : std::nullopt) {
+      if (distance_to_stop_target_.value() > distance_to_yield.value()) {
+        return BT::NodeStatus::FAILURE;
+      }
     }
     target_linear_speed = calculateTargetSpeed(canonicalized_entity_status_->getTwist().linear.x);
   } else {
